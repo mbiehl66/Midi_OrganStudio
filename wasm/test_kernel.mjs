@@ -35,19 +35,48 @@ e.clear_block(N);
 assert.ok(l.every(x => x === 0) && r.every(x => x === 0), 'clear');
 console.log('PASS: interpolation, stereo, phase and clearing');
 
+
+const A = [], B = [];
+for (let v = 0; v < 128; v++) {
+  A.push(view(e.table_ptr(v, 0), T)); B.push(view(e.table_ptr(v, 1), T));
+}
 for (const voices of [8, 32, 64, 128]) {
   const phases = new Float64Array(voices);
-  const run = () => {
+  const jl = new Float32Array(N), jr = new Float32Array(N);
+  const js = () => {
+    jl.fill(0); jr.fill(0);
+    for (let v = 0; v < voices; v++) {
+      let p = phases[v], step = 0.003 + v * 0.0001;
+      const a = A[v], b = B[v];
+      for (let i = 0; i < N; i++) {
+        const pos = p*T, k = Math.floor(pos), t = pos-k;
+        const j = k & (T-1), m = (j+1) & (T-1);
+        const s = (a[j]+t*(a[m]-a[j]))*ea[i] + (b[j]+t*(b[m]-b[j]))*eb[i];
+        jl[i] += s; jr[i] += s;
+        p += step; if (p >= 1) p -= 1;
+      }
+      phases[v] = p;
+    }
+  };
+  const wasm = () => {
     e.clear_block(N);
     for (let v = 0; v < voices; v++)
       phases[v] = e.render_voice(v, N, phases[v], 0.003 + v * 0.0001, 1, 1);
   };
-  for (let i = 0; i < 100; i++) run();
-  const times = [];
-  for (let i = 0; i < 500; i++) {
-    const t = performance.now(); run(); times.push(performance.now() - t);
-  }
-  times.sort((a,b) => a-b);
-  console.log(voices + ' voices, block ms median=' + times[250].toFixed(3)
-    + ' p95=' + times[475].toFixed(3) + ' p99=' + times[495].toFixed(3));
+  phases.fill(0); js();
+  const reference = jl.slice();
+  phases.fill(0); wasm();
+  for (let i = 0; i < N; i++) assert.ok(Math.abs(reference[i]-l[i]) < 2e-5);
+  const measure = (fn) => {
+    phases.fill(0);
+    for (let i=0;i<100;i++) fn();
+    const times = [];
+    for (let i=0;i<500;i++) {
+      const t=performance.now(); fn(); times.push(performance.now()-t);
+    }
+    times.sort((a,b)=>a-b);
+    return {median:times[250],p95:times[475],p99:times[495]};
+  };
+  console.log(JSON.stringify({voices, block:N, js_ms:measure(js), wasm_ms:measure(wasm)}));
 }
+console.log('PASS: multi-voice parity');
