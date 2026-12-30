@@ -36,6 +36,28 @@ It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-l
 python3 -m unittest discover -s tests
 ```
 
+## Eminent register library
+
+Download the library directly from [Eminent’s downloads page](https://www.eminent-orgeln.de/downloads.html) under **Register Download**. The page describes over 700 registers for Maestro Tonalis. The repository does not contain those files.
+
+Inspect a downloaded ZIP or extracted directory locally
+
+```bash
+python3 tools/erm_library.py --open
+python3 tools/erm_library.py "$HOME/Downloads/Register.zip"
+python3 tools/erm_library.py "$HOME/Downloads/Register.zip" --install
+```
+
+The helper counts distinct 8,204-byte ERM files by SHA-256 and copies them to the local MIDI Organ Studio library directory when requested. It can compare two local collections using `--compare /path/to/other.zip`. The current bundled collection has not been verified against Eminent’s complete download. The helper does not download files automatically. Studio integration remains pending with the application source import.
+
+## Sampled pipe organs
+
+- [Lars Palo’s free GrandOrgue sample sets](https://familjenpalo.se/vpo/download/) — includes license information for individual sets.
+- [GrandOrgue sample-set catalogue](https://sourceforge.net/p/ourorgan/samplesets/Sample%20Sets/) — includes free sets and definitions for separately purchased samples. Check each entry’s requirements.
+- [Piotr Grabowski’s sample sets](https://piotrgrabowski.pl/) — primarily Hauptwerk, with some GrandOrgue versions. Check the format of each set before downloading.
+
+Use unencrypted GrandOrgue `.organ` definitions with their matching sample files. Studio does not support encrypted Hauptwerk packages.
+
 ## Data and rights
 
 Keep organ recordings, manufacturer voices and third-party sample sets outside this repository unless their licenses permit redistribution. This repository is public.
