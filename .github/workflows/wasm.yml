@@ -16,6 +16,8 @@ jobs:
         run: clang --target=wasm32 -O3 -nostdlib -Wl,--no-entry -Wl,--export-all -Wl,--export-memory -Wl,--initial-memory=12582912 -o wasm/voice_kernel.wasm wasm/voice_kernel.c
       - name: Test and benchmark
         run: node wasm/test_kernel.mjs
+      - name: Print compiled kernel for embedding
+        run: base64 -w0 wasm/voice_kernel.wasm; echo
       - name: Upload compiled kernel
         uses: actions/upload-artifact@v4
         with:
