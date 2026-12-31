@@ -62,7 +62,7 @@ for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
 }
 
 // Automatic stop assignment by name, pitch and division.
-const {pairStops, chooseFiles, channels} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
+const {pairStops, chooseFiles, channels, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
 const tablets = [[1, 4, 'Subbass 16′'], [2, 2, 'Diapason 8′'], [3, 2, 'Octave 4′'], [4, 2, 'Trumpet 8′'],
   [5, 1, 'Nazard 2⅔′'], [6, 1, 'Gedackt 8′'], [7, 4, 'Gedackt 8′']].map(([cc, ch, name]) => ({cc, ch, name}));
 const pick = names => {
@@ -89,3 +89,8 @@ assert.strictEqual(new Set([...pairs.values()].map(t => t.cc)).size, pairs.size)
 assert.deepStrictEqual(channels(['Pedal', 'Hauptwerk', 'Schwellwerk']), [4, 2, 1]);
 assert.deepStrictEqual(channels(['Pedal', 'Huvudverk', 'Svällverk']), [4, 2, 1]);
 assert.deepStrictEqual(channels(['Manual III', 'Manual II', 'Manual I', 'Pedal']), [1, 3, 2, 4]);
+
+for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.erm', 'Subbas 16′'], ['Fagott16PED.erm', 'Fagott 16′'],
+  ['Nasard2 2#3.erm', 'Nasard 2⅔′'], ['MixtuurIV.erm', 'Mixtuur IV'], ['VoixCeleste8.erm', 'Voix Celeste 8′'],
+  ['Gedackt8-2.erm', 'Gedackt 8′ (2)'], ['HW-GrosseQuinte6.erm', 'Grosse Quinte 6′'], ['Larigot1 1)3-4.erm', 'Larigot 1⅓′ (4)'],
+  ['Terz1 3-5-40.erm', 'Terz 1⅗′ (40)'], ['Bombarde16Ped2.erm', 'Bombarde 16′']]) assert.strictEqual(voiceName(file), name);

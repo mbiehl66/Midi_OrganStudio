@@ -52,7 +52,9 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
 
 ### Virtual organ screen
 
-- **Console**: stops by division, numbered combinations and one on-screen keyboard per division. To store a combination press **Set**, then a number. Each organ keeps its own combinations.
+- **Console**: stops by division, numbered combinations and one on-screen keyboard per division. To store a combination press **Set**, then a number. Each organ keeps its own combinations. With Eminent voices each stop shows the loaded voice, with the name of the physical switch below it.
+  - A stop must be on before a key sounds. The console says so when a key stays silent. The organ reports a switch only when it moves, so a stop that was already on when you connected must be switched off and on once.
+  - The computer keys A to K play the keyboard you clicked last, at first the Great.
 - **Sounds**: load or assign voices and organs.
 - **Volume and voicing**: balance and tone.
 - **Physical stop control**: let the real organ's stops operate the virtual ones.
