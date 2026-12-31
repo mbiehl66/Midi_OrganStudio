@@ -1,24 +1,41 @@
 # MIDI Organ Studio
 
-Browser-based virtual organ and MIDI performance studio for the Eminent organ.
+Browser-based virtual organ, voicing editor and MIDI performance studio.
 
-## Application
+## Download and run v0.52
 
-The v0.48 release supports ERM synthesis, physical-organ MIDI playback, GrandOrgue sample sets, WAV and FLAC loading, stop arrangement and couplers. The Mac launcher starts a local server and opens the studio in Firefox or Chromium.
+[Download the complete repository ZIP](https://github.com/mbiehl66/Midi_OrganStudio/archive/refs/heads/main.zip), extract it, and open a terminal in the extracted directory. Alternatively clone the repository with Git.
 
-## Source status
+Requirements: Python 3 (standard library only; Python 3.8+ recommended), and a Web MIDI-capable browser such as Chromium/Chrome or Firefox. No Python packages or native audio plugins are required. The app runs on the local computer; no sound files or MIDI messages are uploaded by the launcher.
 
-The browser application and Mac launcher have not yet been committed. The workspace used to extract the release is unavailable. A local staging utility is provided below. The bundled manufacturer voice library should remain local until redistribution rights are established.
+- macOS: double-click `Launch Organ Studio.command` (if necessary run `chmod +x "Launch Organ Studio.command"` first), or run `python3 launch.py`.
+- Windows: double-click `Launch Organ Studio.bat`, or run `py -3 launch.py`.
+- Linux: run `python3 launch.py`.
 
-## Stage the v0.48 application
+The launcher opens http://127.0.0.1:8765/. If the default browser lacks Web MIDI, copy the address into a supported browser. Grant MIDI permission when prompted. Keep the terminal running; Ctrl+C stops the server. If port 8765 is occupied, use `python3 launch.py --port 0` (on Windows use `py -3`) and open the printed address. A separate installer is unnecessary for this browser application.
 
-Download the v0.48 release ZIP from your ChatGPT Library. From the repository root run
+### Eminent voices
+
+The public source deliberately excludes the proprietary manufacturer voice bank. Download **Register Download** from [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html). To load the complete local bank at startup, run:
 
 ```bash
-python3 tools/import_v048.py "$HOME/Downloads/Eminent_Organ_Studio_Mac_Launcher_v048.zip" mac
+python3 launch.py --library "$HOME/Downloads/Register.zip"
 ```
 
-The destination must not exist. The utility stages the Mac app and removes the embedded voice bank from its HTML. Review the staged files for other private or third-party material and test startup with local ERM voices before committing. The staging utility has not yet been tested against the archive in this repository.
+On Windows use `py -3 launch.py --library "C:\Users\YourName\Downloads\Register.zip"`. An extracted ERM directory is also accepted. Keep the original collection structure for the best default stop matches. The launcher also checks the local ERM library directory used by the macOS helper (on other platforms, ~/.midi-organ-studio/ERM Library). Without a library the app starts with a blank editor register and unassigned ERM voices; import local files in the Virtual organ tab. No proprietary data is needed for the sampled or experimental synthesis modes.
+
+### Features
+
+- Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV/FLAC samples, experimental Aeolus-style synthesis and imported pipe/organ definitions.
+- Compact division-based stop layout, automatic and editable physical-stop mapping, and saved ERM organ configurations.
+- Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
+- Aeolus conversion is approximate, not the native Aeolus synthesis engine. Encrypted Hauptwerk packages are not supported.
+
+The complete browser application source is [Eminent_Organ_Studio_v052.html](Eminent_Organ_Studio_v052.html). The launcher injects the optional local ERM bank in memory, without changing the tracked source. All existing conversion and library utilities remain available.
+
+### Verification and limitations
+
+JavaScript syntax checks and local HTTP/ERM ZIP loading tests passed. Live browser initialization could not be retested in the deployment environment because browser navigation was blocked. Physical MIDI, audio, macOS/Windows launcher execution and compatibility with older browser versions remain to be verified. No hardware ERM programming is implemented.
 
 ## FLAC conversion
 
@@ -48,7 +65,7 @@ python3 tools/erm_library.py "$HOME/Downloads/Register.zip"
 python3 tools/erm_library.py "$HOME/Downloads/Register.zip" --install
 ```
 
-The helper counts distinct 8,204-byte ERM files by SHA-256 and copies them to the local MIDI Organ Studio library directory when requested. It can compare two local collections using `--compare /path/to/other.zip`. The current bundled collection has not been verified against Eminent’s complete download. The helper does not download files automatically. Studio integration remains pending with the application source import.
+The helper counts distinct 8,204-byte ERM files by SHA-256 and copies them to the local MIDI Organ Studio library directory when requested. It can compare two local collections using `--compare /path/to/other.zip`. The current bundled collection has not been verified against Eminent’s complete download. The helper does not download files automatically. The v0.52 launcher accepts the original ZIP or an extracted library directory directly.
 
 ## Sampled pipe organs
 
