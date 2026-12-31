@@ -94,3 +94,37 @@ for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.
   ['Nasard2 2#3.erm', 'Nasard 2⅔′'], ['MixtuurIV.erm', 'Mixtuur IV'], ['VoixCeleste8.erm', 'Voix Celeste 8′'],
   ['Gedackt8-2.erm', 'Gedackt 8′ (2)'], ['HW-GrosseQuinte6.erm', 'Grosse Quinte 6′'], ['Larigot1 1)3-4.erm', 'Larigot 1⅓′ (4)'],
   ['Terz1 3-5-40.erm', 'Terz 1⅗′ (40)'], ['Bombarde16Ped2.erm', 'Bombarde 16′']]) assert.strictEqual(voiceName(file), name);
+
+// A marked sample loop keeps its phase: the held tone stays as steady as the recording, and undoing restores it.
+const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* WavPack (lossless)') + 'return {smooth:goSmoothLoop,unsmooth:goUnsmooth};')();
+{
+  const rate = 48000, f = 261.3, periods = 200, start = 24000, end = start + Math.round(periods * rate / f);
+  const wave = Float32Array.from({length: end + 4800}, (_, i) => Math.sin(2 * Math.PI * f * i / rate));
+  const samples = wave.slice(), buffer = {sampleRate: rate, length: samples.length, numberOfChannels: 1, getChannelData: () => samples};
+  const smoothed = smooth(buffer, {start: start / rate, end: end / rate});
+  const from = Math.round(smoothed.loop.start * rate), to = Math.round(smoothed.loop.end * rate);
+  assert(samples.slice(from, to).every((v, i) => Math.abs(v - Math.sin(2 * Math.PI * f * (from + i) / rate)) < .05), 'The loop shifts the wave');
+  assert(Math.abs(samples[to - 1] - samples[from]) < .05, 'The loop jumps');
+  unsmooth({buffer, smooth: smoothed});
+  assert.deepStrictEqual(samples, wave);
+}
+
+// Aeolus ranks keep the levels of their pipe models, and ranks far above the keyboard are played.
+{
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]), context = {};
+  context.globalThis = context;
+  vm.createContext(context);
+  for (const name of ['root.PipeLab=api', 'root.AeImport=api']) {
+    const code = scripts.find(s => s.includes(name)), at = code.indexOf(name), open = code.lastIndexOf('(function(root){', at), close = code.indexOf('})(typeof globalThis', at);
+    vm.runInContext(code.slice(open, close) + '})(globalThis);', context);
+  }
+  const curve = v => ({values: Array(11).fill(v)}), pipe = (volume, fn, levels) => ({fn, fd: 1, n_vol: curve(volume), h_lev: levels.map(curve)});
+  const rms = t => Math.sqrt(t.reduce((s, x) => s + x * x, 0) / t.length);
+  const plan = context.AeImport.voice([pipe(-20, 1, [0, -6]), pipe(-30, 16, [0])], 48, 48000);
+  assert.strictEqual(plan.ranks.length, 2);
+  assert(Math.abs(plan.ranks[1].freq / plan.ranks[0].freq - 16) < 1e-6);
+  assert(Math.abs(rms(plan.ranks[0].a) - .1 * Math.sqrt((1 + 10 ** -.6) / 2)) < 1e-3);
+  assert(Math.abs(rms(plan.ranks[1].a) - 10 ** -1.5 / Math.SQRT2) < 1e-3);
+  const bright = context.AeImport.voice([pipe(-20, 1, [0, -6])], 48, 48000, {brightness: 6});
+  assert(Math.abs(rms(bright.ranks[0].a) - rms(plan.ranks[0].a)) < 1e-3, 'Brightness must not change the loudness');
+}
