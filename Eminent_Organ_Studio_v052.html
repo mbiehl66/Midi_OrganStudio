@@ -2310,7 +2310,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AeIm
 'use strict';
 const panel=$('virtualPanel'),go=$('goPanel'),engine=$('sampleEngine'),lab=$('pipeLabPanel');
 const top=document.createElement('section');top.id='virtualSourcePanel';
-top.innerHTML='<h3>Sound source</h3><label>Source <select id="virtualSource"><option value="erm">Eminent voicing (.erm)</option><option value="organ">Sampled organ (.organ)</option><option value="lab">Aeolus-style synthesis</option><option value="sample">Individual WAV / FLAC ranks</option></select></label><p id="sourceHelp" class="small"></p>';
+top.innerHTML='<h3>Sound source</h3><label>Source <select id="virtualSource"><option value="erm">Eminent voicing (.erm)</option><option value="organ">Sampled organ (.organ)</option><option value="lab">Built-in test pipes (no files)</option><option value="sample">Individual WAV / FLAC ranks</option></select></label><p id="sourceHelp" class="small"></p>';
 panel.querySelector('h2').textContent='Virtual organ';
 panel.querySelector('h2').after(top);
 const live=document.createElement('p');live.className='small';live.textContent='Live playing uses MIDI input from your organ. Select the input in MIDI settings.';
@@ -2747,9 +2747,9 @@ window.virtualStopRx=bytes=>{
  return true;
 };
 source.addEventListener('change',()=>{armed=null;pending.clear();show();});
-source.add(opt('Aeolus organ / pipe models (JSON)','ae'));
+source.add(opt('Aeolus organ','ae'),2);
 const ae=el('section');ae.id='aeOrganPanel';ae.hidden=true;learn.after(ae);
-ae.innerHTML='<h3>Aeolus organ and pipe models</h3><p>Load an organ_config.json together with its referenced pipe JSON files, or select a folder containing them. Pipe models can be JSON or binary .ae0 files.</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <label>Folder <input id="aeFolder" type="file" webkitdirectory multiple></label> <button id="aeLoad">Load selected files</button><p id="aeLoadStatus" role="status"></p><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. Audio uses an approximate browser conversion of the pipe models. Tremulants, swell expression and other plugin-specific behaviour are not reproduced.</p>';
+ae.innerHTML='<h3>Load an Aeolus organ</h3><p>Choose the unzipped folder, for example aeolus_plugin-master. The organ opens at once.</p><p><button id="aePickFolder" class="primary">Choose Aeolus folder…</button></p><details><summary>Choose separate files</summary><p>Select an organ_config.json together with its pipe files (.json or .ae0).</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeLoad">Load selected files</button></details><input id="aeFolder" type="file" webkitdirectory multiple hidden><p id="aeLoadStatus" role="status"></p><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. Audio uses an approximate browser conversion of the pipe models. Tremulants, swell expression and other plugin-specific behaviour are not reproduced.</p>';
 const C=AeOrganCore;
 let organ=null,models=new Map(),on=new Set(),links=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,plans=new Map(),selected=[];
 const stopKey=(d,i)=>d+':'+i;
@@ -2804,14 +2804,20 @@ async function readFiles(files){
  return {pipes,configs,binary};
 }
 let fileSet=[];
-for(let id of ['aeOrganFiles','aeFolder'])$(id).onchange=()=>{fileSet=Array.from($(id).files);$('aeLoadStatus').textContent=fileSet.length+' files selected.';};
+$('aeOrganFiles').onchange=()=>{fileSet=Array.from($('aeOrganFiles').files);$('aeLoadStatus').textContent=fileSet.length+' files selected.';};
+$('aePickFolder').onclick=()=>$('aeFolder').click();
+$('aeFolder').onchange=async()=>{
+ let files=Array.from($('aeFolder').files);$('aeFolder').value='';if(!files.length)return;
+ $('aeLoadStatus').textContent='Loading…';if(await aeLoadFiles(files))window.showOrganView?.('console');
+};
 window.aeLoadFiles=files=>{fileSet=files;return $('aeLoad').onclick();};
 $('aeLoad').onclick=async()=>{try{
  let {pipes,configs,binary}=await readFiles(fileSet);
- if(configs.length!==1)throw Error('Select exactly one organ configuration and its pipe JSON files.');
+ if(!configs.length)throw Error('There is no Aeolus organ_config.json in this selection. Choose the whole unzipped folder.');
+ if(configs.length>1)throw Error('This selection holds '+configs.length+' organ configurations. Choose the folder of one organ.');
  let x=C.parse(JSON.stringify(configs[0]));await initAudio();clear();initState(x,pipes);
  let missing=C.required(x).filter(k=>!pipes.has(k));
- $('aeLoadStatus').textContent=pipes.size+' pipe models loaded. '+(missing.length?missing.length+' referenced models missing. ':'All referenced models found. ')+(binary.length?'Binary .ae0 files skipped.':'');
+ $('aeLoadStatus').textContent=pipes.size+' pipe models loaded. '+(missing.length?missing.length+' referenced models missing. ':'All referenced models found. ')+(binary.length?'Binary .ae0 files skipped.':'');return true;
  }catch(e){$('aeLoadStatus').textContent=e.message;}};
 $('aeAdd').onclick=async()=>{try{
  let {pipes}=await readFiles($('aePipeFiles').files);if(!pipes.size)throw Error('Select valid Aeolus pipe files.');
