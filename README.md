@@ -14,9 +14,21 @@ Requirements: Python 3 (standard library only; Python 3.8+ recommended), and a W
 
 The launcher opens http://127.0.0.1:8765/. If the default browser lacks Web MIDI, copy the address into a supported browser. Grant MIDI permission when prompted. Keep the terminal running; Ctrl+C stops the server. If port 8765 is occupied, use `python3 launch.py --port 0` (on Windows use `py -3`) and open the printed address. A separate installer is unnecessary for this browser application.
 
+### MIDI permission
+
+Switch the organ or MIDI interface on **before** you start the browser. When the browser asks about MIDI, choose **Allow**.
+
+Firefox needs extra care:
+
+- It asks only if it finds a MIDI device. It looks once per run, so after connecting a device, quit Firefox completely and open it again. Without a device it refuses after 3 to 13 seconds and never asks.
+- Tick **Remember this decision** before you choose Allow. The box starts unticked, and without it Firefox asks again later. The app then connects by itself at every start.
+- The answer applies to one address. Keep the default port and open `http://127.0.0.1:8765/`, not `localhost`.
+- SysEx is a separate permission. The app asks for it only if you tick the SysEx option.
+- To undo a block, click the icon at the left of the address bar, remove the MIDI entry and reload.
+
 ### Eminent voices
 
-The public source deliberately excludes the proprietary manufacturer voice bank. Download **Register Download** from [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html). To load the complete local bank at startup, run:
+The public source deliberately excludes the proprietary manufacturer voice bank. The **Downloads** tab can fetch it from Eminent's site and load it at every start. To use a copy you already have, download [Register.zip](https://www.eminent-orgeln.de/upload/downloads/Register.zip) directly. It is also on [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html), near the bottom under "Sonstige Downloads" as **Register Download**. To load the complete local bank at startup, run:
 
 ```bash
 python3 launch.py --library "$HOME/Downloads/Register.zip"
@@ -24,10 +36,45 @@ python3 launch.py --library "$HOME/Downloads/Register.zip"
 
 On Windows use `py -3 launch.py --library "C:\Users\YourName\Downloads\Register.zip"`. An extracted ERM directory is also accepted. Keep the original collection structure for the best default stop matches. The launcher also checks the local ERM library directory used by the macOS helper (on other platforms, ~/.midi-organ-studio/ERM Library). Without a library the app starts with a blank editor register and unassigned ERM voices; import local files in the Virtual organ tab. No proprietary data is needed for the sampled or experimental synthesis modes.
 
+### Downloads tab
+
+Open **Downloads** to fetch organ files straight from their publishers. Each type has its own folder, which you can change with **Choose…** or by typing a path. The launcher remembers the folders and the installed organs in `settings.json` beside the local ERM library directory.
+
+| Type | Default folder | One-click downloads |
+| --- | --- | --- |
+| Eminent voices | `~/MIDI Organ Studio/Eminent voices` | Register library, over 700 voices |
+| Sampled organs | `~/MIDI Organ Studio/Sampled organs` | Seven GrandOrgue sets by Lars Palo (640 MB to 2.2 GB each) |
+| Aeolus | `~/MIDI Organ Studio/Aeolus` | The Aeolus plugin organ (54 stops) |
+
+Interrupted transfers continue where they stopped. While a set is unpacked it needs about twice its size in free space. Other sites are linked only, because they require an order or publish each set under its own terms.
+
+Rights stay with the publishers. Eminent's site states no licence for its voices, so use them yourself and do not pass them on. The Lars Palo sets are Creative Commons BY-SA. The Aeolus plugin is GPL version 3. The tab needs the launcher; without it only the website links work.
+
+### Virtual organ screen
+
+- **Console**: stops by division, numbered combinations and one on-screen keyboard per division. To store a combination press **Set**, then a number. Each organ keeps its own combinations. With Eminent voices each stop shows the loaded voice, with the name of the physical switch below it.
+  - A stop must be on before a key sounds. The console says so when a key stays silent. The organ reports a switch only when it moves, so a stop that was already on when you connected must be switched off and on once.
+  - The computer keys A to K play the keyboard you clicked last, at first the Great.
+- **Sounds**: load or assign voices and organs.
+- **Volume and voicing**: balance, tone and response. **Balance** gives every instrument the same volume: on loading, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, or the nearest stop, and sets each division to match. Its three sliders are your own balance and apply to all instruments. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
+- **Physical stop control**: let the real organ's stops operate the virtual ones.
+
+### Automatic stop assignment
+
+- **Eminent voices**: under **Sounds**, press **Choose voice folder…** and pick the top folder of your .erm collection, subfolders included. Each stop of your organ gets the voice that fits best by name, pitch and division. **Prefer voices from** gives one subfolder priority, and the other folders fill the gaps. The list below lets you change any voice. The choices stay in this browser and return at the next start.
+- **Aeolus**: set **Sound source** to **Aeolus organ**, then under **Sounds** press **Choose Aeolus folder…** and pick the unzipped folder. If the browser asks whether to upload the files, press **Upload**: they stay on your computer. **Volume and voicing** has a **Brightness** control.
+- **General Cancel**: the button on your organ clears the virtual organ if the organ switches its stops off together. If it sends a message of its own, teach it under **Physical stop control**.
+- **Switches on the Physical organ tab**: the line above the stops shows what the organ sends, and the matching stop follows. If the organ sends on another input than the selected one, the tab says so and offers that input. If keys arrive but no switch does, it offers to listen for SysEx too. An unknown switch can be taught there: choose the stop, press **Teach**, then switch it off at the organ.
+- **Sampled organs and Aeolus**: when an organ opens, each stop of your physical organ gets the voice that fits best, as with Eminent voices. If a division has none, a voice of another division is borrowed. The Console shows each voice with the name of your stop below it. **Change voices** lists all assignments; changes are kept for that organ. **As built** shows every stop of the loaded organ on its own divisions instead.
+
+Matches are labelled exact, close or loose. A physical stop without a reasonable equivalent stays unassigned and is listed. Matching uses the names only, in English, German, Dutch, French and Swedish. It does not listen to the sound.
+
 ### Features
 
-- Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV/FLAC samples, experimental Aeolus-style synthesis and imported pipe/organ definitions.
+
+- Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV, FLAC or lossless WavPack samples, experimental Aeolus-style synthesis and imported pipe/organ definitions.
 - Compact division-based stop layout, automatic and editable physical-stop mapping, and saved ERM organ configurations.
+- A MIDI file plays on when you open another screen; pause it in the navigation bar.
 - Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
 - Aeolus conversion is approximate, not the native Aeolus synthesis engine. Encrypted Hauptwerk packages are not supported.
 
@@ -35,7 +82,7 @@ The complete browser application source is [Eminent_Organ_Studio_v052.html](Emin
 
 ### Verification and limitations
 
-JavaScript syntax checks and local HTTP/ERM ZIP loading tests passed. Live browser initialization could not be retested in the deployment environment because browser navigation was blocked. Physical MIDI, audio, macOS/Windows launcher execution and compatibility with older browser versions remain to be verified. No hardware ERM programming is implemented.
+JavaScript syntax, audio-table and local HTTP/ERM loading tests pass, and the app has been started and played with simulated MIDI in headless Chromium. Physical MIDI, audio, macOS/Windows launcher execution and compatibility with older browser versions remain to be verified. No hardware ERM programming is implemented.
 
 ## FLAC conversion
 
@@ -45,7 +92,7 @@ The converter uses Python 3 and the `flac` command-line tool. On macOS, Homebrew
 python3 tools/convert_flac.py "/path/to/organ" "/path/to/new FLAC copy"
 ```
 
-It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-loops.json`, and leaves originals untouched. Verify playback before removing originals. The macOS helper is in `tools/Convert Organ to FLAC.command`.
+It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-loops.json`, and leaves originals untouched. Files are encoded in parallel on all CPU cores; use `--jobs N` to limit this. A failed or cancelled run removes its incomplete copy. WAV files whose only loops are not forward loops are kept as WAV. Verify playback before removing originals. The macOS helper is in `tools/Convert Organ to FLAC.command`.
 
 ## Tests
 
@@ -53,9 +100,11 @@ It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-l
 python3 -m unittest discover -s tests
 ```
 
+The FLAC and audio tests are skipped if `flac` or Node.js is not installed.
+
 ## Eminent register library
 
-Download the library directly from [Eminent’s downloads page](https://www.eminent-orgeln.de/downloads.html) under **Register Download**. The page describes over 700 registers for Maestro Tonalis. The repository does not contain those files.
+Download [Register.zip](https://www.eminent-orgeln.de/upload/downloads/Register.zip), listed on [Eminent’s downloads page](https://www.eminent-orgeln.de/downloads.html) as **Register Download** under "Sonstige Downloads". The page describes over 700 registers for Maestro Tonalis. The repository does not contain those files.
 
 Inspect a downloaded ZIP or extracted directory locally
 
