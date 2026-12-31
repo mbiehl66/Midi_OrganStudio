@@ -24,6 +24,14 @@ class DeploymentTests(unittest.TestCase):
             self.assertEqual(bank[0]["path"], "Test/Flute8.erm")
             self.assertEqual(json.loads(launch.BANK.search(launch.render_app(bank).decode())[2]), bank)
 
+    def test_out_of_range_voice_is_skipped(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for name, offset in (("Good.erm", 0), ("High.erm", 5), ("LastRow.erm", 8195)):
+                raw = bytearray(8204)
+                raw[offset] = 1
+                (Path(temp) / name).write_bytes(raw)
+            self.assertEqual([v["path"] for v in launch.load_bank(Path(temp))], ["Local/Good.erm"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,6 @@ import argparse
 import base64
 import json
 import re
-import struct
 import sys
 import webbrowser
 import zipfile
@@ -38,7 +37,8 @@ def load_bank(source):
         parts = PurePosixPath(name).parts
         if not parts or '..' in parts or name.startswith('/') or len(raw) != 8204:
             continue
-        if any(v > 255 for v in struct.unpack('<2051I', raw)[1:2049]):
+        # Harmonic values are 32-bit little-endian integers from 0 to 255.
+        if any(raw[4 + i:8196:4].count(0) != 2048 for i in (1, 2, 3)):
             continue
         # Original download may wrap its collections in a Register directory.
         if len(parts) > 2 and parts[0].lower() in ('register', 'registers'):
@@ -96,7 +96,10 @@ def main():
         source = source.expanduser()
         if not source.exists():
             p.error('ERM library does not exist: ' + str(source))
-    bank = load_bank(source)
+    try:
+        bank = load_bank(source)
+    except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+        p.error('Could not read the ERM library: ' + str(exc))
     print('%d local ERM voices loaded. No voice files are uploaded.' % len(bank), flush=True)
     try:
         serve(render_app(bank), args.port, not args.no_browser)

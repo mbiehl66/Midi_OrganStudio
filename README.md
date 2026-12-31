@@ -35,7 +35,7 @@ The complete browser application source is [Eminent_Organ_Studio_v052.html](Emin
 
 ### Verification and limitations
 
-JavaScript syntax checks and local HTTP/ERM ZIP loading tests passed. Live browser initialization could not be retested in the deployment environment because browser navigation was blocked. Physical MIDI, audio, macOS/Windows launcher execution and compatibility with older browser versions remain to be verified. No hardware ERM programming is implemented.
+JavaScript syntax, audio-table and local HTTP/ERM loading tests pass, and the app has been started and played with simulated MIDI in headless Chromium. Physical MIDI, audio, macOS/Windows launcher execution and compatibility with older browser versions remain to be verified. No hardware ERM programming is implemented.
 
 ## FLAC conversion
 
@@ -52,6 +52,8 @@ It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-l
 ```bash
 python3 -m unittest discover -s tests
 ```
+
+The FLAC and audio tests are skipped if `flac` or Node.js is not installed.
 
 ## Eminent register library
 
