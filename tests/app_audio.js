@@ -133,3 +133,21 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   const bright = context.AeImport.voice([pipe(-20, 1, [0, -6])], 48, 48000, {brightness: 6});
   assert(Math.abs(rms(bright.ranks[0].a) - rms(plan.ranks[0].a)) < 1e-3, 'Brightness must not change the loudness');
 }
+
+// Automatic balance: the K-weighted meter reads a known tone correctly and each division reaches its target.
+{
+  const Balance = new Function('OrganStops', 'localStorage', 'ermBalanceApply', 'window', between('const Balance=(()=>{', '\nfunction ermBalanceApply') + ';return Balance;')
+    ({describe: new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')().describe}, {getItem: () => null, setItem() {}}, () => {}, {});
+  const sine = (f, a) => Float32Array.from({length: RATE}, (_, i) => a * Math.sin(2 * Math.PI * f * i / RATE));
+  assert(Math.abs(Balance.loudness(sine(997, 1), RATE) + 2.3) < .15);
+  assert(Balance.loudness(sine(20, 1), RATE) < -10);
+  const stops = [{name: "Octava 4'", ch: 2, a: 1}, {name: "Principal 8'", ch: 2, a: .1}, {name: "Subbas 16'", ch: 4, a: .01}];
+  const sound = st => ({x: sine(440, st.a), rate: RATE});
+  Balance.calibrate('organ', stops, sound).then(() => {
+    assert.strictEqual(Balance.found.get(2).name, "Principal 8'");
+    const at = ch => Balance.found.get(ch).level + Balance.found.get(ch).db;
+    assert(Math.abs(at(2) + 30) < 1e-6 && Math.abs(at(4) + 26) < 1e-6);
+    Balance.setUser(2, 6);
+    assert(Math.abs(20 * Math.log10(Balance.gain(2)) - Balance.found.get(2).db - 6) < 1e-6);
+  }).catch(e => { console.error(e); process.exit(1); });
+}

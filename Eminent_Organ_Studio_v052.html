@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>Eminent Organ Studio <small>v0.52 build 11</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>Eminent Organ Studio <small>v0.52 build 12</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -760,15 +760,68 @@ let voEnabled=false,voBus,voDiv={},voLfo={},voHeld=new Set(),voSound=new Map();
 const voStops=voDefs.map(([cc,ch,name,file])=>({cc,ch,name,on:false,entry:file?library.find(x=>x.path===({"50": "Register Cant III/Barok/Subbas16P.erm", "52": "Pedalstimmen/Flöten/Gedackt8-1.erm", "53": "Romantisch-1/Octave4.erm", "55": "Manualstimmen/Prinzipalen/Pr Hoch/Oktave2-1.erm", "56": "Bibliothek-UK/Mixtur IV.erm", "58": "Romantisch-2/Trompette8.erm", "74": "Bibliothek-UK/Dulzian8.erm"}[cc]||'Register Cant II/Barok/'+file+'.erm')):null,file}));
 function voState(cc){return !!voStops.find(x=>x.cc===cc)?.on;}
 let ermTrimNodes={};
+// ---- the same loudness for every instrument
+// When an instrument is loaded, one common stop per division is measured: a principal 8' on the manuals, a flute 16' or 8'
+// in the pedal. The division is then set to the level that the Eminent voices have with their standard balance.
+const Balance=(()=>{
+ // Loudness at the output in dB. PATH is what the sound engines and their routing add on the way there.
+ const TARGET={2:{principal:-30,flute:-34,string:-36},1:{principal:-32,flute:-36,string:-38},4:{flute16:-26,flute8:-29}},PATH={erm:-23.7,ae:-10.1,organ:1.2};
+ const store='division-balance-v1',user={1:0,2:0,4:0},auto=new Map(),found=new Map();let on=true;
+ try{let x=JSON.parse(localStorage.getItem(store));if(x){on=x.on!==false;for(let ch of [1,2,4])if(Number.isFinite(x[ch]))user[ch]=Math.max(-24,Math.min(24,x[ch]));}}catch(e){}
+ // Loudness in dB with the K weighting of broadcast meters, so that low and high tones count as they are heard.
+ function loudness(x,rate){
+  let filter=(x,[b0,b1,b2,a0,a1,a2])=>{let y=new Float32Array(x.length),x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){let v=(b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v;}return y;};
+  let angle=f=>{let w=2*Math.PI*f/rate;return [Math.cos(w),Math.sin(w)];};
+  let [c,sn]=angle(1500),A=10**(4/40),al=sn/2/.7071,q=2*Math.sqrt(A)*al;
+  let y=filter(x,[A*((A+1)+(A-1)*c+q),-2*A*((A-1)+(A+1)*c),A*((A+1)+(A-1)*c-q),(A+1)-(A-1)*c+q,2*((A-1)-(A+1)*c),(A+1)-(A-1)*c-q]);
+  [c,sn]=angle(38);al=sn/2/.5;y=filter(y,[(1+c)/2,-(1+c),(1+c)/2,1+al,-2*c,1-al]);
+  let from=y.length>>2,e=0;for(let i=from;i<y.length;i++)e+=y[i]*y[i];
+  return 10*Math.log10(e/(y.length-from)+1e-12);
+ }
+ // Sound of one or more repeating wave tables, given as [table, frequency, level].
+ function tone(parts,rate){
+  let x=new Float32Array(Math.round(rate*.5));
+  for(let [t,f,level] of parts){let phase=0,step=f/rate*t.length;for(let i=0;i<x.length;i++){let k=Math.floor(phase),u=phase-k;x[i]+=level*(t[k]+u*(t[k+1===t.length?0:k+1]-t[k]));phase+=step;if(phase>=t.length)phase-=t.length;}}
+  return x;
+ }
+ function reference(stops,ch){
+  let facts=stops.filter(s=>s.ch===ch).map(s=>({s,d:OrganStops.describe(s.name)}));
+  let find=(group,foot)=>facts.find(({d})=>d.group===group&&d.kind!=='celeste'&&d.foot&&Math.abs(d.foot-foot)<.01)?.s;
+  for(let [type,group,foot] of ch===4?[['flute16','flute',16],['flute8','flute',8],['flute16','principal',16],['flute8','principal',8]]:[['principal','principal',8],['flute','flute',8],['string','string',8],['principal','principal',4],['flute','flute',4]]){
+   let stop=find(group,foot);if(stop)return {stop,type};
+  }
+  return null;
+ }
+ const notes=ch=>ch===4?[36,43,48]:[48,60,72];
+ const gain=ch=>10**(((on?auto.get(ch)||0:0)+(user[ch===4?4:ch===2?2:1]))/20);
+ // stops: [{name,ch}] of the loaded instrument. sound(stop,note) gives {x,rate,level} or null.
+ let turn=0;
+ async function calibrate(kind,stops,sound){
+  let mine=++turn,next=new Map(),info=new Map();
+  for(let ch of new Set(stops.map(s=>s.ch))){
+   let r=reference(stops,ch);if(!r)continue;
+   let levels=[];
+   for(let n of notes(ch)){let q=null;try{q=await sound(r.stop,n);}catch(e){}if(mine!==turn)return;if(q)levels.push(loudness(q.x,q.rate)+20*Math.log10(q.level||1));}
+   levels=levels.filter(v=>v>-90);if(!levels.length)continue;
+   let level=PATH[kind]+levels.reduce((a,b)=>a+b)/levels.length,target=(TARGET[ch]||TARGET[1])[r.type],db=Math.max(-24,Math.min(24,target-level));
+   next.set(ch,db);info.set(ch,{name:String(r.stop.name).replace(/\s+/g,' '),level,db,type:r.type});
+  }
+  auto.clear();found.clear();for(let [k,v] of next)auto.set(k,v);for(let [k,v] of info)found.set(k,v);
+  apply();
+ }
+ function apply(){ermBalanceApply();window.aeBalance?.();window.paintBalance?.();}
+ function save(){try{localStorage.setItem(store,JSON.stringify({on,...user}));}catch(e){}apply();}
+ return {calibrate,tone,gain,found,user,loudness,isOn:()=>on,setOn(v){on=v;save();},setUser(ch,v){user[ch]=v;save();}};
+})();
 function ermBalanceApply(){
  let vals={1:+$('ermSwellDb').value,4:+$('ermPedalDb').value};
  let signed=v=>(v>0?'+':v<0?'−':'')+Math.abs(v)+' dB';
  $('ermSwellText').textContent=signed(vals[1]);$('ermPedalText').textContent=signed(vals[4]);$('ermLowText').textContent=signed(+$('ermLowDb').value);
  let enabled=!goActive&&!sampleMode();
  $('ermBalancePanel').hidden=!enabled;
- for(let ch of [1,2,4]){
+ for(let ch of Object.keys(ermTrimNodes).map(Number)){
   let nodes=ermTrimNodes[ch];if(!nodes)continue;
-  nodes.g.gain.setTargetAtTime(enabled?10**((vals[ch]||0)/20):1,ctx.currentTime,.025);
+  nodes.g.gain.setTargetAtTime((enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch)),ctx.currentTime,.025);
   if(nodes.eq)nodes.eq.gain.setTargetAtTime(enabled?+$('ermLowDb').value:0,ctx.currentTime,.025);
  }
 }
@@ -777,7 +830,7 @@ $('ermBalanceReset').onclick=()=>{$('ermSwellDb').value=-2;$('ermPedalDb').value
 function voInit(){audio();if(voBus)return;voBus=ctx.createGain();voBus.gain.value=+$('voGain').value/100;goRoute();for(let ch of [1,2,4]){let g=ctx.createGain(),trim=ctx.createGain(),eq=null;
  g.connect(trim);
  if(ch===4){eq=ctx.createBiquadFilter();eq.type='lowshelf';eq.frequency.value=65;eq.gain.value=0;trim.connect(eq).connect(voBus);}else trim.connect(voBus);
- ermTrimNodes[ch]={g:trim,eq};voDiv[ch]=g;if(ch!==4){let l=ctx.createOscillator(),a=ctx.createGain();l.frequency.value=5.5;a.gain.value=0;l.connect(a).connect(g.gain);l.start();a.rate=l.frequency;voLfo[ch]=a;}}ermBalanceApply();initDcsTables();}
+ ermTrimNodes[ch]={g:trim,eq};voDiv[ch]=g;if(ch!==4){let l=ctx.createOscillator(),a=ctx.createGain();l.frequency.value=5.5;a.gain.value=0;l.connect(a).connect(g.gain);l.start();a.rate=l.frequency;voLfo[ch]=a;}}ermBalanceApply();initDcsTables();window.measureErm?.();}
 function voRelease(id,hard=false){let v=voSound.get(id);if(!v)return;voSound.delete(id);
  if(v.panNode){let p=v.panNode;setTimeout(()=>{try{p.disconnect();}catch{}},hard?30:Math.ceil((v.release+.1)*1000));}if(v.worklet){v.worklet.port.postMessage({type:hard?'kill':'off',id:v.tableId});return;}if(hard){for(let {o,g,extra=[]} of v.nodes){try{o.stop();o.disconnect();g.disconnect();extra.forEach(q=>{if(q.stop)q.stop();q.disconnect();});}catch{}}}else releaseVoice(v,ctx.currentTime);}
 // GrandOrgue plain-text ODF importer. Audio remains in the selected local folder.
@@ -1361,6 +1414,28 @@ function goCoupledKeys(held,couplers){
  }
  return result;
 }
+function divisionBus(ch){
+ if(!voDiv[ch]){voDiv[ch]=ctx.createGain();voDiv[ch].connect(voBus);ermTrimNodes[ch]={g:voDiv[ch]};ermBalanceApply();}
+ return voDiv[ch];
+}
+// Loudness of a pipe as goRefresh plays it with the standard settings.
+async function goSound(st,n){
+ for(let ref of st.refs){
+  let offset=n-st.first-(ref.firstKey-1);if(offset<0||offset>=ref.count)continue;
+  let pipe=ref.rank.pipes.get(ref.firstPipe+offset);if(!pipe||!goHasAudio(pipe.path))continue;
+  let d=await goDecode(pipe.path);if(!d)continue;
+  let rate=d.buffer.sampleRate,end=Math.round((d.loop?.end??d.mark??d.buffer.duration*.9)*rate),from=Math.max(0,Math.round((d.loop?.start??d.buffer.duration*.3)*rate),end-rate);
+  let x=new Float32Array(end-from),chans=d.buffer.numberOfChannels;
+  // Both sides count half, as with the centred Eminent voices.
+  let l=d.buffer.getChannelData(0),level=0;x.set(l.subarray(from,end));
+  if(chans>1){let a=Balance.loudness(x,rate),b=Balance.loudness(d.buffer.getChannelData(1).subarray(from,end),rate);level=10*Math.log10((10**(a/10)+10**(b/10))/2)-a;}
+  let db=Math.max(-60,Math.min(12,pipe.gain+(pipe.fixed?0:st.gain+ref.rank.gain)))+Number($('goTrimDb').defaultValue)+level;
+  if(st.ch===4)db+=goBassDb(goPitchHz(n,pipe.harmonic||goFootHarmonic(st.name)),Number($('goBassBoost').defaultValue));
+  return {x,rate,level:.5*10**(db/20)};
+ }
+ return null;
+}
+const goBalance=()=>Balance.calibrate('organ',goOrgan.stops,goSound);
 function goRefresh(){
  if(!goActive||!goOrgan||!ctx)return;
  let want=new Map(),pendingStarts=[];
@@ -1392,7 +1467,7 @@ function goRefresh(){
    let boost=pedalHz?goBassDb(pedalHz,Number($('goBassBoost').value)):0;
    let level=baseLevel*10**(boost/20);
    if(pedalHz)$('goPedalInfo').textContent='Last pedal · MIDI '+n+' · estimated '+pedalHz.toFixed(1)+' Hz · boost +'+boost.toFixed(1)+' dB';
-   g.gain.value=level;o.connect(g).connect(voDiv[st.ch]||voBus);
+   g.gain.value=level;o.connect(g).connect(divisionBus(st.ch));
    pendingStarts.push(o);voices.push({o,g,level,baseLevel,pedalHz,release:.10,tail:goTail(pipe,cached),begin:start,hz:goPitchHz(n,pipe.harmonic||8)});
   }
   if(voices.length)goPlaying.set(id,voices);
@@ -1520,7 +1595,7 @@ function goDraw(){
    let b=document.createElement('button');b.className='stopTile';b.dataset.family='control';
    let off=goImage(c.imageOff),on=goImage(c.imageOn),img=null;
    if(off&&on){b.classList.add('goPicture');img=document.createElement('img');img.src=off;img.alt='';b.append(img);}
-   b.append(c.name);
+   if(img){let face=document.createElement('span');face.className='goFace';face.textContent=c.name;b.append(face);}else b.append(c.name);
    c.tile=b;b.classList.toggle('active',c.on);b.setAttribute('aria-pressed',String(c.on));
    b.onclick=()=>{voInit();c.on=!c.on;if(img)img.src=c.on?on:off;if(c.tremulant)goTremulants();b.classList.toggle('active',c.on);
     b.setAttribute('aria-pressed',String(c.on));goRefresh();};
@@ -1571,7 +1646,7 @@ $('goUse').onclick=async()=>{
   if(goActive)goReturn();
   goBuilt=organ;goFile=file;goOrgan=window.fitSampled?.(organ)??organ;goActive=true;goSilence();voReset();voEnabled=true;goRoute();
   $('visualStops').hidden=true;$('goBack').hidden=false;$('goClear').hidden=false;
-  goDraw();window.initGoMapping?.(file);$('goStatus').textContent=organ.name+' · '+organ.stops.length+' stops. Select a stop to load its samples.';window.showOrganView?.('console');
+  goDraw();goBalance();window.initGoMapping?.(file);$('goStatus').textContent=organ.name+' · '+organ.stops.length+' stops. Select a stop to load its samples.';window.showOrganView?.('console');
  }catch(e){$('goStatus').textContent=e.message;}
 };
 $('goBack').onclick=goReturn;
@@ -1598,7 +1673,7 @@ function voMidi(bytes){if(!voEnabled)return false;if((bytes[0]&240)===144&&bytes
 window.addEventListener('blur',()=>{if(voEnabled&&hpTimer===null)voReset();});
 
 function parseSMF(buf){const a=new Uint8Array(buf),d=new DataView(buf);let p=0;const str=()=>String.fromCharCode(...a.slice(p,p+=4)),u16=()=>{let x=d.getUint16(p);p+=2;return x},u32=()=>{let x=d.getUint32(p);p+=4;return x},vl=()=>{let x=0;for(let i=0;i<4;i++){let b=a[p++];if(b===undefined)throw Error('Truncated MIDI');x=x*128+(b&127);if(!(b&128))return x;}throw Error('Invalid VLQ')};if(str()!=='MThd')throw Error('Not a MIDI file');let len=u32(),fmt=u16(),nt=u16(),ppq=u16();if(fmt>1||!ppq||ppq&32768||len<6)throw Error('Only PPQ format 0/1 supported');p=8+len;let events=[],tracks=new Set();for(let tr=0;tr<nt;tr++){if(str()!=='MTrk')throw Error('Missing track');let size=u32(),end=p+size,t=0,run=0;if(end>a.length)throw Error('Truncated track');while(p<end){t+=vl();let s=a[p++];if(s<128){p--;s=run;if(!s)throw Error('Missing running status');}if(s===255){let type=a[p++],n=vl();if(type===81&&n===3)events.push({t,tempo:a[p]*65536+a[p+1]*256+a[p+2]});p+=n;run=0;}else if(s===240||s===247){let n=vl();p+=n;run=0;}else if(s>=128&&s<240){run=s;let cmd=s&240,ch=(s&15)+1,n=a[p++],v=cmd===192||cmd===208?0:a[p++];let key=tr+':'+ch;tracks.add(key);if(cmd===128||cmd===144){events.push({t,key,n,on:cmd===144&&v>0});}else{events.push({t,key,msg:cmd===192||cmd===208?[cmd,n]:[cmd,n,v]});}}else throw Error('Unsupported MIDI event');if(p>end)throw Error('Invalid track length');}}events.sort((x,y)=>x.t-y.t);let tick=0,ms=0,tempo=500000;for(let e of events){ms+=(e.t-tick)*tempo/ppq/1000;tick=e.t;e.ms=ms;if(e.tempo)tempo=e.tempo;}return {events:events.filter(e=>e.key),tracks:[...tracks],duration:ms};}
-let txLines=[],txTimer=null,hpSeekPainted=0;let hpData=null,hpRaw=null,hpName='',hpTimer=null,hpIndex=0,hpPos=0,hpStart=0,hpSpeed=1,hpPort=null,hpHeld=new Map();const hpMap={};const hpOut=() => midi?.outputs.get($('hpPort').value);function hpSend(b){if(playToVirtual()){voMidi(b);return;}let o=hpPort||hpOut();if(!o)throw Error('Select MIDI output');o.send(b);txCount++;txLines.push(b.map(x=>x.toString(16).padStart(2,'0')).join(' '));if(txLines.length>12)txLines.shift();if(txTimer===null)txTimer=setTimeout(()=>{txTimer=null;$('txLog').textContent=txLines.join('\n');$('txStatus').textContent=txCount+' messages sent · '+o.name;},100);}function hpSilence(){
+let txLines=[],txTimer=null,hpSeekPainted=0;let hpData=null,hpRaw=null,hpName='',hpTimer=null,hpIndex=0,hpPos=0,hpStart=0,hpSpeed=1,hpPort=null,hpRoute='',hpHeld=new Map();const hpMap={};const hpOut=() => midi?.outputs.get($('hpPort').value);function hpSend(b){if(playToVirtual()){voMidi(b);return;}let o=hpPort||hpOut();if(!o)throw Error('Select MIDI output');o.send(b);txCount++;txLines.push(b.map(x=>x.toString(16).padStart(2,'0')).join(' '));if(txLines.length>12)txLines.shift();if(txTimer===null)txTimer=setTimeout(()=>{txTimer=null;$('txLog').textContent=txLines.join('\n');$('txStatus').textContent=txCount+' messages sent · '+o.name;},100);}function hpSilence(){
  const wasPlaying=hpTimer!==null||hpHeld.size>0;
  if(hpTimer!==null)clearInterval(hpTimer);
  hpTimer=null;
@@ -1609,7 +1684,7 @@ let txLines=[],txTimer=null,hpSeekPainted=0;let hpData=null,hpRaw=null,hpName=''
  }
  hpHeld.clear();hpPort=null;
 }
-function hpStop(){hpSilence();hpPos=0;hpIndex=0;$('hpSeek').value=0;}function hpRegistration(){for(let st of voStops){let m=hardwareStopBytes(st.cc,$('hpS'+st.cc).checked);if(m)hpSend(m);}}function hpRender(){let box=$('hpTracks');box.replaceChildren();for(let k of hpData.tracks){let [tr,ch]=k.split(':').map(Number),l=document.createElement('label'),s=document.createElement('select');l.textContent=`Track ${tr+1}, channel ${ch} `;for(let [v,n] of [[0,'Mute'],[1,'Swell'],[2,'Great'],[4,'Pedal']])s.add(new Option(n,v));s.value=hpMap[k]??([1,2,4].includes(ch)?ch:0);hpMap[k]=+s.value;s.onchange=()=>{hpStop();hpMap[k]=+s.value;};l.append(s);box.append(l,document.createElement('br'));}$('hpSeek').max=hpData.duration;$('hpStatus').textContent=hpName+' · '+hpData.events.length+' note events';}function hpLoad(raw,name,map={}){hpStop();let parsed=parseSMF(raw);hpRaw=raw;hpData=parsed;hpName=name;for(let k of Object.keys(hpMap))delete hpMap[k];Object.assign(hpMap,map);hpRender();}async function hpPlay(){if(!hpData||(!playToVirtual()&&!hpOut()))return alert('Load a MIDI file and select an output.');if(hpTimer!==null)return;if(playToVirtual()){voInit();try{await ctx.resume();}catch(e){$('hpStatus').textContent=e.message;return;}if(!playToVirtual()||hpTimer!==null)return;voEnabled=true;if($('playerApply').checked)for(let st of voStops)voSet(st,$('hpS'+st.cc).checked);}else{hpPort=hpOut();if($('playerApply').checked)hpRegistration();}hpSpeed=Math.max(.25,Math.min(2,+$('hpTempo').value/100||1));hpStart=performance.now()-hpPos/hpSpeed;hpIndex=hpData.events.findIndex(e=>e.ms>=hpPos);if(hpIndex<0)hpIndex=hpData.events.length;if(hpPos>0){let priorMessages=new Map();for(let i=0;i<hpIndex;i++){let e=hpData.events[i],ch=hpMap[e.key];if(!ch)continue;if(e.msg){let tag=ch+':'+e.msg[0]+':'+([176,160].includes(e.msg[0])?e.msg[1]:'');priorMessages.set(tag,[e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on)hpHeld.set(k,count+1);else if(count>1)hpHeld.set(k,count-1);else hpHeld.delete(k);}for(let msg of priorMessages.values())hpSend(msg);for(let k of hpHeld.keys()){let [ch,n]=k.split(':').map(Number);hpSend([143+ch,n,64]);}}hpTimer=setInterval(()=>{try{hpPos=(performance.now()-hpStart)*hpSpeed;while(hpIndex<hpData.events.length&&hpData.events[hpIndex].ms<=hpPos){let e=hpData.events[hpIndex++],ch=hpMap[e.key];if(!ch)continue;if(e.msg){hpSend([e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on){if(!count)hpSend([143+ch,e.n,64]);hpHeld.set(k,count+1);}else if(count){if(count===1){hpSend([127+ch,e.n,64]);hpHeld.delete(k);}else hpHeld.set(k,count-1);}}if(performance.now()-hpSeekPainted>100){hpSeekPainted=performance.now();$('hpSeek').value=hpPos;}if(hpIndex===hpData.events.length)hpStop();}catch(e){hpSilence();$('hpStatus').textContent=e.message;}},5);}
+function hpStop(){hpSilence();hpPos=0;hpIndex=0;$('hpSeek').value=0;}function hpRegistration(){for(let st of voStops){let m=hardwareStopBytes(st.cc,$('hpS'+st.cc).checked);if(m)hpSend(m);}}function hpRender(){let box=$('hpTracks');box.replaceChildren();for(let k of hpData.tracks){let [tr,ch]=k.split(':').map(Number),l=document.createElement('label'),s=document.createElement('select');l.textContent=`Track ${tr+1}, channel ${ch} `;for(let [v,n] of [[0,'Mute'],[1,'Swell'],[2,'Great'],[4,'Pedal']])s.add(new Option(n,v));s.value=hpMap[k]??([1,2,4].includes(ch)?ch:0);hpMap[k]=+s.value;s.onchange=()=>{hpStop();hpMap[k]=+s.value;};l.append(s);box.append(l,document.createElement('br'));}$('hpSeek').max=hpData.duration;$('hpStatus').textContent=hpName+' · '+hpData.events.length+' note events';}function hpLoad(raw,name,map={}){hpStop();let parsed=parseSMF(raw);hpRaw=raw;hpData=parsed;hpName=name;for(let k of Object.keys(hpMap))delete hpMap[k];Object.assign(hpMap,map);hpRender();}async function hpPlay(){if(!hpData||(!playToVirtual()&&!hpOut()))return alert('Load a MIDI file and select an output.');if(hpTimer!==null)return;hpRoute=playToVirtual()?'virtual':'physical';if(playToVirtual()){voInit();try{await ctx.resume();}catch(e){$('hpStatus').textContent=e.message;return;}if(!playToVirtual()||hpTimer!==null)return;voEnabled=true;if($('playerApply').checked)for(let st of voStops)voSet(st,$('hpS'+st.cc).checked);}else{hpPort=hpOut();if($('playerApply').checked)hpRegistration();}hpSpeed=Math.max(.25,Math.min(2,+$('hpTempo').value/100||1));hpStart=performance.now()-hpPos/hpSpeed;hpIndex=hpData.events.findIndex(e=>e.ms>=hpPos);if(hpIndex<0)hpIndex=hpData.events.length;if(hpPos>0){let priorMessages=new Map();for(let i=0;i<hpIndex;i++){let e=hpData.events[i],ch=hpMap[e.key];if(!ch)continue;if(e.msg){let tag=ch+':'+e.msg[0]+':'+([176,160].includes(e.msg[0])?e.msg[1]:'');priorMessages.set(tag,[e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on)hpHeld.set(k,count+1);else if(count>1)hpHeld.set(k,count-1);else hpHeld.delete(k);}for(let msg of priorMessages.values())hpSend(msg);for(let k of hpHeld.keys()){let [ch,n]=k.split(':').map(Number);hpSend([143+ch,n,64]);}}hpTimer=setInterval(()=>{try{hpPos=(performance.now()-hpStart)*hpSpeed;while(hpIndex<hpData.events.length&&hpData.events[hpIndex].ms<=hpPos){let e=hpData.events[hpIndex++],ch=hpMap[e.key];if(!ch)continue;if(e.msg){hpSend([e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on){if(!count)hpSend([143+ch,e.n,64]);hpHeld.set(k,count+1);}else if(count){if(count===1){hpSend([127+ch,e.n,64]);hpHeld.delete(k);}else hpHeld.set(k,count-1);}}if(performance.now()-hpSeekPainted>100){hpSeekPainted=performance.now();$('hpSeek').value=hpPos;}if(hpIndex===hpData.events.length)hpStop();}catch(e){hpSilence();$('hpStatus').textContent=e.message;}},5);}
 for(let st of voStops){let l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='hpS'+st.cc;l.append(c,document.createTextNode(' '+({1:'S',2:'G',4:'P'}[st.ch])+' '+st.name+' '));$('hpStops').append(l);}
 $('hpConnect').onclick=async()=>{
  let msg=$('hwConnectStatus');msg.textContent='Requesting MIDI access…';
@@ -1662,7 +1737,7 @@ function liveOff(id){let k=liveKeys.get(id);if(!k)return;liveKeys.delete(id);try
 function liveOn(n,id,ch=+$('playDivision').value){if(liveKeys.has(id)||hpTimer!==null)return;if(ch===4&&n>65)return;try{if(studioMode==='virtual'){voInit();voEnabled=true;}hpSend([143+ch,n,64]);liveKeys.set(id,{ch,n});}catch(e){$('studioStatus').textContent=e.message;}}
 let wc=0;for(let n=36;n<=96;n++){let black=[1,3,6,8,10].includes(n%12),b=document.createElement('button');b.className='key '+(black?'black':'white');b.style.width=(black?.61:1)*100/36+'%';b.style.left=(wc-(black?.305:0))*100/36+'%';if(!black){if(n%12===0)b.textContent='C'+(Math.floor(n/12)-1);wc++;}b.title='MIDI '+n;b.dataset.note=String(n);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);liveOn(n,'p'+e.pointerId);b.classList.add('down');};b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{liveOff('p'+e.pointerId);b.classList.remove('down');};$('performanceKeys').append(b);}
 function allOff(){for(let id of [...liveKeys.keys()])liveOff(id);hpStop();voReset();panic();}
-function setMode(mode){document.body.dataset.studioMode=mode;releaseMidiTest();allOff();voEnabled=false;studioMode=mode;let play=mode==='hardware'||mode==='virtual';$('performancePanel').hidden=mode!=='hardware';$('virtualPanel').hidden=mode!=='virtual';$('midiPlayerPanel').hidden=mode!=='player';$('downloadsPanel').hidden=mode!=='downloads';document.querySelector('.layout').hidden=mode!=='edit'&&mode!=='settings';document.querySelector('header').hidden=true;let layout=document.querySelector('.layout');layout.querySelector('aside').hidden=mode==='settings';for(let sec of layout.querySelectorAll('main > section'))sec.hidden=mode==='settings'?!sec.contains($('midiConnect')):sec.contains($('midiConnect'));$('hardwareConnection').hidden=mode!=='hardware';$('hwLearnPanel').hidden=mode!=='hardware';$('hardwareTools').hidden=mode!=='hardware';$('hpConnect').hidden=mode!=='hardware';$('hpPort').hidden=mode!=='hardware';$('hpApply').hidden=mode!=='hardware';$('performancePanel').querySelector('h2').textContent=mode==='hardware'?'Physical organ':'Virtual organ';$('performancePanel').querySelector('p').textContent=mode==='hardware'?'Connect to MIDI, then choose stops here to send them to the organ.':'Select stops, then play the keyboard or a MIDI file. Connect MIDI input in Settings to use the physical console.';for(let b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===mode);if(mode==='virtual'){try{voInit();voEnabled=true;voReport();}catch(e){$('studioStatus').textContent=e.message;}}paintStops();}
+function setMode(mode){let playing=hpTimer!==null;document.body.dataset.studioMode=mode;releaseMidiTest();if(playing){for(let id of [...liveKeys.keys()])liveOff(id);panic();}else allOff();voEnabled=playing&&hpRoute==='virtual';studioMode=mode;let play=mode==='hardware'||mode==='virtual';$('performancePanel').hidden=mode!=='hardware';$('virtualPanel').hidden=mode!=='virtual';$('midiPlayerPanel').hidden=mode!=='player';$('downloadsPanel').hidden=mode!=='downloads';document.querySelector('.layout').hidden=mode!=='edit'&&mode!=='settings';document.querySelector('header').hidden=true;let layout=document.querySelector('.layout');layout.querySelector('aside').hidden=mode==='settings';for(let sec of layout.querySelectorAll('main > section'))sec.hidden=mode==='settings'?!sec.contains($('midiConnect')):sec.contains($('midiConnect'));$('hardwareConnection').hidden=mode!=='hardware';$('hwLearnPanel').hidden=mode!=='hardware';$('hardwareTools').hidden=mode!=='hardware';$('hpConnect').hidden=mode!=='hardware';$('hpPort').hidden=mode!=='hardware';$('hpApply').hidden=mode!=='hardware';$('performancePanel').querySelector('h2').textContent=mode==='hardware'?'Physical organ':'Virtual organ';for(let b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===mode);if(mode==='virtual'){try{voInit();voEnabled=true;voReport();}catch(e){$('studioStatus').textContent=e.message;}}paintStops();}
 
 const learnedHardwareStops=new Map();
 const learnStorage='eminent-hardware-stop-map-v028';
@@ -2392,7 +2467,8 @@ body[data-studio-mode="virtual"][data-virtual-source="organ"] #visualStops,
 body[data-studio-mode="virtual"][data-virtual-source="organ"] #performancePanel #stopLayout{display:none}
 </style><script>
 var playerRoute='virtual';
-function playToVirtual(){return studioMode==='virtual'||(studioMode==='player'&&playerRoute==='virtual');}
+// A running file keeps the destination it was started with, whichever screen is open.
+function playToVirtual(){if(hpTimer!==null||hpHeld.size)return hpRoute==='virtual';return studioMode==='virtual'||(studioMode==='player'&&playerRoute==='virtual');}
 </script><script>
 /* Independent conversion of selected Aeolus JSON fields to PipeLab settings. */
 (function(root){
@@ -2720,7 +2796,15 @@ const voiceStore='erm-voice-assignments-v1',standardVoices=new Map(soundStops.ma
 let voicePool=[],voiceMatches=[],voiceUndo=null;
 const matchFile=x=>({name:x.path.split('/').pop(),path:x.path,entry:x});
 function setVoice(s,entry){s.entry=entry;s.cached=null;voSelect(s);}
-function voicesChanged(){voReconcile();window.syncOrganView?.();}
+function measureErm(){
+ if(!ctx||source.value!=='erm')return;
+ let base=options(),trim={1:+$('ermSwellDb').defaultValue,4:+$('ermPedalDb').defaultValue};
+ return Balance.calibrate('erm',voStops.filter(s=>s.file&&s.entry).map(s=>({name:s.name,ch:s.ch,s})),(st,n)=>{
+  let {a,v,opt}=voVoice(st.s,n,base),[A]=makeDcsTables(dcsPartials(a,'A',v,n,opt,ctx.sampleRate),[],hz(n),(n+17)*196613);
+  return {x:Balance.tone([[A,hz(n),10**((trim[st.ch]||0)/20)]],ctx.sampleRate),rate:ctx.sampleRate};});
+}
+window.measureErm=measureErm;
+function voicesChanged(){measureErm();voReconcile();window.syncOrganView?.();}
 function keepVoices(){
  try{localStorage.setItem(voiceStore,JSON.stringify(soundStops.filter(s=>s.entry&&!s.custom).map(s=>[s.cc,s.entry.path,s.entry.data])));}
  catch(e){$('ermImportStatus').textContent+=' The browser could not keep them for the next start. Use Save organ setup.';}
@@ -2944,7 +3028,7 @@ function initState(x,m){
  built=x;x=fitAeolus(x);
  if(node)node.port.postMessage({type:'clear'});held.clear();sounding.clear();plans.clear();
  organ=x;models=m;on=new Set();links=new Set();physical=new Map();
- channels=OrganStops.channels(x.divisions.map(d=>d.name));autoAssign();restoreMap();render();refreshMapping();applySwitches(true);
+ channels=OrganStops.channels(x.divisions.map(d=>d.name));autoAssign();restoreMap();render();refreshMapping();measureAeolus();applySwitches(true);
 }
 function render(){
  let box=$('aeDivisions');box.replaceChildren();$('aeAddDiv').replaceChildren();
@@ -3025,6 +3109,12 @@ $('aeBright').oninput=()=>{
  plans.clear();if(node){for(let id of sounding.values())node.port.postMessage({type:'off',id});sounding.clear();reconcile();}
 };
 try{$('aeBright').value=localStorage.getItem('ae-brightness')||0;}catch(e){}$('aeBright').oninput();
+const balanced=(p,n,ch)=>({...p,level:p.level*Balance.gain(ch)});
+window.aeBalance=()=>{if(source.value==='ae'&&node&&sounding.size){for(let id of sounding.values())node.port.postMessage({type:'off',id});sounding.clear();reconcile();}};
+function measureAeolus(){
+ let stops=organ.divisions.flatMap((d,i)=>(d.stops||[]).map(s=>({name:s.name.replace(/\n/g,' '),ch:channels[i],s})));
+ return Balance.calibrate('ae',stops,(st,n)=>{let refs=C.refs(st.s,n).map(C.key).filter(k=>models.has(k));if(!refs.length)return null;let p=getPlan(refs,st.s,n);return {x:Balance.tone(p.ranks.map(r=>[r.a,r.freq,p.level]),ctx.sampleRate),rate:ctx.sampleRate};});
+}
 function clear(){held.clear();sounding.clear();if(node)node.port.postMessage({type:'clear'});}
 window.aeClear=clear;
 window.aeDivisionInfo=()=>organ?organ.divisions.map((d,i)=>({name:d.name,ch:channels[i]})):[];
@@ -3038,13 +3128,13 @@ function reconcile(){
   channels.forEach((c,di)=>{if(c!==ch)return;
    for(let dst of C.targets(organ,di,links))for(let [si,s] of (organ.divisions[dst].stops||[]).entries()){
     let sk=stopKey(dst,si);if(!on.has(sk))continue;
-    let refs=C.refs(s,n).map(C.key).filter(k=>models.has(k));if(refs.length)wanted.set(sk+':'+n,{refs,s,n});
+    let refs=C.refs(s,n).map(C.key).filter(k=>models.has(k));if(refs.length)wanted.set(sk+':'+n,{refs,s,n,ch:channels[dst]});
    }
   });
  }
  for(let id of sounding.keys())if(!wanted.has(id)){node.port.postMessage({type:'off',id:sounding.get(id)});sounding.delete(id);}
  for(let [id,{refs,s,n}] of wanted)if(!sounding.has(id)){
-  try{let voiceId=++strikeCounter;node.port.postMessage({type:'on',id:voiceId,plan:getPlan(refs,s,n)});sounding.set(id,voiceId);
+  try{let voiceId=++strikeCounter;node.port.postMessage({type:'on',id:voiceId,plan:balanced(getPlan(refs,s,n),n,wanted.get(id).ch)});sounding.set(id,voiceId);
   }catch(e){$('aeLoadStatus').textContent=e.message;}
  }
 }
@@ -3081,7 +3171,7 @@ function show(){
 }
 let oldShow=source.onchange;
 // The original source selector updates the remaining panels and audio routing.
-source.onchange=()=>{oldShow();show();};
+source.onchange=()=>{oldShow();show();if(source.value==='ae'&&organ)measureAeolus();else if(source.value==='organ'&&goActive)goBalance();else measureErm();};
 let oldClear=$('voClear').onclick;
 $('voClear').onclick=()=>{if(source.value==='ae')$('aeClearStops').click();else oldClear();};
 let style=el('style');style.textContent='body[data-studio-mode="virtual"][data-virtual-source="ae"] #visualStops{display:none} #aeDivisions fieldset{margin:10px 0} #aeDivisions fieldset>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0} #ermRows p{margin:5px 0}';document.head.append(style);
@@ -3133,7 +3223,7 @@ function fitAeolus(x){
 function refit(){
  if(source.value==='organ'&&goActive){
   let on=new Set(goOrgan.stops.filter(s=>s.on&&s.tablet).map(s=>s.tablet.cc)),name=goOrgan.name;
-  goSilence();voReset();goOrgan=window.fitSampled(goBuilt);goTremulants();goDraw();window.initGoMapping(goFile);
+  goSilence();voReset();goOrgan=window.fitSampled(goBuilt);goTremulants();goDraw();goBalance();window.initGoMapping(goFile);
   if(ownView)for(let s of goOrgan.stops)if(on.has(s.tablet?.cc)&&!s.on)s.tile.click();
   $('goStatus').textContent=name+' · '+goOrgan.stops.length+' stops. Select a stop to load its samples.';
  }else if(source.value==='ae'&&built){
@@ -3339,6 +3429,28 @@ body[data-studio-mode=settings] .layout{grid-template-columns:minmax(0,1fr)}
 /* player */
 #playerTransport{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 6px}#playerTransport button{min-width:84px;padding:11px 16px}
 #playerFiles{display:flex;gap:12px 28px;flex-wrap:wrap;margin:12px 0}
+/* One page: stops flow in family order, voice and pitch on one line, the switch name below */
+#visualStops,#goStops,#aeDivisions{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px;padding:8px}
+#visualStops .stopDivision,#goStops .stopGroup,#aeDivisions fieldset{padding:7px 8px 8px}
+#visualStops h3,#goStops h3,#aeDivisions legend{font-size:14px;margin:0 0 5px}
+#visualStops .stopFamilies,#goStops .stopFamilies,#goStops .stopGroup>.stopGrid,#aeDivisions fieldset{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:5px;align-items:stretch;align-content:start}
+#visualStops .stopFamilies .stopGrid,#goStops .stopFamilies .stopGrid{display:contents}
+#visualStops .stopFamilies .familyTitle,#goStops .stopFamilies .familyTitle{display:none}
+.stopTile,#visualStops .stopTile,#goStops .stopTile,#aeDivisions .stopTile{flex-flow:row wrap;align-content:center;gap:0 4px;height:100%;min-height:40px;padding:3px 5px;border-bottom-width:3px;font-size:12.5px}
+#visualStops .stopTile.active,#goStops .stopTile.active,#aeDivisions .stopTile.active{padding-top:5px;border-bottom-width:1px}
+.stopTile .stopOwn{flex:0 0 100%;text-align:center;font-size:10.5px}
+#goStops .goPicture{display:grid;grid-template-columns:auto minmax(0,1fr);min-height:40px;padding:3px 5px;gap:0 6px;text-align:center}
+#goStops .goPicture img{grid-row:1/span 2;height:30px;max-width:44px}
+#goStops .goFace{display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px;font-size:12.5px}#goStops .goFace .stopPitch{display:inline}
+#goStops .goPicture .stopOwn{grid-column:2}#goStops .goPicture .goFace:last-child{grid-row:1/span 2;align-content:center}
+#consoleTools{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;margin-bottom:8px}#consoleTools #pistons,#consoleTools #organView{margin:0}#consoleTools #pistons button{min-width:32px;padding:6px 9px}
+#virtualPanel #consoleBar{margin-bottom:4px}#virtualPanel .viewTabs{margin-bottom:8px}#virtualPanel .viewTabs button{padding:7px 14px}
+#goStatus{margin:0 0 6px}#consoleKeys{padding:7px 12px;margin-top:8px}
+.manual .keyboard,.manual .key.white{height:36px}.manual .key.black{height:22px}
+#mixView #balancePanel label:has(>input[type=range]){grid-template-columns:170px minmax(0,320px) minmax(0,1fr)}
+#nowPlaying{color:#fff;display:inline-flex;align-items:center;gap:8px;font-size:12px;max-width:260px;margin-left:auto}#nowPlaying[hidden]{display:none}#nowPlaying span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nowPlaying+#midiPill{margin-left:0}
+#physicalTools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}#physicalTools h2{margin:0 8px 0 0;font-size:19px}#physicalTools label{margin-left:auto;font-size:13px}
+#performancePanel #visualStops{margin:0}#performancePanel #incomingKeyStatus{margin:6px 2px 0}
 @media(max-width:620px){#visualStops,#goStops,#aeDivisions{padding:8px}}
 </style>
 <script>
@@ -3408,11 +3520,11 @@ function paintView(){
  viewOwn.setAttribute('aria-pressed',String(own));viewBuilt.setAttribute('aria-pressed',String(!own));$('viewVoices')&&($('viewVoices').hidden=!own);
  viewText.textContent=own?have+' of your '+all+' stops have a voice.':'Every stop of the loaded organ, on its own divisions.';
 }
-const stage=make('div',{id:'consoleStops'},viewBar,forSource($('goStatus'),'organ'),goEmpty,aeEmpty,ermEmpty,forSource($('goStops'),'organ'),forSource($('aeDivisions'),'ae'));
+const stage=make('div',{id:'consoleStops'},forSource($('goStatus'),'organ'),goEmpty,aeEmpty,ermEmpty,forSource($('goStops'),'organ'),forSource($('aeDivisions'),'ae'));
 const keys=make('div',{id:'consoleKeys'});
 const hint=make('p',{id:'consoleHint',hidden:true});hint.setAttribute('role','status');
 const keyNote=make('p',{id:'keyNote',className:'small'});
-views.console.append(pistons,hint,stage,keys,keyNote);
+views.console.append(make('div',{id:'consoleTools'},pistons,viewBar),hint,stage,keys,keyNote);
 
 // ---- say why a key is silent
 function say(text){hint.textContent=text;hint.hidden=!text;}
@@ -3447,7 +3559,8 @@ addEventListener('blur',()=>{for(let id of [...liveKeys.keys()])liveOff(id);});
 let keySignature='';
 function drawKeys(){
  let divisions=[[1,'Swell'],[2,'Great'],[4,'Pedal']];
- if(source.value==='organ'&&goActive)divisions=[...new Set(goOrgan.stops.map(s=>s.ch))].map(ch=>[ch,goDivisionName(ch)]);
+ if(document.body.dataset.studioMode==='hardware'){} // The physical organ has its own three divisions.
+ else if(source.value==='organ'&&goActive)divisions=[...new Set(goOrgan.stops.map(s=>s.ch))].map(ch=>[ch,goDivisionName(ch)]);
  else if(source.value==='ae'&&window.aeDivisionInfo().length)divisions=[...new Map(window.aeDivisionInfo().map(d=>[d.ch,d.name]))];
  divisions.sort((a,b)=>(a[0]===4)-(b[0]===4));
  let signature=JSON.stringify(divisions);if(signature===keySignature)return;keySignature=signature;
@@ -3481,7 +3594,15 @@ $('ermImportPanel').open=true;
 views.sounds.append($('sourceHelp'),$('goPanel'),$('ermImportPanel'),$('customErmPanel'),aePanel,window.organVoices.panel,$('samplePanel'),forSource(assign,'erm'),make('div',{id:'setupFiles'},$('voSave'),' ',$('voLoad'),$('voFile')));
 const delayInfo=make('p',{id:'soundDelay',className:'small'});
 const response=make('div',{id:'responsePanel'},make('h3',{textContent:'Response'}),forSource(labelOf('pipeAttack'),'erm'),forSource(labelOf('ermRelease'),'erm'),labelOf('voRoom'),labelOf('soundBuffer'),delayInfo);
-views.mix.append(response);
+const balancePanel=make('div',{id:'balancePanel'},make('h3',{textContent:'Balance'}),make('label',{},make('input',{id:'balanceAuto',type:'checkbox',onchange:e=>Balance.setOn(e.target.checked)}),' Same volume for every instrument'),
+ make('p',{className:'small',textContent:'When you load an instrument, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, and sets each division to match. If a division has no such stop, the nearest one is used. The sliders below are your own taste. They stay the same for all instruments.'}));
+for(let [ch,name] of [[2,'Great'],[1,'Swell'],[4,'Pedal']])balancePanel.append(make('label',{},name+' ',make('input',{id:'balance'+ch,type:'range',min:-12,max:12,step:1,oninput:e=>Balance.setUser(ch,+e.target.value)}),' ',make('span',{id:'balanceText'+ch})));
+window.paintBalance=()=>{
+ let db=v=>(v>0?'+':v<0?'−':'')+Math.abs(v)+' dB',get=id=>balancePanel.querySelector('#'+id);balancePanel.hidden=!['erm','organ','ae'].includes(source.value);get('balanceAuto').checked=Balance.isOn();
+ for(let ch of [2,1,4]){get('balance'+ch).value=Balance.user[ch];let f=Balance.isOn()&&Balance.found.get(ch);get('balanceText'+ch).textContent=db(Balance.user[ch])+(f?' · set by '+f.name+' ('+db(Math.round(f.db))+')':'');}
+};
+window.paintBalance();source.addEventListener('change',window.paintBalance);
+views.mix.append(balancePanel,response);
 views.mix.append(forSource(aePanel.querySelector('#aeVoicing'),'ae'),goMix,forSource($('ermBalancePanel'),'erm'),$('pipeLabPanel'),forSource($('calPanel'),'erm'));
 const layoutLabel=labelOf('stopLayout'),layoutHome=make('span');layoutLabel.before(layoutHome);
 views.control.append(make('div',{id:'layoutHome'}),learn,$('unifiedStopMapping'),make('div',{},make('p',{textContent:'Live playing uses the MIDI input chosen in MIDI settings.'}),make('button',{textContent:'MIDI settings',onclick:()=>setMode('settings')})));
@@ -3510,13 +3631,19 @@ function sync(){
 window.syncOrganView=sync;
 new MutationObserver(sync).observe($('goStops'),{childList:true});new MutationObserver(sync).observe($('aeDivisions'),{childList:true});
 source.addEventListener('change',()=>{arm(false);say('');sync();paintStops();});
-const stops=$('visualStops'),stopsHome=make('span');stops.before(stopsHome);
+const physicalTools=make('div',{id:'physicalTools'}),stops=$('visualStops'),stopsHome=make('span');stops.before(stopsHome);
 const baseMode=setMode;
 setMode=function(mode){
  // The preset console is shared by the virtual and physical screens.
- if(mode==='virtual'){stage.append(stops);$('layoutHome').append(layoutLabel);}else{stopsHome.after(stops);layoutHome.after(layoutLabel);}
- baseMode(mode);updateRoom();say('');if(mode==='virtual'){sync();window.applySwitches();}
+ if(mode==='virtual'){stage.append(stops);stage.after(keys);$('layoutHome').append(layoutLabel);}else{stopsHome.after(stops,keys);physicalTools.append(layoutLabel);}
+ baseMode(mode);updateRoom();if(mode==='hardware')drawKeys();say('');if(mode==='virtual'){sync();window.applySwitches();}
 };
+
+// ---- a file that plays on while another screen is open
+const nowPlaying=make('span',{id:'nowPlaying',hidden:true}),nowName=make('span');nowPlaying.append(nowName,' ',make('button',{textContent:'Pause',onclick:()=>{$('hpPause').click();showPlaying();}}));
+$('midiPill').before(nowPlaying);
+function showPlaying(){nowPlaying.hidden=hpTimer===null||studioMode==='player';nowName.textContent='Playing '+hpName;}
+setInterval(showPlaying,500);
 
 // ---- MIDI state in the navigation bar
 const pill=$('midiPill');
@@ -3542,6 +3669,14 @@ play.append($('keyboard').parentElement,$('octLabel').closest('.row.spread'),$('
 $('vps').closest('section').after(play);
 
 // ---- physical organ
+{
+ let panel=$('performancePanel'),connection=$('hwConnectStatus').closest('section');
+ panel.querySelector(':scope>p')?.remove();panel.querySelectorAll(':scope>h3').forEach(h=>{if(h.textContent==='Registration')h.remove();});
+ $('hpApply').textContent='Send all stops';$('hpApply').title='Send the state of every stop to the organ';
+ physicalTools.append(panel.querySelector(':scope>h2'),$('clearHardware'),$('hpApply'));panel.prepend(physicalTools,stopsHome);
+ if(connection&&connection!==panel){connection.style.margin='12px 0 0';stopsHome.after(connection);}
+ $('playKeys').closest('details')?.after($('incomingKeyStatus'));$('playKeys').closest('details')?.remove();
+}
 $('hwLearnPanel').parentElement.append($('hwLearnPanel'));
 showView('console');setMode('hardware');
 })();

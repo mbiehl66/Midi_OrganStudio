@@ -56,7 +56,7 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
   - A stop must be on before a key sounds. The console says so when a key stays silent. The organ reports a switch only when it moves, so a stop that was already on when you connected must be switched off and on once.
   - The computer keys A to K play the keyboard you clicked last, at first the Great.
 - **Sounds**: load or assign voices and organs.
-- **Volume and voicing**: balance, tone and response. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
+- **Volume and voicing**: balance, tone and response. **Balance** gives every instrument the same volume: on loading, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, or the nearest stop, and sets each division to match. Its three sliders are your own balance and apply to all instruments. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
 - **Physical stop control**: let the real organ's stops operate the virtual ones.
 
 ### Automatic stop assignment
@@ -73,6 +73,7 @@ Matches are labelled exact, close or loose. A physical stop without a reasonable
 
 - Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV, FLAC or lossless WavPack samples, experimental Aeolus-style synthesis and imported pipe/organ definitions.
 - Compact division-based stop layout, automatic and editable physical-stop mapping, and saved ERM organ configurations.
+- A MIDI file plays on when you open another screen; pause it in the navigation bar.
 - Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
 - Aeolus conversion is approximate, not the native Aeolus synthesis engine. Encrypted Hauptwerk packages are not supported.
 
