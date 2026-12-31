@@ -28,7 +28,7 @@ Firefox needs extra care:
 
 ### Eminent voices
 
-The public source deliberately excludes the proprietary manufacturer voice bank. The **Downloads** tab can fetch it from Eminent's site and load it at every start. To use a copy you already have, download **Register Download** from [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html). To load the complete local bank at startup, run:
+The public source deliberately excludes the proprietary manufacturer voice bank. The **Downloads** tab can fetch it from Eminent's site and load it at every start. To use a copy you already have, download [Register.zip](https://www.eminent-orgeln.de/upload/downloads/Register.zip) directly. It is also on [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html), near the bottom under "Sonstige Downloads" as **Register Download**. To load the complete local bank at startup, run:
 
 ```bash
 python3 launch.py --library "$HOME/Downloads/Register.zip"
@@ -91,7 +91,7 @@ The FLAC and audio tests are skipped if `flac` or Node.js is not installed.
 
 ## Eminent register library
 
-Download the library directly from [Eminent’s downloads page](https://www.eminent-orgeln.de/downloads.html) under **Register Download**. The page describes over 700 registers for Maestro Tonalis. The repository does not contain those files.
+Download [Register.zip](https://www.eminent-orgeln.de/upload/downloads/Register.zip), listed on [Eminent’s downloads page](https://www.eminent-orgeln.de/downloads.html) as **Register Download** under "Sonstige Downloads". The page describes over 700 registers for Maestro Tonalis. The repository does not contain those files.
 
 Inspect a downloaded ZIP or extracted directory locally
 

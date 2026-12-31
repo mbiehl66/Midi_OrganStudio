@@ -243,7 +243,7 @@ class Downloads:
             items = []
             for item in CATALOG:
                 path = self.path(item['id'])
-                items.append({**{k: item[k] for k in ('id', 'type', 'name', 'size', 'page', 'licence')},
+                items.append({**{k: item[k] for k in ('id', 'type', 'name', 'size', 'url', 'page', 'licence')},
                               'path': str(path) if path else None, 'job': dict(self.jobs.get(item['id'], {}))})
             return {'folders': dict(self.folders), 'items': items}
 

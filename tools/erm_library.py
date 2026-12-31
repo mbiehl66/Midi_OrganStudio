@@ -7,7 +7,7 @@ import sys
 import webbrowser
 import zipfile
 
-DOWNLOAD = "https://www.eminent-orgeln.de/downloads.html"
+DOWNLOAD = "https://www.eminent-orgeln.de/upload/downloads/Register.zip"
 DEFAULT = Path.home() / "Library/Application Support/MIDI Organ Studio/ERM Library"
 
 
@@ -32,7 +32,7 @@ def inventory(source):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("source", nargs="?", type=Path, help="local ZIP or extracted folder")
-    p.add_argument("--open", action="store_true", help="open the official Eminent downloads page")
+    p.add_argument("--open", action="store_true", help="download the official Eminent library in the browser")
     p.add_argument("--compare", type=Path, help="compare another local ZIP or folder by file hash")
     p.add_argument("--install", action="store_true", help="copy voices to the local library")
     p.add_argument("--destination", type=Path, default=DEFAULT)
