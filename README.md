@@ -62,7 +62,7 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
 ### Automatic stop assignment
 
 - **Eminent voices**: under **Sounds**, press **Choose voice folder…** and pick the top folder of your .erm collection, subfolders included. Each stop of your organ gets the voice that fits best by name, pitch and division. **Prefer voices from** gives one subfolder priority, and the other folders fill the gaps. The list below lets you change any voice. The choices stay in this browser and return at the next start.
-- **Aeolus**: set **Sound source** to **Aeolus organ**, then under **Sounds** press **Choose Aeolus folder…** and pick the unzipped folder. If the browser asks whether to upload the files, press **Upload**: they stay on your computer. **Volume and voicing** has a **Brightness** control.
+- **Aeolus**: set **Sound source** to **Aeolus organ**, then under **Sounds** press **Choose Aeolus folder…** and pick the unzipped folder. If the browser asks whether to upload the files, press **Upload**: they stay on your computer. **Volume and voicing** has controls for **Brightness**, **Natural variation** (small differences between pipes and a slow drift in pitch) and **Chiff** (the breath of air as a pipe starts).
 - **General Cancel**: the button on your organ clears the virtual organ if the organ switches its stops off together. If it sends a message of its own, teach it under **Physical stop control**.
 - **Switches on the Physical organ tab**: the line above the stops shows what the organ sends, and the matching stop follows. If the organ sends on another input than the selected one, the tab says so and offers that input. If keys arrive but no switch does, it offers to listen for SysEx too. An unknown switch can be taught there: choose the stop, press **Teach**, then switch it off at the organ.
 - **Sampled organs and Aeolus**: when an organ opens, each stop of your physical organ gets the voice that fits best, as with Eminent voices. If a division has none, a voice of another division is borrowed. The Console shows each voice with the name of your stop below it. **Change voices** lists all assignments; changes are kept for that organ. **As built** shows every stop of the loaded organ on its own divisions instead.
@@ -72,11 +72,11 @@ Matches are labelled exact, close or loose. A physical stop without a reasonable
 ### Features
 
 
-- Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV, FLAC or lossless WavPack samples, experimental Aeolus-style synthesis and imported pipe/organ definitions.
+- Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV, FLAC or lossless WavPack samples, Aeolus pipe models and imported pipe/organ definitions.
 - Compact division-based stop layout, automatic and editable physical-stop mapping, and saved ERM organ configurations.
 - A MIDI file plays on when you open another screen; pause it in the navigation bar.
 - Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
-- Aeolus conversion is approximate, not the native Aeolus synthesis engine. Encrypted Hauptwerk packages are not supported.
+- Aeolus voices use the app's own sound engine. It follows the pipe files: level, attack and swing of every overtone, tuning differences, pitch glide and drift, chiff, release and the position of each pipe. Tremulants, swell expression and the reverb of the plugin are not reproduced. Encrypted Hauptwerk packages are not supported.
 
 The complete browser application source is [MIDI_Organ_Studio_v052.html](MIDI_Organ_Studio_v052.html). The launcher injects the optional local ERM bank in memory, without changing the tracked source. All existing conversion and library utilities remain available.
 

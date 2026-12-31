@@ -125,13 +125,47 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   }
   const curve = v => ({values: Array(11).fill(v)}), pipe = (volume, fn, levels) => ({fn, fd: 1, n_vol: curve(volume), h_lev: levels.map(curve)});
   const rms = t => Math.sqrt(t.reduce((s, x) => s + x * x, 0) / t.length);
-  const plan = context.AeImport.voice([pipe(-20, 1, [0, -6]), pipe(-30, 16, [0])], 48, 48000);
+  const plan = context.AeImport.voice([pipe(-20, 1, [0, -6]), pipe(-30, 16, [0])], 48, 48000, {variation: 0});
   assert.strictEqual(plan.ranks.length, 2);
   assert(Math.abs(plan.ranks[1].freq / plan.ranks[0].freq - 16) < 1e-6);
-  assert(Math.abs(rms(plan.ranks[0].a) - .1 * Math.sqrt((1 + 10 ** -.6) / 2)) < 1e-3);
-  assert(Math.abs(rms(plan.ranks[1].a) - 10 ** -1.5 / Math.SQRT2) < 1e-3);
-  const bright = context.AeImport.voice([pipe(-20, 1, [0, -6])], 48, 48000, {brightness: 6});
-  assert(Math.abs(rms(bright.ranks[0].a) - rms(plan.ranks[0].a)) < 1e-3, 'Brightness must not change the loudness');
+  assert(Math.abs(rms(plan.ranks[0].wave) - .1 * Math.sqrt((1 + 10 ** -.6) / 2)) < 1e-3);
+  assert(Math.abs(rms(plan.ranks[1].wave) - 10 ** -1.5 / Math.SQRT2) < 1e-3);
+  const bright = context.AeImport.voice([pipe(-20, 1, [0, -6])], 48, 48000, {brightness: 6, variation: 0});
+  assert(Math.abs(rms(bright.ranks[0].wave) - rms(plan.ranks[0].wave)) < 1e-3, 'Brightness must not change the loudness');
+
+  // Each overtone rises as its model says: here the second is there, and overshoots, before the first.
+  const slow = {...pipe(-20, 1, [0, -12]), h_att: [curve(.2), curve(.05)], h_atp: [curve(0), curve(6)], n_ran: curve(.5), h_ran: [curve(3), curve(3)], n_ins: curve(2), n_dct: curve(.04)};
+  const [rank] = context.AeImport.voice([slow], 60, RATE, {variation: 0}).ranks;
+  const part = (table, h) => table.reduce((s, v, i) => s + v * Math.sin(2 * Math.PI * h * i / table.length), 0) * 2 / table.length;
+  const gain = (h, i) => (rank.base[i] * part(rank.wave, h) + rank.layers.reduce((s, l) => s + l.curve[i] * part(l.wave, h), 0)) / part(rank.wave, h);
+  assert(Math.abs(gain(1, 16) - .125) < .02 && gain(2, 16) > 1.2, 'Overtones must rise separately');
+  assert(Math.abs(gain(1, 128) - 1) < 1e-4 && Math.abs(gain(2, 128) - 1) < 1e-4);
+
+  // Pipes differ a little from each other, and a pipe is the same each time it plays.
+  const tuned = (pipe, n = 60) => context.AeImport.voice([slow], n, RATE, {pipe}).ranks[0].freq;
+  assert.strictEqual(tuned('Great'), tuned('Great'));
+  assert.notStrictEqual(tuned('Great'), tuned('Swell'));
+  assert(Math.abs(1200 * Math.log2(tuned('Great') / tuned('Swell'))) < 12);
+
+  // The player reaches the level of the model, stands off centre, releases without a jump and drops the voice.
+  let Pipes;
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', '(' + context.AeImport.processor.toString() + ')();')(
+    class { constructor() { this.port = {}; } }, (name, c) => { Pipes = c; }, RATE);
+  const player = new Pipes(), send = data => player.port.onmessage({data}), run = blocks => {
+    const l = new Float32Array(blocks * 128), r = new Float32Array(blocks * 128);
+    for (let i = 0; i < blocks; i++) player.process([], [[l.subarray(i * 128, i * 128 + 128), r.subarray(i * 128, i * 128 + 128)]]);
+    return [l, r];
+  };
+  send({type: 'on', id: 1, plan: context.AeImport.voice([slow], 40, RATE, {chiff: 1, variation: 0})});
+  run(400);
+  const [l, r] = run(200), step = x => x.reduce((m, v, i) => i ? Math.max(m, Math.abs(v - x[i - 1])) : 0, 0);
+  assert(Math.abs(Math.hypot(rms(l), rms(r)) - .1 * Math.sqrt((1 + 10 ** -1.2) / 2)) < 2e-3);
+  assert(rms(l) > 1.3 * rms(r), 'An even key stands on the left');
+  send({type: 'off', id: 1});
+  const [end] = run(100);
+  assert(step(end) <= step(l) * 1.1, 'The release jumps');
+  assert(Math.abs(end[end.length - 1]) < 1e-6);
+  assert.strictEqual(player.voices.size, 0);
 }
 
 // Automatic balance: the K-weighted meter reads a known tone correctly and each division reaches its target.

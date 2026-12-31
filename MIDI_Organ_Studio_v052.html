@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 14</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 15</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -2515,23 +2515,142 @@ function convert(j,base){
   attack:r.attack,release:r.release};
  return c;
 }
-// One note of a stop. All ranks keep the levels of their pipe models, so stops and mixtures balance as in Aeolus.
-// Brightness raises the harmonics by that many dB per octave without changing the loudness.
-function voice(sources,n,rate,{gain=1,chiff=.2,brightness=0,noise=.02}={}){
- let ranks=[],attack=0,release=0,power=0,seed=(n*7919+13)>>>0;
- for(let j of sources){
-  let f=440*2**((n-69)/12)*Number(j.fn)/Number(j.fd)+readCurve(j.n_off,n,0),volume=readCurve(j.n_vol,n,-20);
-  let amps=j.h_lev.map((h,i)=>{let v=readCurve(h,n,-100);return v<-80||(i+1)*f>=rate*.45?0:10**((v+volume)/20);});
-  let sum=a=>a.reduce((e,x)=>e+x*x,0),plain=sum(amps);
-  if(!(f>0)||!plain)continue;
-  if(brightness){amps=amps.map((a,i)=>a*(i+1)**(brightness/6.02));let k=Math.sqrt(plain/sum(amps));amps=amps.map(a=>a*k);}
-  let first=amps.map((a,i)=>a*(i?1+Math.min(i+1,8)*.09:.55));
-  ranks.push({freq:f,a:root.PipeLab.table(amps,f,rate,2048,true),b:root.PipeLab.table(first,f,rate,2048,true)});
-  attack=Math.max(attack,readCurve(j.n_att,n,.05),.4*readCurve(j.h_att?.[0],n,0));release=Math.max(release,readCurve(j.n_dct,n,.065));power+=plain;
+// How one overtone rises while a pipe starts to speak: a ramp plus a damped swing. A high swing value lets the
+// overtone shoot up and sink back before the fundamental is there, which is what makes a flute "spit".
+function onset(seconds,swing,duration,points){
+ let out=new Float32Array(points).fill(1),steps=48,y=.6+.11*Math.max(0,swing),z=0,shape=[0];
+ for(let i=0;i<steps;i++){y+=1.2*(1-z-1.5*y)/steps;z+=1.2*swing*y/steps;shape.push(z);}
+ for(let i=0;i<points;i++){
+  let u=i/(points-1)*duration/seconds;if(u>=1)break;
+  let k=Math.floor(u*steps),w=u*steps-k;out[i]=u+(1-u)*(shape[k]+w*(shape[k+1]-shape[k]));
  }
- return {ranks,delay:0,attack:clamp(attack,.001,1),release:clamp(release,.001,1.5),chiff,noise:noise*2*Math.sqrt(power),level:gain,pan:0,seed};
+ return out;
 }
-const api={convert,readCurve,voice};
+// Every overtone has its own onset. A few wave tables with a gain curve each reproduce them all: the full tone
+// follows the strongest overtone, and the layers add what the others do differently. Layers start and end at zero.
+function speech(amps,curves){
+ let first=amps.reduce((m,a,i)=>a>amps[m]?i:m,0),base=curves[first],layers=[];
+ let rest=curves.map((c,h)=>amps[h]?c.map((v,i)=>v-base[i]):null),power=(c,h)=>c.reduce((e,v)=>e+v*v,0)*amps[h]**2;
+ let limit=1e-4*power(base,first);
+ while(layers.length<3){
+  let best=-1,most=limit;rest.forEach((c,h)=>{if(c){let p=power(c,h);if(p>most){most=p;best=h;}}});
+  if(best<0)break;
+  let norm=Math.sqrt(rest[best].reduce((e,v)=>e+v*v,0)),curve=rest[best].map(v=>v/norm);
+  let share=rest.map((c,h)=>{if(!c)return 0;let k=c.reduce((e,v,i)=>e+v*curve[i],0);c.forEach((v,i)=>{c[i]=v-k*curve[i];});return k*amps[h];});
+  layers.push({curve,amps:share});
+ }
+ return {base,layers};
+}
+// One period of each spectrum in the list. They share the sines, and the second half mirrors the first.
+const sines=Float64Array.from({length:2048},(_,i)=>Math.sin(Math.PI*i/1024));
+function waves(list,size){
+ let out=list.map(()=>new Float32Array(size)),stride=2048/size,half=size/2;
+ list.forEach((amps,k)=>{
+  let sum=new Float64Array(half);
+  amps.forEach((a,h)=>{if(a){let step=(h+1)*stride;for(let i=1,at=step;i<half;i++,at+=step)sum[i]+=a*sines[at&2047];}});
+  for(let i=1;i<half;i++){out[k][i]=sum[i];out[k][size-i]=-sum[i];}
+ });
+ return out;
+}
+// Pipes stand alternately left and right of the middle of the case, the large ones further out.
+function place(n,ratio){
+ let x=.15/ratio*(n%2?1:-1)*Math.abs(n-65),far=side=>Math.hypot(x-side,5),angle=Math.atan2(5,x),ear=c=>.65+.35*c;
+ let l=ear(-Math.cos(angle)),r=ear(Math.cos(angle)),k=Math.hypot(l,r);
+ return {left:l/k,right:r/k,lag:(far(.15)-far(-.15))/330};
+}
+// One note of a stop, with all settings of its pipe models. Each pipe gets small differences of its own that stay
+// the same whenever it plays. Ranks keep the levels of their models, so stops and mixtures balance as in Aeolus.
+// Brightness raises the harmonics by that many dB per octave without changing the loudness.
+function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,pipe=''}={}){
+ let ranks=[];
+ sources.forEach((j,at)=>{
+  let seed=2166136261;for(let ch of pipe+'|'+at+'|'+n)seed=Math.imul(seed^ch.charCodeAt(0),16777619);
+  let random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1;};
+  random();
+  let ratio=Number(j.fn)/Number(j.fd),f=440*2**((n-69)/12)*ratio+readCurve(j.n_off,n,0)+variation*readCurve(j.n_ran,n,0)*random();
+  f*=2**(variation*random()/1200); // A tuner leaves about one cent.
+  let volume=readCurve(j.n_vol,n,-20);
+  let amps=j.h_lev.map((h,i)=>{let v=readCurve(h,n,-100),r=random()*variation*readCurve(j.h_ran?.[i],n,0);return v<-80||(i+1)*f>=rate*.45?0:10**((v+r+volume)/20);});
+  let sum=a=>a.reduce((e,x)=>e+x*x,0),plain=sum(amps);
+  if(!(f>0)||!plain)return;
+  if(brightness){amps=amps.map((a,i)=>a*(i+1)**(brightness/6.02));let k=Math.sqrt(plain/sum(amps));amps=amps.map(a=>a*k);}
+  while(!amps[amps.length-1])amps.pop();
+  let times=amps.map((a,i)=>clamp(readCurve(j.h_att?.[i],n,.05),.002,1)),attack=Math.max(...times.filter((t,i)=>amps[i]));
+  let faint=Math.max(...amps)/1000,{base,layers}=speech(amps.map(a=>a<faint?0:a),times.map((t,i)=>amps[i]>=faint?onset(t,clamp(readCurve(j.h_atp?.[i],n,0),-20,20),attack,129):null));
+  let size=Math.max(512,Math.min(2048,2**Math.ceil(Math.log2(amps.length*64)))),[wave,...extra]=waves([amps,...layers.map(l=>l.amps)],size);
+  ranks.push({freq:f,wave,base,layers:layers.map((l,i)=>({curve:l.curve,wave:extra[i]})),attack,
+   glide:clamp(readCurve(j.n_atd,n,0),-200,200),glideTime:clamp(readCurve(j.n_att,n,.01),.001,1),
+   release:clamp(readCurve(j.n_dct,n,.05),.005,1),fall:clamp(readCurve(j.n_dcd,n,0),-200,200),
+   drift:variation*clamp(readCurve(j.n_ins,n,0),0,10),chiff:.02*chiff*(1-Math.exp(-f/3000)),...place(n,ratio)});
+ });
+ return {ranks,level:gain};
+}
+// This function is serialized as an AudioWorklet module.
+function processor(){
+ class AeolusPipes extends AudioWorkletProcessor{
+  constructor(){super();this.voices=new Map();this.port.onmessage=e=>this.receive(e.data);}
+  receive(m){
+   if(m.type==='on'){
+    if(this.voices.size>=256)this.voices.delete(this.voices.keys().next().value);
+    this.voices.set(m.id,{off:false,level:m.plan.level,ranks:m.plan.ranks.map(p=>this.start(p))});
+   }else if(m.type==='off'){let v=this.voices.get(m.id);if(v)v.off=true;}
+   else if(m.type==='clear')this.voices.clear();
+  }
+  start(p){
+   let lag=Math.round(p.lag*sampleRate),period=sampleRate/p.freq,damping=1-Math.exp(-8*Math.PI/period);
+   // The air noise resonates in the pipe and comes half a wave before the tone.
+   return {p,phase:Math.random(),age:-Math.round(Math.min(period/2,.005*sampleRate)),frames:p.attack*sampleRate,glide:p.glideTime*sampleRate,
+    env:1,fade:Math.pow(.1,1/(p.release*sampleRate)),bend:Math.pow(2,p.fall/1200),drift:0,
+    ring:new Float32Array(256),at:0,lagL:Math.min(255,Math.max(0,-lag)),lagR:Math.min(255,Math.max(0,lag)),
+    noise:p.chiff>1e-5?new Float32Array(Math.ceil(period)+3):null,noiseAt:0,back:Math.max(1,period-(1-damping)/damping),damping,cut:1-Math.exp(-Math.PI/period),
+    soft:0,low:0,burst:0,rising:true,rise:1-Math.exp(-1/(2*period)),sink:Math.exp(-1/(11*period))};
+  }
+  // Adds one pipe to the output. Returns false once it is silent.
+  render(s,off,level,l,r){
+   let p=s.p,wave=p.wave,N=wave.length,layers=p.layers,ring=s.ring,noise=s.noise,left=p.left*level,right=p.right*level;
+   let time=l.length/sampleRate/.00145;
+   s.drift+=p.drift*(p.drift*2.5e-5*(Math.random()-.5)*Math.sqrt(time)-5e-4*time*s.drift);
+   for(let from=0;from<l.length;from+=32){
+    let to=Math.min(l.length,from+32),speaking=s.age<s.frames,sounding=s.age>=0,cents=!off&&s.age<s.glide?p.glide*(1-Math.max(0,s.age)/s.glide):0;
+    let step=p.freq/sampleRate*(1+s.drift)*(off?s.bend:cents?Math.pow(2,cents/1200):1),phase=s.phase,env=s.env,fade=off?s.fade:1;
+    // Gain of the curve c now, and its change per frame.
+    let gain=0,slope=0,at=0,next=0;
+    if(speaking){at=Math.max(0,s.age)/s.frames*128;next=Math.min(128,Math.max(0,s.age+to-from)/s.frames*128);}
+    let value=(c,x)=>{let k=Math.floor(x);return k>=128?c[128]:c[k]+(x-k)*(c[k+1]-c[k]);};
+    if(speaking){gain=value(p.base,at);slope=(value(p.base,next)-gain)/(to-from);}else gain=1;
+    let extra=this.extra||(this.extra=new Float32Array(32));
+    if(speaking){extra.fill(0);for(let layer of layers){
+     let g=value(layer.curve,at),d=(value(layer.curve,next)-g)/(to-from),t=layer.wave,ph=phase;
+     for(let i=0;i<to-from;i++){let x=ph*N,k=Math.floor(x),a=t[k];extra[i]+=g*(a+(x-k)*(t[k+1===N?0:k+1]-a));g+=d;ph+=step;if(ph>=1)ph-=1;}
+    }}
+    for(let i=from;i<to;i++){
+     let x=phase*N,k=Math.floor(x),a=wave[k],y=0;
+     if(sounding||speaking){y=gain*(a+(x-k)*(wave[k+1===N?0:k+1]-a));if(speaking)y+=extra[i-from];gain+=slope;phase+=step;if(phase>=1)phase-=1;}
+     if(noise){
+      let b=s.noiseAt-s.back;if(b<0)b+=noise.length;let q=Math.floor(b),u=noise[q],w=noise[q+1===noise.length?0:q+1];
+      s.soft+=s.damping*(u+(b-q)*(w-u)-s.soft);let air=.95*s.soft+Math.random()*2-1;
+      noise[s.noiseAt]=air;s.noiseAt=s.noiseAt+1===noise.length?0:s.noiseAt+1;s.low+=s.cut*(air-s.low);
+      if(s.rising){s.burst+=s.rise*(1.05-s.burst);if(s.burst>=1)s.rising=false;}else s.burst*=s.sink;
+      y+=p.chiff*s.burst*(air-s.low);
+     }
+     ring[s.at]=y*env;env*=fade;
+     l[i]+=left*ring[(s.at-s.lagL)&255];r[i]+=right*ring[(s.at-s.lagR)&255];s.at=(s.at+1)&255;
+    }
+    if(noise&&!s.rising&&s.burst<.01)noise=s.noise=null;
+    s.phase=phase;s.env=env;s.age+=to-from;
+   }
+   return s.env>3e-4;
+  }
+  process(inputs,outputs){
+   let [l,r]=outputs[0];if(!r)return true;
+   l.fill(0);r.fill(0);
+   for(let [id,v] of this.voices){v.ranks=v.ranks.filter(s=>this.render(s,v.off,v.level,l,r));if(!v.ranks.length)this.voices.delete(id);}
+   return true;
+  }
+ }
+ registerProcessor('ae-organ-pipes',AeolusPipes);
+}
+const api={convert,readCurve,voice,processor};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AeImport=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
 </script><script>
@@ -3027,7 +3146,7 @@ window.virtualStopRx=bytes=>{
 source.addEventListener('change',()=>{armed=null;pending.clear();show();});
 source.add(opt('Aeolus organ','ae'),2);
 const ae=el('section');ae.id='aeOrganPanel';ae.hidden=true;learn.after(ae);
-ae.innerHTML='<h3>Load an Aeolus organ</h3><p>Choose the unzipped folder, for example aeolus_plugin-master. The organ opens at once. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p><p><button id="aePickFolder" class="primary">Choose Aeolus folder…</button></p><details><summary>Choose separate files</summary><p>Select an organ_config.json together with its pipe files (.json or .ae0).</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeLoad">Load selected files</button></details><input id="aeFolder" type="file" webkitdirectory multiple hidden><p id="aeLoadStatus" role="status"></p><div id="aeVoicing"><h3>Aeolus voicing</h3><label>Brightness <input id="aeBright" type="range" min="0" max="9" step="0.5" value="0"></label> <output id="aeBrightText"></output><p>Raises the overtones without making the stops louder. Zero follows the pipe models exactly.</p></div><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. Audio uses an approximate browser conversion of the pipe models. Tremulants, swell expression and other plugin-specific behaviour are not reproduced.</p>';
+ae.innerHTML='<h3>Load an Aeolus organ</h3><p>Choose the unzipped folder, for example aeolus_plugin-master. The organ opens at once. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p><p><button id="aePickFolder" class="primary">Choose Aeolus folder…</button></p><details><summary>Choose separate files</summary><p>Select an organ_config.json together with its pipe files (.json or .ae0).</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeLoad">Load selected files</button></details><input id="aeFolder" type="file" webkitdirectory multiple hidden><p id="aeLoadStatus" role="status"></p><div id="aeVoicing"><h3>Aeolus voicing</h3><label>Brightness <input id="aeBright" type="range" min="0" max="9" step="0.5" value="0"></label> <output id="aeBrightText"></output><p>Raises the overtones without making the stops louder. Zero follows the pipe models exactly.</p><label>Natural variation <input id="aeVary" type="range" min="0" max="300" step="10" value="100"></label> <output id="aeVaryText"></output><p>Small differences in tuning and tone from pipe to pipe, and a slow drift in pitch. At zero every pipe is steady and even, as on an electronic organ.</p><label>Chiff <input id="aeChiff" type="range" min="0" max="400" step="10" value="100"></label> <output id="aeChiffText"></output><p>The short breath of air as a pipe starts to speak.</p></div><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. The app has its own sound engine for the pipe models: overtones, speech, tuning, chiff and position of the pipes follow the files. Tremulants, swell expression and the plugin\'s reverb are not reproduced.</p>';
 const C=AeOrganCore;
 let organ=null,models=new Map(),on=new Set(),links=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,plans=new Map(),selected=[];
 const stopKey=(d,i)=>d+':'+i;
@@ -3065,8 +3184,8 @@ function render(){
 async function initAudio(){
  voInit();if(node)return;if(start)return start;
  start=(async()=>{
-  node=await startSoundEngine('ae-organ-pipes','('+PipeLab.processor.toString().replace("'experimental-pipes'","'ae-organ-pipes'")+')();');
-  node.connect(voBus);node.port.postMessage({type:'wind',amount:0});
+  node=await startSoundEngine('ae-organ-pipes','('+AeImport.processor.toString()+')();');
+  node.connect(voBus);
  })();try{await start;}finally{start=null;}
 }
 async function readFiles(files){
@@ -3104,25 +3223,30 @@ $('aeAdd').onclick=async()=>{try{
  for(let [k,j] of pipes){models.set(k,j);let added={name:k,pipe:k,type:'flute'};d.stops.push(added);if(built&&built!==organ)(built.divisions.find(b=>b.name===d.name)||built.divisions[0]).stops.push(added);let cc=autoMatch(k,channels[di]);if(cc!==null)physical.set(stopKey(di,d.stops.length-1),cc);}
  plans.clear();render();refreshMapping();$('aeLoadStatus').textContent=pipes.size+' individual pipe stops added.';
  }catch(e){$('aeLoadStatus').textContent=e.message;}};
-function getPlan(refs,stop,n){
- let key=refs.join()+'|'+(stop.name||'')+'|'+(stop.chiff??'')+'|'+(stop.gain??'')+'|'+n+'|'+ctx.sampleRate;
+function getPlan(refs,stop,n,ch){
+ // The same model in two divisions stands for two sets of pipes, so each gets its own small differences.
+ let pipe=[ch,stop.name||'',refs.join()].join('|'),key=[pipe,stop.chiff??'',stop.gain??'',n,ctx.sampleRate].join('|');
  if(plans.has(key))return plans.get(key);
  let sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
- let p=AeImport.voice(sources,n,ctx.sampleRate,{gain:Number.isFinite(+stop.gain)?Math.max(0,Math.min(8,+stop.gain)):1,
-  chiff:Math.max(0,Math.min(1,Number(stop.chiff)||.2)),brightness:+$('aeBright').value,noise:PipeLab.config(stop.name||refs[0]).noise});
+ let within=(v,most,none)=>Number.isFinite(+(v??NaN))?Math.max(0,Math.min(most,+v)):none;
+ let p=AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:within(stop.chiff,4,.4)*$('aeChiff').value/100,
+  brightness:+$('aeBright').value,variation:$('aeVary').value/100,pipe});
  if(plans.size>=512)plans.delete(plans.keys().next().value);plans.set(key,p);return p;
 }
-$('aeBright').oninput=()=>{
- $('aeBrightText').textContent=$('aeBright').value==0?'As in the pipe models':'+'+$('aeBright').value+' dB per octave';
- try{localStorage.setItem('ae-brightness',$('aeBright').value);}catch(e){}
- plans.clear();if(node){for(let id of sounding.values())node.port.postMessage({type:'off',id});sounding.clear();reconcile();}
-};
-try{$('aeBright').value=localStorage.getItem('ae-brightness')||0;}catch(e){}$('aeBright').oninput();
+for(let [id,store,text] of [['aeBright','ae-brightness',v=>v?'+'+v+' dB per octave':'As in the pipe models'],['aeVary','ae-variation',v=>v?v+'%':'none'],['aeChiff','ae-chiff',v=>v?v+'%':'none']]){
+ let slider=$(id);
+ try{slider.value=localStorage.getItem(store)??slider.value;}catch(e){}
+ let show=()=>{$(id+'Text').textContent=text(+slider.value);};show();
+ slider.oninput=()=>{
+  show();try{localStorage.setItem(store,slider.value);}catch(e){}
+  plans.clear();if(node){for(let id of sounding.values())node.port.postMessage({type:'off',id});sounding.clear();reconcile();}
+ };
+}
 const balanced=(p,n,ch)=>({...p,level:p.level*Balance.gain(ch)});
 window.aeBalance=()=>{if(source.value==='ae'&&node&&sounding.size){for(let id of sounding.values())node.port.postMessage({type:'off',id});sounding.clear();reconcile();}};
 function measureAeolus(){
  let stops=organ.divisions.flatMap((d,i)=>(d.stops||[]).map(s=>({name:s.name.replace(/\n/g,' '),ch:channels[i],s})));
- return Balance.calibrate('ae',stops,(st,n)=>{let refs=C.refs(st.s,n).map(C.key).filter(k=>models.has(k));if(!refs.length)return null;let p=getPlan(refs,st.s,n);return {x:Balance.tone(p.ranks.map(r=>[r.a,r.freq,p.level]),ctx.sampleRate),rate:ctx.sampleRate};});
+ return Balance.calibrate('ae',stops,(st,n)=>{let refs=C.refs(st.s,n).map(C.key).filter(k=>models.has(k));if(!refs.length)return null;let p=getPlan(refs,st.s,n,st.ch);return {x:Balance.tone(p.ranks.map(r=>[r.wave,r.freq,p.level]),ctx.sampleRate),rate:ctx.sampleRate};});
 }
 function clear(){held.clear();sounding.clear();if(node)node.port.postMessage({type:'clear'});}
 window.aeClear=clear;
@@ -3142,8 +3266,8 @@ function reconcile(){
   });
  }
  for(let id of sounding.keys())if(!wanted.has(id)){node.port.postMessage({type:'off',id:sounding.get(id)});sounding.delete(id);}
- for(let [id,{refs,s,n}] of wanted)if(!sounding.has(id)){
-  try{let voiceId=++strikeCounter;node.port.postMessage({type:'on',id:voiceId,plan:balanced(getPlan(refs,s,n),n,wanted.get(id).ch)});sounding.set(id,voiceId);
+ for(let [id,{refs,s,n,ch}] of wanted)if(!sounding.has(id)){
+  try{let voiceId=++strikeCounter;node.port.postMessage({type:'on',id:voiceId,plan:balanced(getPlan(refs,s,n,ch),n,ch)});sounding.set(id,voiceId);
   }catch(e){$('aeLoadStatus').textContent=e.message;}
  }
 }
