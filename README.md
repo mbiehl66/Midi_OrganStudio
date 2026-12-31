@@ -28,7 +28,7 @@ The converter uses Python 3 and the `flac` command-line tool. On macOS, Homebrew
 python3 tools/convert_flac.py "/path/to/organ" "/path/to/new FLAC copy"
 ```
 
-It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-loops.json`, and leaves originals untouched. Verify playback before removing originals. The macOS helper is in `tools/Convert Organ to FLAC.command`.
+It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-loops.json`, and leaves originals untouched. Files are encoded in parallel on all CPU cores; use `--jobs N` to limit this. A failed or cancelled run removes its incomplete copy. WAV files whose only loops are not forward loops are kept as WAV. Verify playback before removing originals. The macOS helper is in `tools/Convert Organ to FLAC.command`.
 
 ## Tests
 

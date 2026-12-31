@@ -3,7 +3,7 @@
 import argparse
 import hashlib
 from pathlib import Path, PurePosixPath
-import shutil
+import sys
 import webbrowser
 import zipfile
 
@@ -55,15 +55,23 @@ def main():
     if args.install:
         dest = args.destination.expanduser()
         dest.mkdir(parents=True, exist_ok=True)
+        installed = inventory(dest)
+        added = 0
         for digest, (name, data) in items.items():
+            if digest in installed:
+                continue
             path = dest / name
             if path.exists() and path.read_bytes() != data:
                 path = dest / (Path(name).stem + "-" + digest[:12] + ".erm")
             if not path.exists():
                 with path.open("xb") as f:
                     f.write(data)
-        print(f"Local library: {dest}")
+                added += 1
+        print(f"{added} added to local library: {dest}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+        sys.exit(f"Stopped: {exc}")

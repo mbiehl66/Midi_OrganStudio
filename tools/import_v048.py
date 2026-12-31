@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path, PurePosixPath
 import re
+import sys
 import zipfile
 
 BANK = re.compile(r'(<script\b[^>]*\bid=["\']libraryData["\'][^>]*>)(.*?)(</script>)', re.S | re.I)
@@ -46,7 +47,7 @@ def main():
                 bank = json.loads(matches[0].group(2))
                 if not isinstance(bank, list):
                     raise ValueError("Unexpected voice library format")
-                html = BANK.sub(lambda m: m.group(1) + "[]" + m.group(3), html, count=1)
+                html = html[:matches[0].start(2)] + "[]" + html[matches[0].end(2):]
                 data = html.encode("utf-8")
             entries.append((relative, data))
     if not any(str(p).endswith(".html") for p, _ in entries):
@@ -61,4 +62,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+        sys.exit(f"Stopped: {exc}")
