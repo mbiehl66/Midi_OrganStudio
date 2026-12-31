@@ -45,7 +45,7 @@
 <label>Virtual stop <select id="ermImportStop"></select></label>
 <label>ERM voice <input id="ermImportFile" type="file" accept=".erm"></label>
 <p id="ermImportStatus" role="status"></p></details>
-<label>Pipe attack <select id="pipeAttack"><option value="0.45">Responsive (45% of original)</option><option value="0.7">Moderate (70%)</option><option value="1">Original calibration</option><option value="0.25">Fast (25%)</option></select></label><label>Sound engine <select id="sampleEngine"><option value="erm">ERM synthesis</option><option value="sample">WAV / FLAC sample ranks</option></select></label><div id="samplePanel" hidden><p>Import WAV or FLAC files named MIDI note numbers (e.g. 60.wav). Assign a rank to a sounding stop. Nearest recorded pitch is transposed; no native ODF or SFZ import yet.</p><select id="sampleStop"></select><input id="sampleFiles" type="file" accept=".wav,.flac" multiple><span id="sampleStatus"></span></div><details id="calPanel"><summary>Shared synthesis calibration</summary>
+<span hidden><label>At key-off <select id="ermRelease"><option value="stop">Stop at once</option><option value="voice">Original release of the voice</option></select></label><label>Added room reverb <input id="voRoom" type="range" min="0" max="60" value="0"><span id="voRoomText">none</span></label><label>Sound buffer <select id="soundBuffer"><option value="short">Shortest, for the quickest response</option><option value="safe">Longer, if the sound crackles</option></select></label></span><label>Pipe attack <select id="pipeAttack"><option value="0.25">Fast (25% of original)</option><option value="0.45">Responsive (45%)</option><option value="0.7">Moderate (70%)</option><option value="1">Original calibration</option></select></label><label>Sound engine <select id="sampleEngine"><option value="erm">ERM synthesis</option><option value="sample">WAV / FLAC sample ranks</option></select></label><div id="samplePanel" hidden><p>Import WAV or FLAC files named MIDI note numbers (e.g. 60.wav). Assign a rank to a sounding stop. Nearest recorded pitch is transposed; no native ODF or SFZ import yet.</p><select id="sampleStop"></select><input id="sampleFiles" type="file" accept=".wav,.flac" multiple><span id="sampleStatus"></span></div><details id="calPanel"><summary>Shared synthesis calibration</summary>
 <p>The table engine reads Sound A and Sound B from the assigned Eminent file at the selected voicing point. A shared calibration adjusts harmonic balance and speech envelopes. The oscillator fallback is used if AudioWorklet is unavailable. Recorded measurements below are an archive for analysis. New captures are archived for review and do not automatically change the approved match.</p>
 <div class="row"><label>Stop <select id="calStop"></select></label><label>MIDI note <input id="calNote" type="number" min="36" max="96" value="60"></label></div>
 <div class="row"><button id="calDevices">Choose audio input</button><select id="calInput"><option value="">System default</option></select></div>
@@ -167,6 +167,9 @@ function syncSettings(){for(let [k,label,lo,hi,step,unit] of definitions){let el
 function family(path){let n=fileName(path).toLowerCase();if(/mixt|m[iy]xt|fourn|scharf|scherp|cimb|cymb|plein.?jeu|sesquialt|cornet/.test(n))return 'mixture';if(/krom|krum|tromp|trump|tuba|bombard|bazuin|posaun|fag|basson|oboe|hautbois|krumm|crom|clarin|dul[cz]|regal|schalm|shalm|vox.?hum|rankett|cornopean|reed/.test(n))return 'reed';if(/gamba|viol|salic|celest|aeol|dulciana|string/.test(n))return 'string';if(/ged[eä]?[ck]|gede[ck]|geda[ck]|bourdon|bordun|subba|fl[uoö]|fl[ûü]|flö|rohr|roer|holp|quintat|naz|nasard|gemshorn|koppel|flageo|larig/.test(n))return 'flute';return 'principal';}
 function chorusType(path){let n=fileName(path).toLowerCase();if(/mixt|m[iy]xt|fourn|scharf|scherp|cimb|cymb|plein.?jeu/.test(n))return 'mixture';if(family(path)==='principal'&&/princip|prinz|prestant|praestant|diapason|octav|octaaf|oktav|montre|doublette|fifteenth|superoct|quintadena(?!.*)/.test(n)&&!/quintad|ged|flut|fluit|flot|flöt|bourdon|salic|viol|string|dolce/.test(n))return 'principal';return 'none';}
 function speechDefaults(path,version='pipe'){let f=family(path),n=fileName(path),foot=/32/.test(n)?2:/16/.test(n)?1.35:/4(?:\D|$)/.test(n)?.8:1;let p={flute:[65,65,70,42,16],principal:[40,55,48,35,9],reed:[45,45,38,15,5],mixture:[28,42,30,18,4],string:[75,65,45,20,8]}[f];return {...defaults,attack:Math.round(p[0]*foot),release:Math.round(p[1]*foot),chiff:Math.round(p[2]*foot),chiffLevel:p[3],air:p[4],tone:f==='mixture'?(version==='pipe'&&chorusType(path)==='mixture'?29:35):f==='reed'?55:65};}
+// Settings for playing, kept in this browser.
+function playSetting(id){try{return JSON.parse(localStorage.getItem('organ-play-settings-v1'))?.[id];}catch(e){return undefined;}}
+function keepPlaySetting(id,value){try{localStorage.setItem('organ-play-settings-v1',JSON.stringify({...JSON.parse(localStorage.getItem('organ-play-settings-v1')),[id]:value}));}catch(e){}}
 let ctx,master,limiter,analyser,dry,wet,normalPath,dcsPath,voices=new Map(),demoTimers=[];
 function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function impulse(c){let rate=c.sampleRate,len=Math.floor(rate*1.65),b=c.createBuffer(2,len,rate);for(let ch=0;ch<2;ch++){let r=seeded(1531+ch*1729),d=b.getChannelData(ch),sm=0;for(let i=Math.floor(rate*.023);i<len;i++){let t=i/rate;sm=.63*sm+.37*(r()*2-1);d[i]=sm*Math.exp(-4.6*t)*.13;}for(let [delay,level] of [[.027,.35],[.041,.25],[.059,.20],[.083,.15],[.119,.10]])d[Math.round(rate*(delay+ch*.004))]+=level;}return b;}
@@ -174,9 +177,14 @@ function cabinetCoeffs(rate,depth,corner){let g=10**(-depth/20),k=1/Math.tan(Mat
 function cabinetGain(freq,opt,rate=44100){if(!opt.dcs||!(opt.cabDepth>0))return 1;let f=Math.min(freq,rate*.49999),x=Math.tan(Math.PI*f/rate)/Math.tan(Math.PI*(opt.cabCorner||1500)/rate),g=10**(-opt.cabDepth/20);return Math.sqrt((1+g*g*x*x)/(1+x*x));}
 function applyCabinet(rt,opt){let depth=opt.dcs?opt.cabDepth||0:0,corner=opt.cabCorner||1500,key=depth+':'+corner;if(rt.cabKey===key)return;rt.cabKey=key;rt.cabIn.disconnect();if(rt.cabNode){rt.cabNode.disconnect();rt.cabNode=null;}if(depth>0){let k=cabinetCoeffs(rt.c.sampleRate,depth,corner);rt.cabNode=rt.c.createIIRFilter(k.ff,k.fb);rt.cabIn.connect(rt.cabNode).connect(rt.cabOut);}else rt.cabIn.connect(rt.cabOut);}
 let liveRoute;
-function routing(c,output,volume,room,legacy=false,dcs=false,opt={}){let bus=c.createGain(),d=c.createGain(),w=c.createGain(),conv=c.createConvolver(),comp=c.createDynamicsCompressor();bus.gain.value=volume/100;d.gain.value=1;w.gain.value=legacy?0:room/100*.8;conv.buffer=impulse(c);comp.threshold.value=dcs?-1:legacy?-12:-4;comp.knee.value=dcs?0:legacy?8:4;comp.ratio.value=dcs?20:legacy?12:5;comp.attack.value=.003;comp.release.value=.13;let mix=c.createGain(),normal=c.createGain(),direct=c.createGain(),safety=c.createWaveShaper(),table=new Float32Array(8193);for(let i=0;i<table.length;i++){let x=2*i/(table.length-1)-1;table[i]=Math.max(-.98,Math.min(.98,x));}safety.curve=table;normal.gain.value=dcs?0:1;direct.gain.value=dcs?1:0;let cabIn=c.createGain(),cabOut=c.createGain();bus.connect(cabIn);cabOut.connect(d).connect(mix);cabOut.connect(conv).connect(w).connect(mix);mix.connect(comp).connect(normal).connect(output);mix.connect(direct).connect(safety).connect(output);let rt={bus,d,w,comp,normal,direct,c,cabIn,cabOut,mix};applyCabinet(rt,{...opt,dcs});return rt;}
-function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx)wet.gain.setTargetAtTime($('engine').value==='legacy'?0:settings.room/100*.8,ctx.currentTime,.05);if(limiter){let d=$('engine').value==='dcs',l=$('engine').value==='legacy';normalPath.gain.value=d?0:1;dcsPath.gain.value=d?1:0;limiter.threshold.value=d?-1:l?-12:-4;limiter.knee.value=d?0:l?8:4;limiter.ratio.value=d?20:l?12:5;}}
-function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:'interactive'});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());liveRoute=rt;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
+function routing(c,output,volume,room,legacy=false,dcs=false,opt={}){let bus=c.createGain(),d=c.createGain(),w=c.createGain(),conv=c.createConvolver(),comp=c.createDynamicsCompressor();bus.gain.value=volume/100;d.gain.value=1;w.gain.value=legacy?0:room/100*.8;conv.buffer=impulse(c);comp.threshold.value=dcs?-1:legacy?-12:-4;comp.knee.value=dcs?0:legacy?8:4;comp.ratio.value=dcs?20:legacy?12:5;comp.attack.value=.003;comp.release.value=.13;let mix=c.createGain(),normal=c.createGain(),direct=c.createGain(),safety=c.createWaveShaper(),table=new Float32Array(8193);for(let i=0;i<table.length;i++){let x=2*i/(table.length-1)-1;table[i]=Math.max(-.98,Math.min(.98,x));}safety.curve=table;normal.gain.value=dcs?0:1;direct.gain.value=dcs?1:0;let cabIn=c.createGain(),cabOut=c.createGain();bus.connect(cabIn);cabOut.connect(d).connect(mix);cabOut.connect(conv).connect(w).connect(mix);mix.connect(comp).connect(normal).connect(output);mix.connect(direct).connect(safety).connect(output);let rt={bus,d,w,conv,comp,normal,direct,c,cabIn,cabOut,mix};applyCabinet(rt,{...opt,dcs});return rt;}
+function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx){
+ // The virtual organ is dry unless a room is added, because the organ or the recording supplies the reverb. The editor has its own room setting.
+ let editing=['edit','settings'].includes(document.body.dataset.studioMode),room=editing?($('engine').value==='legacy'?0:settings.room):+$('voRoom').value;
+ wet.gain.setTargetAtTime(room/100*.8,ctx.currentTime,room?.05:.003);
+ if(liveRoute.roomOn!==!!room){liveRoute.roomOn=!!room;if(room)liveRoute.cabOut.connect(liveRoute.conv);else liveRoute.cabOut.disconnect(liveRoute.conv);}
+}if(limiter){let d=$('engine').value==='dcs',l=$('engine').value==='legacy';normalPath.gain.value=d?0:1;dcsPath.gain.value=d?1:0;limiter.threshold.value=d?-1:l?-12:-4;limiter.knee.value=d?0:l?8:4;limiter.ratio.value=d?20:l?12:5;}}
+function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:playSetting('soundBuffer')==='safe'?'interactive':0});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
 function meter(now=0){if(document.hidden){meterFrame=0;return;}meterFrame=requestAnimationFrame(meter);if(now-meterTime<45)return;meterTime=now;goUpdateLevel();
  if(studioMode!=='edit')return; // The editor meters are not on screen.
  analyser.getFloatTimeDomainData(data);$('meter').style.width=Math.min(100,peakOf(data)*100)+'%';rt.preSafety.getFloatTimeDomainData(peakData);let pre=peakOf(peakData);if(pre>=.98)peakWarn=true;$('peakInfo').textContent=`Preview pre-safety peak: ${pre.toFixed(3)} FS${peakWarn?' · ≥0.98 FS observed; reduce preview volume (not an organ overload measurement).':''}`;}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!meterFrame)meter();});meter();}if(ctx.state==='suspended')ctx.resume().catch(e=>status(e.message,true));return ctx;}
@@ -375,12 +383,15 @@ function stereoGains(cc,n){
  let quiet=0.5,scale=Math.sqrt(2/(1+quiet*quiet));
  return side===0?[1,1]:side>0?[quiet*scale,scale]:[scale,quiet*scale];
 }
+// Notes stop at key-off. The fade is only long enough to avoid a click. Null keeps the release stored in the voice.
+function keyOffFade(ch){return $('ermRelease').value==='voice'?null:ch===4?.012:.008;}
 function stereoFallbackVoice(st,a,n,v,opt){
  let [l,r]=stereoGains(st.cc,n),p=ctx.createStereoPanner();
  // StereoPanner uses equal-power mono panning.
  let angle=Math.atan2(r,l);p.pan.value=4*angle/Math.PI-1;
  p.connect(voDiv[st.ch]);
  let voice=makeVoice(ctx,p,a,n,v,ctx.currentTime,opt);
+ if(keyOffFade(st.ch))voice.release=keyOffFade(st.ch);
  voice.panNode=p;return voice;
 }
 // Tables are built once, moved to the division's audio processor and referenced by number afterwards.
@@ -431,7 +442,7 @@ function tableVoice(st,a,n,v,opt){
  node.port.postMessage({type:'on',id,table,freq:f,left,right,
   attack:Math.max(.001,timing.attack/1000*(opt.performanceAttack??1)*fit.attack),
   chiff:Math.max(.001,timing.chiff/1000*(opt.performanceAttack??1)*fit.chiff),
-  release:Math.max(.01,timing.release/1000),level:DCS_GAIN*calibrationGain(opt.curve),
+  release:keyOffFade(st.ch)??Math.max(.01,timing.release/1000),level:DCS_GAIN*calibrationGain(opt.curve),
   blevel:opt.chiffLevel/100*fit.chiffLevel,shape:opt.envModel});
  return {nodes:[],worklet:node,tableId:id};
 }
@@ -3061,7 +3072,7 @@ details>summary{padding:8px 0}
 #pistons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
 #pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}
 #pistonNote{color:var(--muted);margin-left:6px}
-#consoleHint{background:#fff3cd;color:#503800;border-radius:8px;padding:9px 13px;margin:0 0 10px;font-size:13px}#keyNote{margin:6px 2px 0}
+#consoleHint{background:#fff3cd;color:#503800;border-radius:8px;padding:9px 13px;margin:0 0 10px;font-size:13px}#keyNote{margin:6px 2px 0}body[data-virtual-source=organ] #responsePanel label:has(#voRoom){display:none!important}#responsePanel label:has(>select){display:grid;grid-template-columns:170px minmax(0,320px);align-items:center;gap:10px;margin:6px 0}
 .consoleEmpty{background:var(--wood);color:var(--ivory);border-radius:10px;padding:44px 20px;text-align:center}.consoleEmpty p{margin:0 0 14px;font-size:15px}
 #consoleKeys{background:var(--wood);border-radius:10px;padding:10px 12px;margin-top:10px;display:grid;gap:4px;overflow-x:auto}
 .manual{display:grid;grid-template-columns:84px minmax(620px,1fr);align-items:center;color:var(--ivory);font-size:13px}
@@ -3207,11 +3218,27 @@ $('goClear').style.display='none'; // Replaced by Cancel all stops.
 const assign=$('voStops').parentElement,learn=$('virtualStopLearn'),aePanel=$('aeOrganPanel');
 $('ermImportPanel').open=true;
 views.sounds.append($('sourceHelp'),$('goPanel'),$('ermImportPanel'),$('customErmPanel'),aePanel,$('samplePanel'),forSource(assign,'erm'),make('div',{id:'setupFiles'},$('voSave'),' ',$('voLoad'),$('voFile')));
-views.mix.append(goMix,forSource($('ermBalancePanel'),'erm'),forSource(labelOf('pipeAttack'),'erm'),$('pipeLabPanel'),forSource($('calPanel'),'erm'));
+const delayInfo=make('p',{id:'soundDelay',className:'small'});
+const response=make('div',{id:'responsePanel'},make('h3',{textContent:'Response'}),forSource(labelOf('pipeAttack'),'erm'),forSource(labelOf('ermRelease'),'erm'),labelOf('voRoom'),labelOf('soundBuffer'),delayInfo);
+views.mix.append(response);
+views.mix.append(goMix,forSource($('ermBalancePanel'),'erm'),$('pipeLabPanel'),forSource($('calPanel'),'erm'));
 const layoutLabel=labelOf('stopLayout'),layoutHome=make('span');layoutLabel.before(layoutHome);
 views.control.append(make('div',{id:'layoutHome'}),learn,$('unifiedStopMapping'),make('div',{},make('p',{textContent:'Live playing uses the MIDI input chosen in MIDI settings.'}),make('button',{textContent:'MIDI settings',onclick:()=>setMode('settings')})));
 const spare=make('div',{hidden:true});for(let n of old)if(n.parentNode===panel)spare.append(n);
 panel.append(bar,tabs,...Object.values(views),spare);
+// The controls are on the page again, so they can be found by name.
+for(let id of ['pipeAttack','ermRelease','voRoom','soundBuffer']){
+ let input=$(id),saved=playSetting(id);if(saved!==undefined){let before=input.value;input.value=saved;if(!input.value)input.value=before;}
+ input.addEventListener('change',()=>{keepPlaySetting(id,input.value);showDelay();});
+}
+function showRoom(){$('voRoomText').textContent=+$('voRoom').value?$('voRoom').value+'%':'none';}
+$('voRoom').oninput=()=>{showRoom();updateRoom();};showRoom();
+let bufferAtStart=$('soundBuffer').value;
+function showDelay(){
+ let ms=ctx?Math.round(((ctx.baseLatency||0)+(ctx.outputLatency||0))*1000):0;
+ delayInfo.textContent=(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+($('soundBuffer').value!==bufferAtStart?'Reload the page to use the new sound buffer.':'');
+}
+setInterval(()=>{if(studioMode==='virtual'&&!views.mix.hidden)showDelay();},1000);
 
 // ---- keep the console in step with what is loaded
 function sync(){
@@ -3227,7 +3254,7 @@ const baseMode=setMode;
 setMode=function(mode){
  // The preset console is shared by the virtual and physical screens.
  if(mode==='virtual'){stage.append(stops);$('layoutHome').append(layoutLabel);}else{stopsHome.after(stops);layoutHome.after(layoutLabel);}
- baseMode(mode);say('');if(mode==='virtual'){sync();window.applySwitches();}
+ baseMode(mode);updateRoom();say('');if(mode==='virtual'){sync();window.applySwitches();}
 };
 
 // ---- MIDI state in the navigation bar

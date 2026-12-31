@@ -56,7 +56,7 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
   - A stop must be on before a key sounds. The console says so when a key stays silent. The organ reports a switch only when it moves, so a stop that was already on when you connected must be switched off and on once.
   - The computer keys A to K play the keyboard you clicked last, at first the Great.
 - **Sounds**: load or assign voices and organs.
-- **Volume and voicing**: balance and tone.
+- **Volume and voicing**: balance, tone and response. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
 - **Physical stop control**: let the real organ's stops operate the virtual ones.
 
 ### Automatic stop assignment
