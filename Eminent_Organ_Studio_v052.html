@@ -1101,6 +1101,7 @@ function goDefinition(file){
    let x=m.x,ch=m.id===0||/pedal/i.test(x.name||'')?4:(idx===0||idx===1&&manuals[0].id===0?2:1);
    if(ch===1&&stops.some(s=>s.ch===1))ch=3+idx;
    manualChannels.set(m.id,ch);
+   if(/subsemitone/i.test(x.name||''))continue; // Extra pipes for split keys, reached only through hidden couplers.
    let first=goNum(x.firstaccessiblekeymidinotenumber,36);
    for(let j=1;j<=goNum(x.numberofstops,0);j++){
     let sid=goNum(x['stop'+goIndex(j)],-1),st=sec.get('stop'+goIndex(sid));
@@ -1114,7 +1115,7 @@ function goDefinition(file){
     }
     // Stop-knob, motor and light effects are one recording, not a rank to play.
     let pipes=refs.reduce((n,r)=>n+r.rank.pipes.size,0)||Array.from({length:3},(_,k)=>st['pipe'+goIndex(k+1)]).filter(Boolean).length;
-    if(pipes<=2&&/noise|motor|blower|light|knob/i.test(st.name||''))continue;
+    if(pipes===1||pipes===2&&/noise|motor|blower|light|knob/i.test(st.name||''))continue;
     if(refs.length>1){
      let perspective=$('goPerspective').value;
      let kind=r=>/\(front\)/i.test(r.rank.name||'')?'front':/\(rear\)/i.test(r.rank.name||'')?'rear':/\((?:dry|distant)\)/i.test(r.rank.name||'')?'dry':null;
@@ -1140,7 +1141,7 @@ function goDefinition(file){
      let candidate=sec.get('switch'+goIndex(goNum(st['switch'+goIndex(j)],-1)));
      if(candidate&&candidate.displayed==='Y'){sw=candidate;break;}
     }
-    if(refs.length)stops.push({imageOff:sw?.imageoff?resolve(sw.imageoff):null,imageOn:sw?.imageon?resolve(sw.imageon):null,name:st.name||'Stop '+sid,ch,first,refs,on:false,gain:goNum(st.gain,0)+20*Math.log10(Math.max(.0001,goNum(st.amplitudelevel,100))/100)});
+    if(refs.length)stops.push({imageOff:sw?.imageoff?resolve(sw.imageoff):null,imageOn:sw?.imageon?resolve(sw.imageon):null,name:st.name||'Stop '+sid,division:x.name||'',ch,first,refs,on:false,gain:goNum(st.gain,0)+20*Math.log10(Math.max(.0001,goNum(st.amplitudelevel,100))/100)});
    }
   }
   if(!stops.length)throw Error('No playable manual stops with rank references found.');
@@ -1285,11 +1286,11 @@ function goReturn(){
 // Preserve source order within each tonal family for ties and unknown pitches.
 function stopFamily(name){
  let s=name.toLowerCase();
- if(/noise|ljud/.test(s))return 6;
+ if(/noise|ljud| action$/.test(s))return 6;
  if(/coupl| to |tremul|tremolo|auto bass|unison.off/.test(s))return 5;
  if(/mixt|scharf|scherp|cymb|zimb|fourn|cornet|plein.?jeu|sesquial|terzian|tutia/.test(s))return 3;
  if(/nazard|nasard|tierce|terts|quint|larigot|septieme|septième|mutation/.test(s))return 3;
- if(/tromp|trump|fag|oboe|hautbois|krumm|crom|krom|posaun|bombard|tuba|dul[cz]|clarin|regal|schalm|schalm|vox.?hum|corno|buzain|bazuin|reed/.test(s))return 4;
+ if(/tromp|trump|fag|oboe|hautbois|krumm|crom|krom|posaun|bombard|tuba|dul[cz]|clarin|regal|s[ck]h?alm|vox.?hum|corno|buzain|bazuin|reed/.test(s))return 4;
  if(/gamba|celest|salic|dulciana|viol|string|und[aä].?maris|aeoline/.test(s))return 2;
  if(/fl[uoö]|flû|flü|ged[aeek]|gede[ck]|geda[ck]|bourdon|subba|bordun|rohr|nasar|nazard|quintat|holp|gemshorn|flageo|stopped|gedeckt/.test(s))return 1;
  return 0;
@@ -1321,13 +1322,15 @@ function layoutRefresh(box){
 }
 function layoutAdd(box,name,el){(box._layoutItems??=[]).push({name,el});}
 $('stopLayout').onchange=()=>{document.querySelectorAll('.stopFamilies').forEach(layoutRefresh);};
+// The organ's own name for a division, such as Hauptwerk or Positif.
+function goDivisionName(ch){return goOrgan.stops.find(s=>s.ch===ch)?.division||({1:'Swell',2:'Great',4:'Pedal'})[ch]||'Manual';}
 function goDraw(){
  let box=$('goStops');box.replaceChildren();
   let style=document.getElementById('goPictureStyle');
   if(!style){style=document.createElement('style');style.id='goPictureStyle';style.textContent='#goStops .goPicture{height:auto;min-height:78px;display:grid;justify-items:center;align-content:center;gap:4px;padding:5px}#goStops .goPicture:before{content:none}#goStops .goPicture img{width:55px;height:55px;object-fit:contain}#goStops .goPicture span{font-size:12px}';document.head.append(style);}
  for(let ch of [...new Set(goOrgan.stops.map(s=>s.ch))].sort((a,b)=>(a===4)-(b===4))){
   let group=document.createElement('div');group.className='stopGroup';
-  let title=document.createElement('h3');title.textContent=({1:'Swell · MIDI 1',2:'Great · MIDI 2',4:'Pedal · MIDI 4'})[ch]||'MIDI '+ch;group.append(title);
+  let title=document.createElement('h3');title.textContent=goDivisionName(ch)+' · MIDI '+ch;group.append(title);
   let grid=document.createElement('div');grid.className='stopFamilies';group.append(grid);
   for(let st of goOrgan.stops.filter(s=>s.ch===ch)){
    let b=document.createElement('button');b.className='stopTile';b.setAttribute('aria-pressed','false');
@@ -2850,7 +2853,7 @@ details>summary{padding:8px 0}
 #pistonNote{color:var(--muted);margin-left:6px}
 .consoleEmpty{background:var(--wood);color:var(--ivory);border-radius:10px;padding:44px 20px;text-align:center}.consoleEmpty p{margin:0 0 14px;font-size:15px}
 #consoleKeys{background:var(--wood);border-radius:10px;padding:10px 12px;margin-top:10px;display:grid;gap:4px;overflow-x:auto}
-.manual{display:grid;grid-template-columns:64px minmax(620px,1fr);align-items:center;color:var(--ivory);font-size:13px}
+.manual{display:grid;grid-template-columns:84px minmax(620px,1fr);align-items:center;color:var(--ivory);font-size:13px}
 .manual .keyboard{height:44px;min-width:0}.manual .key.white{height:44px}.manual .key.black{height:27px}.manual .key{font-size:9px;padding-bottom:3px}
 .manual.pedal .keyboard{width:54%}
 .viewGrid{display:grid;gap:12px}.viewGrid>*{margin:0!important;border:1px solid var(--line)!important;border-radius:8px!important;padding:12px!important}
@@ -2931,7 +2934,7 @@ views.console.append(pistons,stage,keys);
 let keySignature='';
 function drawKeys(){
  let divisions=[[1,'Swell'],[2,'Great'],[4,'Pedal']];
- if(source.value==='organ'&&goActive)divisions=[...new Set(goOrgan.stops.map(s=>s.ch))].map(ch=>[ch,({1:'Swell',2:'Great',4:'Pedal'})[ch]||'MIDI '+ch]);
+ if(source.value==='organ'&&goActive)divisions=[...new Set(goOrgan.stops.map(s=>s.ch))].map(ch=>[ch,goDivisionName(ch)]);
  else if(source.value==='ae'&&window.aeDivisionInfo().length)divisions=[...new Map(window.aeDivisionInfo().map(d=>[d.ch,d.name]))];
  divisions.sort((a,b)=>(a[0]===4)-(b[0]===4));
  let signature=JSON.stringify(divisions);if(signature===keySignature)return;keySignature=signature;
