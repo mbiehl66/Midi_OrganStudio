@@ -14,6 +14,18 @@ Requirements: Python 3 (standard library only; Python 3.8+ recommended), and a W
 
 The launcher opens http://127.0.0.1:8765/. If the default browser lacks Web MIDI, copy the address into a supported browser. Grant MIDI permission when prompted. Keep the terminal running; Ctrl+C stops the server. If port 8765 is occupied, use `python3 launch.py --port 0` (on Windows use `py -3`) and open the printed address. A separate installer is unnecessary for this browser application.
 
+### MIDI permission
+
+Switch the organ or MIDI interface on **before** you start the browser. When the browser asks about MIDI, choose **Allow**.
+
+Firefox needs extra care:
+
+- It asks only if it finds a MIDI device. It looks once per run, so after connecting a device, quit Firefox completely and open it again. Without a device it refuses after 3 to 13 seconds and never asks.
+- Tick **Remember this decision** before you choose Allow. The box starts unticked, and without it Firefox asks again later. The app then connects by itself at every start.
+- The answer applies to one address. Keep the default port and open `http://127.0.0.1:8765/`, not `localhost`.
+- SysEx is a separate permission. The app asks for it only if you tick the SysEx option.
+- To undo a block, click the icon at the left of the address bar, remove the MIDI entry and reload.
+
 ### Eminent voices
 
 The public source deliberately excludes the proprietary manufacturer voice bank. The **Downloads** tab can fetch it from Eminent's site and load it at every start. To use a copy you already have, download **Register Download** from [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html). To load the complete local bank at startup, run:

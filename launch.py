@@ -176,6 +176,7 @@ def serve(studio, port, open_browser):
         url = 'http://127.0.0.1:%d/' % server.server_port
         print('MIDI Organ Studio: ' + url, flush=True)
         print('Use a Web MIDI-capable browser (Chromium/Chrome or Firefox). Ctrl+C stops the server.', flush=True)
+        print('Switch the organ or MIDI interface on before opening the browser. In Firefox, tick "Remember this decision" when it asks about MIDI.', flush=True)
         if open_browser:
             webbrowser.open(url)
         try:
