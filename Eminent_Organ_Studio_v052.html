@@ -1352,7 +1352,7 @@ function goDraw(){
   let title=document.createElement('h3');title.textContent='Couplers';group.append(title);
   let grid=document.createElement('div');grid.className='stopGrid';group.append(grid);
   for(let c of goOrgan.couplers){
-   let b=document.createElement('button');b.className='stopTile';stopFace(b,c.name);b.dataset.family='control';
+   let b=document.createElement('button');b.className='stopTile';b.textContent=c.name;b.dataset.family='control';
    c.tile=b;b.classList.toggle('active',c.on);b.setAttribute('aria-pressed',String(c.on));
    b.onclick=()=>{c.on=!c.on;b.classList.toggle('active',c.on);
     b.setAttribute('aria-pressed',String(c.on));goRefresh();};
