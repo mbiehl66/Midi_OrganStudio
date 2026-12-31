@@ -16,7 +16,7 @@ The launcher opens http://127.0.0.1:8765/. If the default browser lacks Web MIDI
 
 ### Eminent voices
 
-The public source deliberately excludes the proprietary manufacturer voice bank. Download **Register Download** from [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html). To load the complete local bank at startup, run:
+The public source deliberately excludes the proprietary manufacturer voice bank. The **Downloads** tab can fetch it from Eminent's site and load it at every start. To use a copy you already have, download **Register Download** from [Eminent's downloads page](https://www.eminent-orgeln.de/downloads.html). To load the complete local bank at startup, run:
 
 ```bash
 python3 launch.py --library "$HOME/Downloads/Register.zip"
@@ -24,9 +24,31 @@ python3 launch.py --library "$HOME/Downloads/Register.zip"
 
 On Windows use `py -3 launch.py --library "C:\Users\YourName\Downloads\Register.zip"`. An extracted ERM directory is also accepted. Keep the original collection structure for the best default stop matches. The launcher also checks the local ERM library directory used by the macOS helper (on other platforms, ~/.midi-organ-studio/ERM Library). Without a library the app starts with a blank editor register and unassigned ERM voices; import local files in the Virtual organ tab. No proprietary data is needed for the sampled or experimental synthesis modes.
 
+### Downloads tab
+
+Open **Downloads** to fetch organ files straight from their publishers. Each type has its own folder, which you can change with **Choose…** or by typing a path. The launcher remembers the folders and the installed organs in `settings.json` beside the local ERM library directory.
+
+| Type | Default folder | One-click downloads |
+| --- | --- | --- |
+| Eminent voices | `~/MIDI Organ Studio/Eminent voices` | Register library, over 700 voices |
+| Sampled organs | `~/MIDI Organ Studio/Sampled organs` | Seven GrandOrgue sets by Lars Palo (640 MB to 2.2 GB each) |
+| Aeolus | `~/MIDI Organ Studio/Aeolus` | The Aeolus plugin organ (54 stops) |
+
+Interrupted transfers continue where they stopped. While a set is unpacked it needs about twice its size in free space. Other sites are linked only, because they require an order or publish each set under its own terms.
+
+Rights stay with the publishers. Eminent's site states no licence for its voices, so use them yourself and do not pass them on. The Lars Palo sets are Creative Commons BY-SA. The Aeolus plugin is GPL version 3. The tab needs the launcher; without it only the website links work.
+
+### Virtual organ screen
+
+- **Console**: stops by division, numbered combinations and one on-screen keyboard per division. To store a combination press **Set**, then a number. Each organ keeps its own combinations.
+- **Sounds**: load or assign voices and organs.
+- **Volume and voicing**: balance and tone.
+- **Physical stop control**: let the real organ's stops operate the virtual ones.
+
 ### Features
 
-- Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV/FLAC samples, experimental Aeolus-style synthesis and imported pipe/organ definitions.
+
+- Virtual organ: live MIDI input, Eminent ERM synthesis, unencrypted GrandOrgue .organ sets with WAV, FLAC or lossless WavPack samples, experimental Aeolus-style synthesis and imported pipe/organ definitions.
 - Compact division-based stop layout, automatic and editable physical-stop mapping, and saved ERM organ configurations.
 - Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
 - Aeolus conversion is approximate, not the native Aeolus synthesis engine. Encrypted Hauptwerk packages are not supported.

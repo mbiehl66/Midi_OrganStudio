@@ -48,3 +48,15 @@ for (const shape of ['speech10', 'smooth', 'linear']) for (const held of [2, 100
   assert.strictEqual(last, 0);
   assert.strictEqual(p.voices.size, 0);
 }
+
+// WavPack samples unpack to the exact WAV file they were made from, including its loop markers.
+const {createHash} = require('crypto');
+const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Run the decoder on') +
+  between('function goLoopInfo', '// Crossfade loop') + 'return [wavPackToWav, goLoopInfo];')();
+for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
+  const raw = new Uint8Array(Buffer.from(wavpack, 'base64')), wav = unpack(raw.slice().buffer);
+  assert.strictEqual(createHash('sha256').update(Buffer.from(wav)).digest('hex'), sha256, name);
+  assert.deepStrictEqual(loopInfo(wav), {start: loop[0] / 44100, end: loop[1] / 44100}, name);
+  raw[raw.length >> 1] ^= 4;
+  assert.throws(() => unpack(raw.buffer), /WavPack/, name + ' with a damaged byte');
+}
