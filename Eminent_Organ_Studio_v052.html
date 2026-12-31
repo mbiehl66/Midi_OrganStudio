@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>Eminent Organ Studio <small>v0.52 build 12</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>Eminent Organ Studio <small>v0.52 build 13</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -565,7 +565,7 @@ function stopAll(){demoTimers.forEach(clearTimeout);demoTimers=[];for(let id of 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];let wcount=36,white=0;for(let n=36;n<=96;n++){let black=[1,3,6,8,10].includes(n%12),b=document.createElement('button');b.id='key'+n;b.className='key '+(black?'black':'white');let name=names[n%12]+(Math.floor(n/12)-1);b.title=name+' · MIDI '+n;b.setAttribute('aria-label',name);b.style.width=(black?.61:1)*100/wcount+'%';b.style.left=(white-(black?.305:0))*100/wcount+'%';if(!black){if(n%12===0)b.textContent=name;white++;}b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);noteOn(n,'ptr'+e.pointerId);};b.onpointerup=e=>noteOff('ptr'+e.pointerId);b.onpointercancel=b.onpointerup;b.onlostpointercapture=b.onpointerup;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOn(n,'button'+n);}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOff('button'+n);}};$('keyboard').append(b);}
 const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k'];window.addEventListener('keydown',e=>{if(studioMode!=='edit'||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;let i=keys.indexOf(e.key.toLowerCase());if(i>=0){e.preventDefault();if(!e.repeat)noteOn(octave+i,'pc'+e.code);}});window.addEventListener('keyup',e=>noteOff('pc'+e.code));window.addEventListener('blur',stopAll);function oct(d){octave=Math.max(36,Math.min(84,octave+d));$('octLabel').textContent='C'+(Math.floor(octave/12)-1);}$('octDown').onclick=()=>oct(-12);$('octUp').onclick=()=>oct(12);
 $('demo').onclick=()=>{stopAll();audio();let melody=[[60,0,290],[62,310,290],[64,620,290],[65,930,290],[67,1240,430],[64,1700,300],[62,2020,280],[60,2320,700],[48,3200,1100],[55,3200,1100],[60,3200,1100],[64,3200,1100]];melody.forEach(([n,start,len],i)=>{demoTimers.push(setTimeout(()=>noteOn(n,'demo'+i),start),setTimeout(()=>noteOff('demo'+i),start+len));});};
-let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data),time=new Date().toISOString(),elapsed=performance.now()-startTime;logVersion++;logs.push({time,elapsed_ms:Math.round(elapsed*1000)/1000,port:port?.name||'',hex:bytes.map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' '),bytes});if(logs.length>110000)logs.splice(0,10000);if(bytes[0]===0xf0)showLog();trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);if(studioMode==='hardware'){handleHardwareRx(bytes);return;}if(studioMode==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
+let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data),time=new Date().toISOString(),elapsed=performance.now()-startTime;logVersion++;logs.push({time,elapsed_ms:Math.round(elapsed*1000)/1000,port:port?.name||'',hex:bytes.map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' '),bytes});if(logs.length>110000)logs.splice(0,10000);if(bytes[0]===0xf0)showLog();window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);if(studioMode==='hardware'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(studioMode==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
 function showLog(){$('log').textContent=logs.slice(-60).map(x=>`${x.elapsed_ms.toFixed(3).padStart(11)}  ${x.hex}`).join('\n')||'No messages recorded.';}$('exportLog').onclick=()=>{download(JSON.stringify({format:'Eminent MIDI capture v1',sysex_permission:sysex,events:logs},null,2),'eminent-midi-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json','application/json');};$('clearLog').onclick=()=>{logVersion++;logs=[];startTime=performance.now();showLog();};
 let midiDeviceSignature='',midiPending=null,midiSelectionInitialized=false,outputSelectionInitialized=false;
 let midiPermissionMessage='', selectedOutputPort=null, outputGeneration=0;
@@ -579,8 +579,15 @@ function selectMidi(){
   port.onmidimessage=onMidi;
   if(port.open)port.open().catch(e=>{$('midiStatus').textContent='Input could not open: '+e.message;});
  }
+ // The input used before was closed above. Watch it again once that is done.
+ setTimeout(watchOtherInputs,300);
 }
 $('midiInput').onchange=selectMidi;
+// An interface with several sockets shows several inputs. The others are only watched, so that an organ plugged into another
+// socket is noticed: its stop switches still count, and the Physical organ tab offers to use that input.
+function watchOtherInputs(){
+ if(midi)for(let p of midi.inputs.values())if(p!==port&&p.state!=='disconnected'&&!p.onmidimessage)p.onmidimessage=e=>{if(p!==port)window.otherInputRx?.(p,Array.from(e.data));};
+}
 function refreshMidi(force=false){
  if(!midi)return;
  const ins=[...midi.inputs.values()].filter(p=>p.state!=='disconnected');
@@ -616,7 +623,7 @@ function refreshMidi(force=false){
  if(output.value===automatic)output.value='';
  playback.value=output.value||automatic;
  outputOverride=output.value;
- selectMidi();openSelectedOutput();
+ selectMidi();watchOtherInputs();openSelectedOutput();
  $('midiStatus').textContent=ins.length+' input(s), '+outs.length+' output(s)';
  $('hpStatus').textContent=outs.length?outs.length+' MIDI output(s) available':'No MIDI outputs found';
  updatePortSummary();
@@ -1764,6 +1771,18 @@ function saveHardwareMap(){
 }
 function hardwareMapData(){return {format:'Eminent hardware stop map v1',stops:[...learnedHardwareStops.values()].filter(p=>p.on&&p.off&&p.on.join()!==p.off.join())};}
 try{let data=localStorage.getItem(learnStorage);if(data)loadHardwareMap(JSON.parse(data));}catch(e){}
+const wholePair=p=>!!(p&&p.on&&p.off&&p.on.join()!==p.off.join());
+// The stop that a message from the organ belongs to, as [number, on], or null. A learned message counts first. A learned
+// switch that now sends another value, or one of which only one direction was learned, is still recognised.
+function stopOfMessage(b){
+ let key=b.join(),exact=[];
+ for(let [cc,p] of learnedHardwareStops)if(wholePair(p)){if(key===p.on.join())exact.push([cc,true]);else if(key===p.off.join())exact.push([cc,false]);}
+ if(exact.length)return exact.length===1?exact[0]:null;
+ if((b[0]&240)!==176||b.length!==3)return null;
+ let same=[...learnedHardwareStops].filter(([,p])=>wholePair(p)&&[p.on,p.off].every(m=>m.length===3&&m[0]===b[0]&&m[1]===b[1])&&(!p.on[2]||!p.off[2]));
+ if(same.length===1){let [cc,p]=same[0];return [cc,p.off[2]===0?b[2]>0:b[2]===0];}
+ return b[0]===180&&$('hpS'+b[1])&&!wholePair(learnedHardwareStops.get(b[1]))?[b[1],b[2]>0]:null;
+}
 function hardwareStopBytes(cc,on){
  let p=learnedHardwareStops.get(cc);
  if(p&&p.on&&p.off&&p.on.join()!==p.off.join())return on?p.on:p.off;
@@ -1869,13 +1888,9 @@ function handleHardwareRx(bytes){
   }
   learningStop=null;return;
  }
- if(bytes.length===3&&bytes[0]===180&&!learnedHardwareStops.has(bytes[1])){
-  let c=$('hpS'+bytes[1]);if(c){c.checked=bytes[2]>0;paintStops();}
- }
- for(let [cc,p] of learnedHardwareStops){
-  let key=bytes.join(','),on=p.on&&key===p.on.join(),off=p.off&&key===p.off.join();
-  if(on||off){let c=$('hpS'+cc);if(c){c.checked=!!on;paintStops();}}
- }
+ let hit=stopOfMessage(bytes);
+ if(hit){let c=$('hpS'+hit[0]);if(c){c.checked=hit[1];paintStops();}}
+ window.showOrganMessage?.(bytes,hit);
 }
 $('saveLearn').onclick=()=>{
  let complete=[...learnedHardwareStops.values()].filter(p=>p.on&&p.off&&p.on.join()!==p.off.join());
@@ -2958,11 +2973,7 @@ $('vLearnOn').onclick=()=>arm('on');$('vLearnOff').onclick=()=>arm('off');
 $('vLearnCancel').onclick=()=>{armed=null;pending.clear();$('vLearnStatus').textContent='Learning cancelled.';};
 // Stops switched at the organ while another screen or organ was open are applied when the virtual organ is next used.
 const switches=new Map(),waiting=new Set();
-function switchOf(bytes){
- let key=bytes.join();
- for(let [cc,p] of learnedHardwareStops)if(p.on&&p.off&&p.on.join()!==p.off.join()){if(key===p.on.join())return [cc,true];if(key===p.off.join())return [cc,false];}
- return bytes[0]===180&&baseStops.some(s=>s.cc===bytes[1])&&!learnedHardwareStops.has(bytes[1])?[bytes[1],bytes[2]>0]:null;
-}
+const switchOf=stopOfMessage;
 window.noteSwitch=bytes=>{let x=switchOf(bytes);if(x){switches.set(...x);waiting.add(x[0]);}};
 // General Cancel: either one message of its own, or a run of stop messages that leaves no switch on.
 let gcArmed=false,gcMessage=null,gcOff=0,gcOn=false,gcTimer=null;
@@ -2996,7 +3007,7 @@ window.applySwitches=(all=false)=>{
 window.virtualStopRx=bytes=>{
  if(!['erm','ae','organ','sample'].includes(source.value))return false;
  let kind=bytes[0]&240;
- if(!(kind===176||bytes[0]===240)||!validStopMessage(bytes))return false;
+ if(!validStopMessage(bytes)||!(kind===176||bytes[0]===240)&&!(!armed&&stopOfMessage(bytes)))return false;
  if(armed){
   let {cc,state}=armed,entry={...(pending.get(cc)||learnedHardwareStops.get(cc)||{cc}),[state]:bytes.slice()};
   pending.set(cc,entry);armed=null;
@@ -3006,12 +3017,9 @@ window.virtualStopRx=bytes=>{
   }else $('vLearnStatus').textContent='Captured '+state.toUpperCase()+'. Learn the other direction next.';
   return true;
  }
- let key=bytes.join(),matches=[];
- for(let [cc,p] of learnedHardwareStops)if(p.on&&p.off&&p.on.join()!==p.off.join()){
-  if(key===p.on.join())matches.push([cc,true]);else if(key===p.off.join())matches.push([cc,false]);
- }
- if(matches.length!==1){if(!matches.length&&kind===176&&(bytes[0]&15)===4&&baseStops.some(s=>s.cc===bytes[1])&&!learnedHardwareStops.has(bytes[1])){dispatchPhysical(bytes[1],bytes[2]>0);return true;}if(!matches.length&&(bytes[0]===240||bytes[0]===180&&!baseStops.some(s=>s.cc===bytes[1])))window.unknownSwitch?.(bytes);return matches.length>1;}
- let [cc,on]=matches[0];
+ let hit=stopOfMessage(bytes);
+ if(!hit){if(bytes[0]===240||bytes[0]===180)window.unknownSwitch?.(bytes);return false;}
+ let [cc,on]=hit;
  dispatchPhysical(cc,on);
  return true;
 };
@@ -3449,6 +3457,7 @@ body[data-studio-mode=settings] .layout{grid-template-columns:minmax(0,1fr)}
 .manual .keyboard,.manual .key.white{height:36px}.manual .key.black{height:22px}
 #mixView #balancePanel label:has(>input[type=range]){grid-template-columns:170px minmax(0,320px) minmax(0,1fr)}
 #nowPlaying{color:#fff;display:inline-flex;align-items:center;gap:8px;font-size:12px;max-width:260px;margin-left:auto}#nowPlaying[hidden]{display:none}#nowPlaying span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nowPlaying+#midiPill{margin-left:0}
+#organMessage{margin:0 0 8px}.teachBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff3cd;color:#503800;border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:13px}.teachBar[hidden]{display:none}
 #physicalTools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}#physicalTools h2{margin:0 8px 0 0;font-size:19px}#physicalTools label{margin-left:auto;font-size:13px}
 #performancePanel #visualStops{margin:0}#performancePanel #incomingKeyStatus{margin:6px 2px 0}
 @media(max-width:620px){#visualStops,#goStops,#aeDivisions{padding:8px}}
@@ -3676,6 +3685,63 @@ $('vps').closest('section').after(play);
  physicalTools.append(panel.querySelector(':scope>h2'),$('clearHardware'),$('hpApply'));panel.prepend(physicalTools,stopsHome);
  if(connection&&connection!==panel){connection.style.margin='12px 0 0';stopsHome.after(connection);}
  $('playKeys').closest('details')?.after($('incomingKeyStatus'));$('playKeys').closest('details')?.remove();
+}
+// What the organ sends, in plain words. A switch the app does not know can be taught here.
+{
+ const line=$('incomingKeyStatus'),last=make('p',{id:'organMessage',className:'small',textContent:'From the organ: connect MIDI to see what it sends.'});last.setAttribute('role','status');
+ const teach=make('div',{id:'teachStop',hidden:true}),text=make('span'),pick=make('select'),done=make('button',{textContent:'Teach'}),close=make('button',{textContent:'Not a stop'});
+ teach.append(text,pick,done,close);
+ const hint=make('div',{id:'inputHint',className:'teachBar',hidden:true}),hintText=make('span'),hintDo=make('button');hint.append(hintText,hintDo);teach.className='teachBar';
+ physicalTools.after(teach,hint,last);
+ for(let st of voStops.filter(s=>!s.custom))pick.add(new Option(({1:'Swell',2:'Great',4:'Pedal'})[st.ch]+' · '+st.name,st.cc));
+ const hex=b=>b.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+ let first=null,target=null,ignored=new Set();
+ // Notes, expression and the like are not switches.
+ let heard=null,seen={any:false,sw:false},hintFor='';
+ const showHint=(id,t,button,run)=>{if(hintFor===id&&!hint.hidden)return;hintFor=id;hintText.textContent=t;hintDo.textContent=button;hintDo.onclick=run;hint.hidden=false;};
+ // Says what has arrived so far, until the first switch message shows itself.
+ function heardNow(){
+  if(!midi||heard!==port){heard=midi?port:null;seen={any:false,sw:false};if(hintFor==='sysex'||hintFor===port?.id)hint.hidden=true;}
+  if(seen.sw)return;
+  last.textContent='From the organ: '+(!midi?'connect MIDI to see what it sends.':!port?'choose the MIDI input under the keys.':!seen.any?'nothing received yet on '+(port.name||port.id)+'. Move a stop or play a key to test it.':'keys arrive on '+(port.name||port.id)+', but no stop switch yet. Move one to test it.');
+  if(midi&&port&&seen.any&&!sysex&&hint.hidden)showHint('sysex','If you moved a stop and nothing changed here, the organ may report it as a SysEx message, which the browser holds back until you allow it.','Listen for SysEx too',async()=>{
+   setSysex(true);hintDo.disabled=true;
+   try{await connectMidi();}catch(e){}
+   hintDo.disabled=false;hint.hidden=sysex;if(!sysex)hintText.textContent='The browser did not allow SysEx messages. Press the button to ask again.';heardNow();
+  });
+ }
+ window.organHeard=b=>{if(heard!==port)heardNow();if(b[0]>=248)return;let sw=isSwitch(b)||!!stopOfMessage(b);if(sw&&!seen.sw&&hintFor==='sysex')hint.hidden=true;if(!seen.any||sw&&!seen.sw){seen.any=true;seen.sw=seen.sw||sw;heardNow();}};
+ setInterval(()=>{if(studioMode==='hardware'&&!document.hidden)heardNow();},1000);
+ window.otherInputRx=(p,b)=>{
+  if(b[0]>=248)return;
+  let known=stopOfMessage(b);
+  if(known){if(!voEnabled)window.noteSwitch?.(b);if(studioMode==='hardware'){handleHardwareRx(b);if(voEnabled)window.virtualStopRx?.(b);}else if(studioMode==='virtual')window.virtualStopRx?.(b);seen.sw=true;}
+  if(seen.any&&!known&&!isSwitch(b))return;
+  showHint(p.id,'Your organ is sending on '+(p.name||p.id)+', but the app listens to '+(port?.name||'no input')+'.','Use '+(p.name||p.id),()=>{
+   // Only the input changes. The output that already works stays as it is.
+   let out=$('hpPort').value;inputPreferenceResolved=outputPreferenceResolved=true;
+   $('midiInput').value=$('hwInput').value=p.id;selectMidi();
+   outputOverride=out&&out!==pairedOutput(p.id)?out:'';$('hwOutputOverride').value=outputOverride;applyOutputChoice();savePortSelection();$('midiInput').dispatchEvent(new Event('change'));
+   hint.hidden=true;seen={any:false,sw:false};heard=port;heardNow();
+  });
+ };
+ const isSwitch=b=>b[0]===240||(b[0]&240)===192||(b[0]&240)===176&&![0,1,6,7,10,11,32,38,91,93,98,99,100,101,120,121,123].includes(b[1])||(b[0]&224)===128&&![1,2,4].includes((b[0]&15)+1);
+ window.showOrganMessage=(b,hit)=>{
+  if(!hit&&!isSwitch(b))return;
+  let st=hit&&voStops.find(s=>s.cc===hit[0]);
+  last.textContent='From the organ: '+hex(b)+(st?' · '+({1:'Swell',2:'Great',4:'Pedal'})[st.ch]+' '+st.name+(hit[1]?' on':' off'):' · not known');
+  if(target!==null){
+   if(b.join()===first.join()||hit&&hit[0]!==target)return;
+   // The higher value of a controller means on. Otherwise the first movement is taken as on.
+   let sameController=(b[0]&240)===176&&b[0]===first[0]&&b[1]===first[1],swap=sameController&&b[2]>first[2];
+   learnedHardwareStops.set(target,{cc:target,on:swap?b.slice():first,off:swap?first:b.slice()});saveHardwareMap();
+   $('hpS'+target).checked=swap;paintStops();teach.hidden=true;last.textContent='Learned '+pick.selectedOptions[0].text+'. The switch now moves the stop on screen.';target=null;first=null;return;
+  }
+  if(hit||ignored.has(b.join())||learningStop)return;
+  first=b.slice();text.textContent='Your organ sent '+hex(b)+'. Which stop did you switch on?';pick.hidden=done.hidden=false;teach.hidden=false;
+ };
+ done.onclick=()=>{target=+pick.value;pick.hidden=done.hidden=true;text.textContent='Now switch '+pick.selectedOptions[0].text+' off at the organ.';};
+ close.onclick=()=>{if(first)ignored.add(first.join());first=null;target=null;teach.hidden=true;};
 }
 $('hwLearnPanel').parentElement.append($('hwLearnPanel'));
 showView('console');setMode('hardware');
