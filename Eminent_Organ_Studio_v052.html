@@ -362,19 +362,45 @@ function makeDcsTables(A,B,f,phaseSeed){
  }
  return [Float32Array.from(re),Float32Array.from(im)];
 }
+// Start a sound engine from its source text. Some browsers refuse to load it into the audio thread and only say
+// "The user aborted a request". Then a second way of loading is tried, and finally the engine runs on the page itself.
+let soundEngineNote='';
+const soundEngines=new Map();
+async function startSoundEngine(name,source){
+ if(!soundEngines.has(name))soundEngines.set(name,(async()=>{
+  if(ctx.audioWorklet&&typeof AudioWorkletNode!=='undefined'){
+   let blob=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+   try{
+    for(let url of [blob,'data:text/javascript;charset=utf-8,'+encodeURIComponent(source)]){
+     try{
+      await ctx.audioWorklet.addModule(url);
+      let options={numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]},first=new AudioWorkletNode(ctx,name,options);
+      return ()=>{let node=first||new AudioWorkletNode(ctx,name,options);first=null;return node;};
+     }catch(e){console.warn('Sound engine '+name+' not loaded: '+e.message);}
+    }
+   }finally{URL.revokeObjectURL(blob);}
+  }
+  soundEngineNote=' This browser refused the fast sound engine, so the response is a little slower.';
+  return ()=>pageSoundEngine(name,source);
+ })());
+ return (await soundEngines.get(name))();
+}
+function pageSoundEngine(name,source){
+ let Engine,node=ctx.createScriptProcessor(512,0,2);
+ new Function('AudioWorkletProcessor','registerProcessor','sampleRate',source)(class{constructor(){this.port={postMessage(){}};}},(n,c)=>{if(n===name)Engine=c;},ctx.sampleRate);
+ let engine=new Engine();
+ node.onaudioprocess=e=>engine.process([],[[e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1)]]);
+ // A plain object, because a script node has no message port of its own.
+ return {port:{postMessage:data=>engine.port.onmessage({data})},connect:to=>node.connect(to),disconnect:()=>node.disconnect(),page:node};
+}
 function initDcsTables(){
  if(dcsTableStarting||dcsTableFailed||!ctx)return;
- if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){dcsTableFailed=true;return;}
  dcsTableStarting=true;
- let url=URL.createObjectURL(new Blob([DCS_PROCESSOR_SOURCE],{type:'text/javascript'}));
- ctx.audioWorklet.addModule(url).then(()=>{
-  for(let ch of [1,2,4]){
-   let node=new AudioWorkletNode(ctx,'eminent-dcs-table',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
-   node.connect(voDiv[ch]);dcsTableNodes[ch]=node;
-  }
+ Promise.all([1,2,4].map(async ch=>[ch,await startSoundEngine('eminent-dcs-table',DCS_PROCESSOR_SOURCE)])).then(list=>{
+  for(let [ch,node] of list){node.connect(voDiv[ch]);dcsTableNodes[ch]=node;}
   $('voStatus').textContent='Eminent table engine ready';
  if(voEnabled)voReconcile();
- }).catch(()=>{dcsTableFailed=true;}).finally(()=>URL.revokeObjectURL(url));
+ }).catch(()=>{dcsTableFailed=true;});
 }
 // Measured output routing. Even MIDI notes correspond to the C side.
 const measuredStereo={34:0,35:1,50:-1,51:1,52:-1,55:1,58:-1,66:1};
@@ -2230,10 +2256,8 @@ $('labFile').onchange=async()=>{try{let f=$('labFile').files[0];if(!f)return;let
  }catch(e){status(e.message);}finally{$('labFile').value='';}};
 async function init(){
  if(ready)return;if(loading)return loading;
- loading=(async()=>{voInit();if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined')throw Error('AudioWorklet is unavailable. Open the app on localhost or HTTPS.');
- let url=URL.createObjectURL(new Blob(['('+P.processor.toString()+')();'],{type:'text/javascript'}));
- try{await ctx.audioWorklet.addModule(url);}finally{URL.revokeObjectURL(url);}
- for(let ch of [1,2,4]){let node=new AudioWorkletNode(ctx,'experimental-pipes',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});node.connect(voDiv[ch]);nodes[ch]=node;}
+ loading=(async()=>{voInit();
+ for(let ch of [1,2,4]){let node=await startSoundEngine('experimental-pipes','('+P.processor.toString()+')();');node.connect(voDiv[ch]);nodes[ch]=node;}
  ready=true;wind();
  })();
  try{await loading;}finally{loading=null;}
@@ -2784,10 +2808,8 @@ function render(){
 }
 async function initAudio(){
  voInit();if(node)return;if(start)return start;
- start=(async()=>{if(!ctx.audioWorklet)throw Error('AudioWorklet requires localhost or HTTPS.');
-  let url=URL.createObjectURL(new Blob(['('+PipeLab.processor.toString().replace("'experimental-pipes'","'ae-organ-pipes'")+')();'],{type:'text/javascript'}));
-  try{await ctx.audioWorklet.addModule(url);}finally{URL.revokeObjectURL(url);}
-  node=new AudioWorkletNode(ctx,'ae-organ-pipes',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+ start=(async()=>{
+  node=await startSoundEngine('ae-organ-pipes','('+PipeLab.processor.toString().replace("'experimental-pipes'","'ae-organ-pipes'")+')();');
   node.connect(voBus);node.port.postMessage({type:'wind',amount:0});
  })();try{await start;}finally{start=null;}
 }
@@ -2817,7 +2839,7 @@ $('aeLoad').onclick=async()=>{try{
  if(configs.length>1)throw Error('This selection holds '+configs.length+' organ configurations. Choose the folder of one organ.');
  let x=C.parse(JSON.stringify(configs[0]));await initAudio();clear();initState(x,pipes);
  let missing=C.required(x).filter(k=>!pipes.has(k));
- $('aeLoadStatus').textContent=pipes.size+' pipe models loaded. '+(missing.length?missing.length+' referenced models missing. ':'All referenced models found. ')+(binary.length?'Binary .ae0 files skipped.':'');return true;
+ $('aeLoadStatus').textContent=pipes.size+' pipe models loaded. '+(missing.length?missing.length+' referenced models missing. ':'All referenced models found. ')+(binary.length?'Binary .ae0 files skipped.':'')+soundEngineNote;return true;
  }catch(e){$('aeLoadStatus').textContent=e.message;}};
 $('aeAdd').onclick=async()=>{try{
  let {pipes}=await readFiles($('aePipeFiles').files);if(!pipes.size)throw Error('Select valid Aeolus pipe files.');
@@ -3151,7 +3173,7 @@ pistons.append(make('button',{id:'consoleCancel',textContent:'Cancel all stops',
 const empty=(kind,text,...buttons)=>forSource(make('div',{className:'consoleEmpty'},make('p',{textContent:text}),...buttons),kind);
 const toDownloads=()=>make('button',{textContent:'Go to Downloads',onclick:()=>document.querySelector('[data-mode="downloads"]').click()});
 const goEmpty=empty('organ','No sampled organ is loaded.',make('button',{className:'primary',textContent:'Choose organ folder',onclick:()=>{showView('sounds');$('goBrowse').click();}}),' ',toDownloads());
-const aeEmpty=empty('ae','No Aeolus organ is loaded.',make('button',{className:'primary',textContent:'Choose files',onclick:()=>showView('sounds')}),' ',toDownloads());
+const aeEmpty=empty('ae','No Aeolus organ is loaded.',make('button',{className:'primary',textContent:'Choose Aeolus folder',onclick:()=>{showView('sounds');$('aePickFolder').click();}}),' ',toDownloads());
 const ermEmpty=empty('erm','No Eminent voices are loaded, so the stops are silent.',toDownloads(),' ',make('button',{textContent:'Assign voice files',onclick:()=>showView('sounds')}));
 ermEmpty.style.cssText='padding:14px;margin-bottom:10px';
 const stage=make('div',{id:'consoleStops'},forSource($('goStatus'),'organ'),goEmpty,aeEmpty,ermEmpty,forSource($('goStops'),'organ'),forSource($('aeDivisions'),'ae'));
