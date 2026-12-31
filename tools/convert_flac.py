@@ -10,7 +10,8 @@ import struct
 import subprocess
 import sys
 
-MANIFEST = "Eminent-FLAC-loops.json"
+MANIFEST = "Organ-Studio-FLAC-loops.json"
+OLD_MANIFEST = "Eminent-FLAC-loops.json"  # Written by earlier versions; the app reads both.
 
 
 def wav_info(path):
@@ -87,7 +88,7 @@ def convert(src, dst, jobs=None):
     flac = shutil.which("flac")
     if not flac:
         raise ValueError("install the flac command-line tool first")
-    if (src / MANIFEST).exists():
+    if any((src / name).exists() for name in (MANIFEST, OLD_MANIFEST)):
         raise ValueError("source already contains a loop manifest")
     dst.mkdir(parents=True)
     # Each worker thread waits on its own flac process, so threads are enough.

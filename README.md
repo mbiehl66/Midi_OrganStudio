@@ -78,7 +78,7 @@ Matches are labelled exact, close or loose. A physical stop without a reasonable
 - Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
 - Aeolus conversion is approximate, not the native Aeolus synthesis engine. Encrypted Hauptwerk packages are not supported.
 
-The complete browser application source is [Eminent_Organ_Studio_v052.html](Eminent_Organ_Studio_v052.html). The launcher injects the optional local ERM bank in memory, without changing the tracked source. All existing conversion and library utilities remain available.
+The complete browser application source is [MIDI_Organ_Studio_v052.html](MIDI_Organ_Studio_v052.html). The launcher injects the optional local ERM bank in memory, without changing the tracked source. All existing conversion and library utilities remain available.
 
 ### Verification and limitations
 
@@ -92,7 +92,7 @@ The converter uses Python 3 and the `flac` command-line tool. On macOS, Homebrew
 python3 tools/convert_flac.py "/path/to/organ" "/path/to/new FLAC copy"
 ```
 
-It creates a separate copy, preserves forward WAV loop points in `Eminent-FLAC-loops.json`, and leaves originals untouched. Files are encoded in parallel on all CPU cores; use `--jobs N` to limit this. A failed or cancelled run removes its incomplete copy. WAV files whose only loops are not forward loops are kept as WAV. Verify playback before removing originals. The macOS helper is in `tools/Convert Organ to FLAC.command`.
+It creates a separate copy, preserves forward WAV loop points in `Organ-Studio-FLAC-loops.json`, and leaves originals untouched. Files are encoded in parallel on all CPU cores; use `--jobs N` to limit this. A failed or cancelled run removes its incomplete copy. WAV files whose only loops are not forward loops are kept as WAV. Verify playback before removing originals. The macOS helper is in `tools/Convert Organ to FLAC.command`.
 
 ## Tests
 

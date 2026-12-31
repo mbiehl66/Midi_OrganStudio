@@ -1,7 +1,7 @@
 // Checks on the audio code inside the application HTML. Run through test_app_audio.py or: node tests/app_audio.js
 'use strict';
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
-const html = fs.readFileSync(path.join(__dirname, '..', 'Eminent_Organ_Studio_v052.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'MIDI_Organ_Studio_v052.html'), 'utf8');
 const between = (from, to) => {
   const i = html.indexOf(from), j = html.indexOf(to, i);
   assert(i >= 0 && j > i, 'Missing ' + from);

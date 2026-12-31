@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from organ_downloads import Downloads
 
 ROOT = Path(__file__).resolve().parent
-APP = ROOT / 'Eminent_Organ_Studio_v052.html'
+APP = ROOT / 'MIDI_Organ_Studio_v052.html'
 DEFAULT = Path.home() / 'Library/Application Support/MIDI Organ Studio/ERM Library' if sys.platform == 'darwin' else Path.home() / '.midi-organ-studio/ERM Library'
 SETTINGS = DEFAULT.parent / 'settings.json'
 TOKEN_MARK = '__ORGAN_DOWNLOAD_TOKEN__'
