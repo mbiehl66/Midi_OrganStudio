@@ -2425,7 +2425,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AeOr
 const OrganStops=(()=>{
  // The first rule that fits wins, so special names come before the general ones they contain.
  const kinds=[
-  ['celeste','string',/celest|unda ?maris|schwebung|suabile/],['voxhumana','reed',/vox ?hum|voix ?hum|h[mu]+[mn]an/],
+  ['celeste','string',/celest|unda ?maris|schwebung/],['voxhumana','reed',/vox ?hum|voix ?hum|h[mu]+[mn]an/],
   ['regal','reed',/regal|bahrpf|schal+m|s[ck]h?alm|musette/],['trumpet','reed',/corneten|cornopean|clairon|clarion|tromp|trump|tromm|tromba|tuba/],
   ['posaune','reed',/posaun|bombard|ba[sz]+u[iy]?n|trombon|ophicl/],['dulciana','string',/dulciana/],
   ['fagotto','reed',/fagot|bas+on|dulc?[iz]i?aa?n|dus+an|ranket/],['cromorne','reed',/krum|k?crom|krom|cremon|clarin|klarin/],
@@ -2439,7 +2439,7 @@ const OrganStops=(()=>{
   ['tierce','mutation',/tierce|terts|terz|\bters\b|seventeenth/],['septime','mutation',/sept/],['quint','mutation',/quint|qvint|kvint/],
   ['flute','flute',/fl[uo]i?[ty]|flo[jy]?t|flote|flott|floi|flagio|flageo|piccol|claribel|waldf|waltpf|nachth|blockf|sifflet|doppelf|melodia|traver|cor ?de ?nuit|holpijp/],
   ['octave','principal',/octa+[vf]|okta+[vf]|doublet|fifteen|super ?oct/],['principal','principal',/princ|prinz|prest|diapas|montre|geigen ?pr/],
-  ['salicional','string',/sali[cz]/],['gamba','string',/gamb|viol|cello|[kc]ontre?a? ?bas|geigen|aeolin|fugara|string/]
+  ['salicional','string',/sali[cz]|suabile/],['gamba','string',/gamb|viol|cello|[kc]ontre?a? ?bas|geigen|aeolin|fugara|string/]
  ];
  // How well one kind stands in for another. Unlisted kinds of the same group score .5.
  const near={'nazard-quint':.93,'gamba-salicional':.88,'dulciana-salicional':.88,'salicional-gemshorn':.5,'gedackt-bourdon':.92,'gedackt-rohr':.82,'bourdon-subbass':.92,'gedackt-subbass':.85,'bourdon-rohr':.78,'flute-rohr':.72,'flute-gemshorn':.75,'flute-gedackt':.66,
