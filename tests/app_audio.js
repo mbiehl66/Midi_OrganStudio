@@ -62,7 +62,7 @@ for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
 }
 
 // Automatic stop assignment by name, pitch and division.
-const {pairStops, chooseFiles, channels, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
+const {pairStops, voicesFor, chooseFiles, channels, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
 const tablets = [[1, 4, 'Subbass 16′'], [2, 2, 'Diapason 8′'], [3, 2, 'Octave 4′'], [4, 2, 'Trumpet 8′'],
   [5, 1, 'Nazard 2⅔′'], [6, 1, 'Gedackt 8′'], [7, 4, 'Gedackt 8′']].map(([cc, ch, name]) => ({cc, ch, name}));
 const pick = names => {
@@ -85,6 +85,11 @@ const pairs = pairStops(organ, tablets);
 assert.deepStrictEqual([0, 1, 2, 4].map(i => pairs.get(i)?.cc), [2, 3, 4, 1]);
 assert.notStrictEqual(pairs.get(3)?.cc, 2, 'A stop must stay in its own division');
 assert.strictEqual(new Set([...pairs.values()].map(t => t.cc)).size, pairs.size);
+
+// Every physical stop gets a voice: divided stops stay whole, other divisions lend theirs at the same pitch only.
+const lent = voicesFor(tablets, [{name: 'PRINCIPAL 8 fot Bass', ch: 2}, {name: 'PRINCIPAL 8 fot Diskant', ch: 2}, {name: 'GEDACKT 8 fot', ch: 2}, {name: "Subbas 16'", ch: 4}]);
+assert.deepStrictEqual([1, 2, 6, 7].map(cc => lent.get(cc)?.items), [[3], [0, 1], [2], [2]]);
+assert(!lent.has(3) && !lent.has(4) && !lent.has(5));
 
 assert.deepStrictEqual(channels(['Pedal', 'Hauptwerk', 'Schwellwerk']), [4, 2, 1]);
 assert.deepStrictEqual(channels(['Pedal', 'Huvudverk', 'Svällverk']), [4, 2, 1]);

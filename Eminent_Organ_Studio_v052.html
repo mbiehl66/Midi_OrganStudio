@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>Eminent Organ Studio <small>v0.52 build 10</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>Eminent Organ Studio <small>v0.52 build 11</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -781,7 +781,7 @@ function voInit(){audio();if(voBus)return;voBus=ctx.createGain();voBus.gain.valu
 function voRelease(id,hard=false){let v=voSound.get(id);if(!v)return;voSound.delete(id);
  if(v.panNode){let p=v.panNode;setTimeout(()=>{try{p.disconnect();}catch{}},hard?30:Math.ceil((v.release+.1)*1000));}if(v.worklet){v.worklet.port.postMessage({type:hard?'kill':'off',id:v.tableId});return;}if(hard){for(let {o,g,extra=[]} of v.nodes){try{o.stop();o.disconnect();g.disconnect();extra.forEach(q=>{if(q.stop)q.stop();q.disconnect();});}catch{}}}else releaseVoice(v,ctx.currentTime);}
 // GrandOrgue plain-text ODF importer. Audio remains in the selected local folder.
-let goActive=false,goFiles=new Map(),goDefs=[],goOrgan=null,goEpoch=0;
+let goBuilt=null,goFile=null;let goActive=false,goFiles=new Map(),goDefs=[],goOrgan=null,goEpoch=0;
 let goPackageRoots=[],goImageURLs=new Map();
 let goOutput=null,goMeter=null,goLimiter=null,goGuard=null,goMeterData=null;
 // GO harmonic numbers are 8 for unison, 16 for the octave above,
@@ -1469,6 +1469,12 @@ function stopFace(b,name){
  if(m){let pitch=document.createElement('span');pitch.className='stopPitch';pitch.textContent=m[2];b.append(' ',pitch);}
  b.dataset.family=['principal','flute','string','mutation','reed','control'][stopFamily(name)];b.title=text;
 }
+// Below a voice, the name of the physical stop that plays it.
+function ownName(b,st){
+ if(!st.tablet)return;
+ if(st.tablet.name!==b.title){let own=document.createElement('span');own.className='stopOwn';own.textContent=st.tablet.name;b.append(' ',own);}
+ b.title=b.title+', played by the switch '+st.tablet.name;
+}
 function layoutRefresh(box){
  let items=box._layoutItems||[];box.replaceChildren();
  let groups=$('stopLayout').value==='source'?[items]:Array.from({length:7},(_,f)=>items.filter(x=>stopFamily(x.name)===f).sort((a,b)=>stopPitch(b.name)-stopPitch(a.name)));
@@ -1497,7 +1503,7 @@ function goDraw(){
    if(off&&on){
     b.classList.add('goPicture');img=document.createElement('img');img.src=off;img.alt='';b.append(img);
    }
-   {let face=document.createElement('span');face.className='goFace';stopFace(face,st.name);b.title=st.name;b.dataset.family=face.dataset.family;if(img)b.append(face);else stopFace(b,st.name);}
+   {let face=document.createElement('span');face.className='goFace';stopFace(face,st.name);b.title=st.name;b.dataset.family=face.dataset.family;if(img)b.append(face);else stopFace(b,st.name);ownName(b,st);}
    b.onclick=async()=>{
     try{
      voInit();voEnabled=true;st.on=!st.on;if(img)img.src=st.on?on:off;b.classList.toggle('active',st.on);b.setAttribute('aria-pressed',String(st.on));goRefresh();
@@ -1563,7 +1569,7 @@ $('goUse').onclick=async()=>{
   let file=goDefs[+$('goDefinition').value];if(!file)throw Error('Choose a definition first.');
   let organ=await goDefinition(file);
   if(goActive)goReturn();
-  goOrgan=organ;goActive=true;goSilence();voReset();voEnabled=true;goRoute();
+  goBuilt=organ;goFile=file;goOrgan=window.fitSampled?.(organ)??organ;goActive=true;goSilence();voReset();voEnabled=true;goRoute();
   $('visualStops').hidden=true;$('goBack').hidden=false;$('goClear').hidden=false;
   goDraw();window.initGoMapping?.(file);$('goStatus').textContent=organ.name+' · '+organ.stops.length+' stops. Select a stop to load its samples.';window.showOrganView?.('console');
  }catch(e){$('goStatus').textContent=e.message;}
@@ -2643,6 +2649,7 @@ const OrganStops=(()=>{
   for(let {i,x} of tables.flatMap((list,i)=>list.map(x=>({i,x}))).sort((a,b)=>b.x.order-a.x.order))if(!picks[i]&&!used.has(x.f)){picks[i]=x;used.add(x.f);}
   return tables.map((list,i)=>({candidates:list,pick:picks[i]}));
  }
+ const HALF=/\b(bass?|dis[ck]?k?ant|desc\w*|treble)\b/;
  // Pair virtual stops with the physical stops of the same division, best pairs first and each used once.
  function pairStops(items,tablets,least=.42){
   let pairs=[],result=new Map(),used=new Set();
@@ -2650,10 +2657,30 @@ const OrganStops=(()=>{
   pairs.sort((a,b)=>b.score-a.score||a.i-b.i);
   for(let {i,t,score} of pairs)if(!result.has(i)&&!used.has(t)){result.set(i,{cc:t.cc,score});used.add(t);}
   // Bass and treble halves of one divided stop belong to the same switch.
-  let half=/\b(bass?|dis[ck]?k?ant|desc\w*|treble)\b/,whole=items.map(x=>{let n=plain(x.name);return /\d/.test(n)&&half.test(n)?x.ch+':'+n.replace(half,'').replace(/\s+/g,' ').trim():null;});
+  let half=HALF,whole=items.map(x=>{let n=plain(x.name);return /\d/.test(n)&&half.test(n)?x.ch+':'+n.replace(half,'').replace(/\s+/g,' ').trim():null;});
   items.forEach((x,i)=>{if(!whole[i]||result.has(i))return;let j=whole.findIndex((w,j)=>w===whole[i]&&result.has(j));if(j>=0)result.set(i,{...result.get(j)});});
   return result;
  }
+ // A voice for every physical stop. Its own division comes first, then any other, so that a small organ also fills
+ // a second manual and the pedal. Pedal ranks are too short for a manual. Returns cc -> {items,score}.
+ function voicesFor(tablets,items,least=.42){
+  let own=pairStops(items,tablets,least),result=new Map(),facts=items.map(x=>describe(x.name));
+  let off=(a,b)=>a.foot&&b.foot&&Math.abs(Math.log2(a.foot/b.foot))>.03; // An octave off would sound wrong.
+  own.forEach((p,i)=>{if(!result.has(p.cc)&&!off(describe(tablets.find(t=>t.cc===p.cc).name),facts[i]))result.set(p.cc,{items:halves(items,i),score:p.score});});
+  for(let t of tablets)if(!result.has(t.cc)){
+   let want=describe(t.name),best=null;
+   facts.forEach((d,i)=>{if(items[i].ch===4&&t.ch!==4)return;if(off(want,d))return;
+    let score=similarity(want,d);if(score>=least&&(!best||score>best.score+1e-9))best={i,score};});
+   if(best)result.set(t.cc,{items:halves(items,best.i),score:best.score});
+  }
+  return result;
+ }
+ // The stop itself, with the other half when it is divided into bass and treble.
+ function halves(items,i){
+  let key=x=>{let n=plain(x.name);return /\d/.test(n)&&HALF.test(n)?x.ch+':'+n.replace(HALF,'').replace(/\s+/g,' ').trim():null;},own=key(items[i]);
+  return own?items.flatMap((x,j)=>key(x)===own?[j]:[]):[i];
+ }
+ const wholeName=name=>/\d/.test(name)?String(name).replace(/\s*\b(bass?|dis[ck]?k?ant|desc\w*|treble)\b/i,'').trim():name;
  // MIDI channels for the divisions of an organ: main manual 2, swell 1, pedal 4, then the others.
  function channels(names){
   let out=names.map(n=>/ped[ai]/i.test(plain(n))?4:0),free=()=>out.map((c,i)=>c?-1:i).filter(i=>i>=0);
@@ -2673,7 +2700,7 @@ const OrganStops=(()=>{
   if(m){let part=m[3]?({'2/3':'⅔','1/3':'⅓','3/5':'⅗','4/5':'⅘','1/2':'½','1/7':'⅐'})[m[3]+'/'+m[4]]||' '+m[3]+'/'+m[4]:'';t=m[1].trim()+' '+m[2]+part+'′';}
   return t+(variant?' ('+variant+')':'');
  }
- return {describe,similarity,word,chooseFiles,pairStops,channels,voiceName};
+ return {describe,similarity,word,chooseFiles,pairStops,voicesFor,halves,wholeName,channels,voiceName};
 })();
 
 </script><script>
@@ -2912,7 +2939,9 @@ const C=AeOrganCore;
 let organ=null,models=new Map(),on=new Set(),links=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,plans=new Map(),selected=[];
 const stopKey=(d,i)=>d+':'+i;
 function blank(){return {divisions:[{name:'Great',stops:[]},{name:'Swell',stops:[]},{name:'Pedal',stops:[]}]};}
+let built=null;
 function initState(x,m){
+ built=x;x=fitAeolus(x);
  if(node)node.port.postMessage({type:'clear'});held.clear();sounding.clear();plans.clear();
  organ=x;models=m;on=new Set();links=new Set();physical=new Map();
  channels=OrganStops.channels(x.divisions.map(d=>d.name));autoAssign();restoreMap();render();refreshMapping();applySwitches(true);
@@ -2925,7 +2954,7 @@ function render(){
   let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;autoAssign();restoreMap();refreshMapping();};label.append(sel);section.append(label);
   for(let [si,s] of (d.stops||[]).entries()){
    let k=stopKey(di,si),needed=C.required({divisions:[{stops:[s]}]}),missing=needed.filter(p=>!models.has(p));
-   let row=el('div'),b=el('button',s.name.replace(/\n/g,' '));row.className='aeStopRow';b.className='stopTile';stopFace(b,s.name);b.classList.toggle('active',on.has(k));b.setAttribute('aria-pressed',String(on.has(k)));
+   let row=el('div'),b=el('button',s.name.replace(/\n/g,' '));row.className='aeStopRow';b.className='stopTile';stopFace(b,s.name);ownName(b,s);b.classList.toggle('active',on.has(k));b.setAttribute('aria-pressed',String(on.has(k)));
    b.disabled=!needed.length||missing.length>0;if(b.disabled)b.title='Missing pipe JSON: '+missing.join(', ');
    b.onclick=()=>{on.has(k)?on.delete(k):on.add(k);reconcile();render();};row.append(b);
    if(missing.length)row.append(el('small',' Missing '+missing.join(', ')));
@@ -2979,7 +3008,7 @@ $('aeAdd').onclick=async()=>{try{
  let {pipes}=await readFiles($('aePipeFiles').files);if(!pipes.size)throw Error('Select valid Aeolus pipe files.');
  await initAudio();if(!organ)initState(blank(),new Map());
  let di=+$('aeAddDiv').value||0,d=organ.divisions[di];if(!d)throw Error('Select a division.');
- for(let [k,j] of pipes){models.set(k,j);d.stops.push({name:k,pipe:k,type:'flute'});let cc=autoMatch(k,channels[di]);if(cc!==null)physical.set(stopKey(di,d.stops.length-1),cc);}
+ for(let [k,j] of pipes){models.set(k,j);let added={name:k,pipe:k,type:'flute'};d.stops.push(added);if(built&&built!==organ)(built.divisions.find(b=>b.name===d.name)||built.divisions[0]).stops.push(added);let cc=autoMatch(k,channels[di]);if(cc!==null)physical.set(stopKey(di,d.stops.length-1),cc);}
  plans.clear();render();refreshMapping();$('aeLoadStatus').textContent=pipes.size+' individual pipe stops added.';
  }catch(e){$('aeLoadStatus').textContent=e.message;}};
 function getPlan(refs,stop,n){
@@ -3061,8 +3090,8 @@ const tablets=baseStops.filter(s=>s.file).map(s=>({cc:s.cc,ch:s.ch,name:s.name})
 function autoMatch(name,ch){return OrganStops.pairStops([{name,ch}],tablets).get(0)?.cc??null;}
 // Give each physical stop its closest equivalent in the loaded organ. Couplers go by the divisions they join.
 function autoAssign(){
- let items=mappingItems(),stops=items.filter(x=>!x.coupler&&!x.base),pairs=OrganStops.pairStops(stops,tablets),used=new Set();
- for(let x of items)x.set(x.base?x.cc:null);
+ let items=mappingItems(),stops=items.filter(x=>!x.coupler&&!x.base&&!x.tablet),pairs=OrganStops.pairStops(stops,tablets),used=new Set();
+ for(let x of items)x.set(x.base?x.cc:x.tablet?.cc??null);
  stops.forEach((x,i)=>{if(pairs.has(i))x.set(pairs.get(i).cc);});
  for(let x of items)if(x.coupler){let cc=couplerTablets[x.coupler];if(cc&&!used.has(cc)){x.set(cc);used.add(cc);}}
 }
@@ -3072,12 +3101,74 @@ function restoreMap(){
  if(Array.isArray(saved)){let m=new Map(saved);for(let x of mappingItems())x.set(baseStops.some(s=>s.cc===m.get(x.key))?m.get(x.key):null);}
 }
 let goMap=new Map(),goKey='';
+
+// ---- voices of a sampled or Aeolus organ on the stops of the physical organ, as with Eminent voices
+const viewKey='organ-view-v1';
+let ownView=true,fitted={organ:null,ae:null};
+try{ownView=localStorage.getItem(viewKey)!=='built';}catch(e){}
+function readChoices(key){try{return new Map(JSON.parse(localStorage.getItem(key))||[]);}catch(e){return new Map();}}
+function fit(kind,name,items){
+ let key='voice-choices-v1:'+kind+':'+name+':'+items.length,auto=OrganStops.voicesFor(tablets,items),choices=readChoices(key),picks=new Map();
+ for(let t of tablets){
+  let c=choices.get(t.cc),p=c===undefined?auto.get(t.cc):c>=0&&items[c]?{items:OrganStops.halves(items,c),score:OrganStops.similarity(OrganStops.describe(t.name),OrganStops.describe(items[c].name))}:null;
+  if(p)picks.set(t.cc,p);
+ }
+ fitted[kind]={key,items,choices,picks};
+ return tablets.flatMap(t=>picks.has(t.cc)?[{t,list:picks.get(t.cc).items}]:[]);
+}
+window.fitSampled=o=>{
+ let stops=fit('organ',o.name,o.stops);if(!ownView)return o;
+ let coupler=(name,from,to)=>({name,from,to,on:false,shift:0,first:0,count:128,subsequent:{unison:true}});
+ return {...o,stops:stops.map(({t,list})=>{let src=list.map(i=>o.stops[i]);
+   return {...src[0],name:list.length>1?OrganStops.wholeName(src[0].name):src[0].name,refs:src.flatMap(x=>x.refs),on:false,ready:false,loading:null,ch:t.ch,division:divName[t.ch],tablet:t};}),
+  couplers:[coupler('Swell to Great',2,1),coupler('Great to Pedal',4,2),coupler('Swell to Pedal',4,1),
+   ...[2,1].map(ch=>({...(o.couplers.find(c=>c.tremulant&&c.from===ch)||{tremulant:true,from:ch,to:ch,shift:0,first:0,count:0,subsequent:{},period:180,depth:15}),name:divName[ch]+' Tremulant',on:false}))]};
+};
+function fitAeolus(x){
+ let chs=OrganStops.channels(x.divisions.map(d=>d.name)),items=x.divisions.flatMap((d,i)=>(d.stops||[]).map(s=>({name:s.name.replace(/\n/g,' '),ch:chs[i],division:d.name,s})));
+ let stops=fit('ae',x.divisions.map(d=>d.name).join(),items);if(!ownView||!items.length)return x;
+ return {...x,divisions:[2,1,4].map(ch=>({name:divName[ch],link:ch===2?['Swell']:ch===4?['Great','Swell']:[],stops:stops.filter(p=>p.t.ch===ch).map(({t,list})=>({...items[list[0]].s,tablet:t}))}))};
+}
+// Rebuild the loaded organ after a change and keep the stops that were on.
+function refit(){
+ if(source.value==='organ'&&goActive){
+  let on=new Set(goOrgan.stops.filter(s=>s.on&&s.tablet).map(s=>s.tablet.cc)),name=goOrgan.name;
+  goSilence();voReset();goOrgan=window.fitSampled(goBuilt);goTremulants();goDraw();window.initGoMapping(goFile);
+  if(ownView)for(let s of goOrgan.stops)if(on.has(s.tablet?.cc)&&!s.on)s.tile.click();
+  $('goStatus').textContent=name+' · '+goOrgan.stops.length+' stops. Select a stop to load its samples.';
+ }else if(source.value==='ae'&&built){
+  let cc=k=>{let [d,i]=k.split(':');return organ.divisions[d]?.stops?.[i]?.tablet?.cc;},was=new Set([...on].map(cc).filter(v=>v!==undefined));
+  initState(built,models);
+  if(ownView)organ.divisions.forEach((d,i)=>d.stops.forEach((x,j)=>{if(was.has(x.tablet?.cc))on.add(stopKey(i,j));}));
+  reconcile();render();
+ }
+ paintVoices();window.syncOrganView?.();
+}
+const voicePanel=el('section');voicePanel.id='organVoices';voicePanel.hidden=true;
+voicePanel.innerHTML='<h3>Voices for the stops of your organ</h3><p>Every stop of your physical organ gets the voice that fits best by kind, pitch and division. If a division has none, a voice of another one is borrowed. Change any of them here. It applies at once and is kept for this organ.</p><p><span id="voicesSummary" role="status"></span> <button id="voicesAuto">Match again</button></p><div id="organVoiceRows"></div>';
+function paintVoices(){
+ let f=fitted[source.value],loaded=source.value==='organ'?goActive:source.value==='ae'?!!built:false,box=voicePanel.querySelector('#organVoiceRows');
+ voicePanel.hidden=!(f&&loaded&&f.items.length);box.replaceChildren();if(voicePanel.hidden)return;
+ let divisionName=x=>x.division||divName[x.ch]||'MIDI '+x.ch,groups=[...new Set(f.items.map(divisionName))];
+ for(let t of tablets){
+  let l=el('label',stopLabel(t)),m=el('select'),p=f.picks.get(t.cc),score=p?.score||0,note=el('small',!p?'none':f.choices.has(t.cc)?'yours':OrganStops.word(score));
+  note.className='match '+(!p||f.choices.has(t.cc)?'none':OrganStops.word(score));m.add(opt('No voice','-1'));
+  for(let g of groups){let og=el('optgroup');og.label=g;f.items.forEach((x,i)=>{if(divisionName(x)===g)og.append(opt(x.name,i));});m.append(og);}
+  m.value=String(p?p.items[0]:-1);m.onchange=()=>{f.choices.set(t.cc,+m.value);try{localStorage.setItem(f.key,JSON.stringify([...f.choices]));}catch(e){}refit();};
+  l.append(note,m);box.append(l);
+ }
+ voicePanel.querySelector('#voicesSummary').textContent=f.picks.size+' of your '+tablets.length+' stops have a voice.';
+}
+voicePanel.querySelector('#voicesAuto').onclick=()=>{let f=fitted[source.value];try{localStorage.removeItem(f.key);}catch(e){}refit();};
+window.organVoices={panel:voicePanel,paint:paintVoices,own:()=>ownView,count:()=>{let f=fitted[source.value];return f?[f.picks.size,tablets.length]:[0,0];},
+ show(own){ownView=own;try{localStorage.setItem(viewKey,own?'own':'built');}catch(e){}refit();}};
+
 const mapPanel=el('details');mapPanel.id='unifiedStopMapping';mapPanel.innerHTML='<summary>Physical stop assignments</summary><p>When you open an organ, each stop of your physical organ is given its closest equivalent by division, kind of pipe and pitch. Change any of them here. Changes are kept for this organ. Stops marked Unassigned still work on screen.</p><p id="mapSummary" role="status"></p><button id="mapAuto">Restore automatic assignments</button> <button id="mapExport">Save assignments</button> <button id="mapImport">Load assignments</button><input id="mapFile" type="file" accept=".json" hidden><div id="mapRows"></div><p id="mapStatus" role="status"></p>';learn.after(mapPanel);
 function mappingItems(){
- if(source.value==='organ')return goActive?[...goOrgan.stops,...(goOrgan.couplers||[])].map((s,i)=>({key:String(i),name:s.name,ch:s.ch??s.from,coupler:s.refs?null:s.tremulant?'trem:'+s.from:s.unisonOff||s.shift?'none':s.from+':'+s.to,get:()=>goMap.get(String(i))??null,set:v=>v===null?goMap.delete(String(i)):goMap.set(String(i),v)})):[];
+ if(source.value==='organ')return goActive?[...goOrgan.stops,...(goOrgan.couplers||[])].map((s,i)=>({key:String(i),name:s.name,ch:s.ch??s.from,tablet:s.tablet,coupler:s.refs?null:s.tremulant?'trem:'+s.from:s.unisonOff||s.shift?'none':s.from+':'+s.to,get:()=>goMap.get(String(i))??null,set:v=>v===null?goMap.delete(String(i)):goMap.set(String(i),v)})):[];
  if(source.value==='ae')return organ?organ.divisions.flatMap((d,i)=>{
-  let item=(key,name,coupler=null)=>({key,name,ch:channels[i],coupler,get:()=>physical.get(key)??null,set:v=>v===null?physical.delete(key):physical.set(key,v)});
-  return [...(d.stops||[]).map((s,j)=>item(stopKey(i,j),s.name.replace(/\n/g,' '))),...(d.link||[]).flatMap(n=>{let j=organ.divisions.findIndex(v=>v.name===n);return j<0?[]:[item('link:'+i+':'+j,'Couple to '+n,channels[i]+':'+channels[j])];})];
+  let item=(key,name,coupler=null,tablet=null)=>({key,name,ch:channels[i],coupler,tablet,get:()=>physical.get(key)??null,set:v=>v===null?physical.delete(key):physical.set(key,v)});
+  return [...(d.stops||[]).map((s,j)=>item(stopKey(i,j),s.name.replace(/\n/g,' '),null,s.tablet)),...(d.link||[]).flatMap(n=>{let j=organ.divisions.findIndex(v=>v.name===n);return j<0?[]:[item('link:'+i+':'+j,'Couple to '+n,channels[i]+':'+channels[j])];})];
  }):[];
  return voStops.map(s=>({key:String(s.cc),name:s.name,ch:s.ch,get:()=>s.physicalCC??null,set:v=>{s.physicalCC=v;if(s.mapSelect)s.mapSelect.value=v??'';},base:!s.custom,cc:s.cc}));
 }
@@ -3232,6 +3323,8 @@ details>summary{padding:8px 0}
 #pistons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
 #pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}
 #pistonNote{color:var(--muted);margin-left:6px}
+#organView{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}#organView[hidden]{display:none}#organView span{color:var(--muted);margin:0 6px}#organView button{padding:6px 11px}#organView [aria-pressed=true]{background:#1f2a2f;color:#fff;border-color:#1f2a2f}
+#organVoiceRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 16px}#organVoiceRows select{display:block;width:100%;margin-top:3px}#organVoiceRows .match{margin-left:6px}
 #consoleHint{background:#fff3cd;color:#503800;border-radius:8px;padding:9px 13px;margin:0 0 10px;font-size:13px}#keyNote{margin:6px 2px 0}body[data-virtual-source=organ] #responsePanel label:has(#voRoom){display:none!important}#responsePanel label:has(>select){display:grid;grid-template-columns:170px minmax(0,320px);align-items:center;gap:10px;margin:6px 0}
 .consoleEmpty{background:var(--wood);color:var(--ivory);border-radius:10px;padding:44px 20px;text-align:center}.consoleEmpty p{margin:0 0 14px;font-size:15px}
 #consoleKeys{background:var(--wood);border-radius:10px;padding:10px 12px;margin-top:10px;display:grid;gap:4px;overflow-x:auto}
@@ -3308,7 +3401,14 @@ const goEmpty=empty('organ','No sampled organ is loaded.',make('button',{classNa
 const aeEmpty=empty('ae','No Aeolus organ is loaded.',make('button',{className:'primary',textContent:'Choose Aeolus folder',onclick:()=>{showView('sounds');$('aePickFolder').click();}}),' ',toDownloads());
 const ermEmpty=empty('erm','No Eminent voices are loaded, so the stops are silent.',toDownloads(),' ',make('button',{textContent:'Assign voice files',onclick:()=>showView('sounds')}));
 ermEmpty.style.cssText='padding:14px;margin-bottom:10px';
-const stage=make('div',{id:'consoleStops'},forSource($('goStatus'),'organ'),goEmpty,aeEmpty,ermEmpty,forSource($('goStops'),'organ'),forSource($('aeDivisions'),'ae'));
+const viewBar=make('div',{id:'organView'}),viewText=make('span'),viewOwn=make('button',{textContent:'Your organ',onclick:()=>window.organVoices.show(true)}),viewBuilt=make('button',{textContent:'As built',onclick:()=>window.organVoices.show(false)});
+viewBar.append('Stops',viewOwn,viewBuilt,viewText,make('button',{id:'viewVoices',textContent:'Change voices',onclick:()=>{showView('sounds');window.organVoices.panel.scrollIntoView({block:'start'});}}));
+function paintView(){
+ window.organVoices.paint();let own=window.organVoices.own(),[have,all]=window.organVoices.count();viewBar.hidden=window.organVoices.panel.hidden;
+ viewOwn.setAttribute('aria-pressed',String(own));viewBuilt.setAttribute('aria-pressed',String(!own));$('viewVoices')&&($('viewVoices').hidden=!own);
+ viewText.textContent=own?have+' of your '+all+' stops have a voice.':'Every stop of the loaded organ, on its own divisions.';
+}
+const stage=make('div',{id:'consoleStops'},viewBar,forSource($('goStatus'),'organ'),goEmpty,aeEmpty,ermEmpty,forSource($('goStops'),'organ'),forSource($('aeDivisions'),'ae'));
 const keys=make('div',{id:'consoleKeys'});
 const hint=make('p',{id:'consoleHint',hidden:true});hint.setAttribute('role','status');
 const keyNote=make('p',{id:'keyNote',className:'small'});
@@ -3378,7 +3478,7 @@ const goMix=forSource(box('Sampled organ',rowOf('goTrimDb'),rowOf('goBassBoost')
 $('goClear').style.display='none'; // Replaced by Cancel all stops.
 const assign=$('voStops').parentElement,learn=$('virtualStopLearn'),aePanel=$('aeOrganPanel');
 $('ermImportPanel').open=true;
-views.sounds.append($('sourceHelp'),$('goPanel'),$('ermImportPanel'),$('customErmPanel'),aePanel,$('samplePanel'),forSource(assign,'erm'),make('div',{id:'setupFiles'},$('voSave'),' ',$('voLoad'),$('voFile')));
+views.sounds.append($('sourceHelp'),$('goPanel'),$('ermImportPanel'),$('customErmPanel'),aePanel,window.organVoices.panel,$('samplePanel'),forSource(assign,'erm'),make('div',{id:'setupFiles'},$('voSave'),' ',$('voLoad'),$('voFile')));
 const delayInfo=make('p',{id:'soundDelay',className:'small'});
 const response=make('div',{id:'responsePanel'},make('h3',{textContent:'Response'}),forSource(labelOf('pipeAttack'),'erm'),forSource(labelOf('ermRelease'),'erm'),labelOf('voRoom'),labelOf('soundBuffer'),delayInfo);
 views.mix.append(response);
@@ -3405,7 +3505,7 @@ setInterval(()=>{if(studioMode==='virtual'&&!views.mix.hidden)showDelay();},1000
 function sync(){
  goEmpty.hidden=goActive;aeEmpty.hidden=!!window.aeRegistration.id();ermEmpty.hidden=voStops.some(s=>s.entry);
  $('goStops').hidden=!goActive;$('aeDivisions').hidden=!window.aeRegistration.id();
- $('setupFiles').hidden=$('voSave').hidden;drawKeys();paintPistons();
+ $('setupFiles').hidden=$('voSave').hidden;drawKeys();paintPistons();paintView();
 }
 window.syncOrganView=sync;
 new MutationObserver(sync).observe($('goStops'),{childList:true});new MutationObserver(sync).observe($('aeDivisions'),{childList:true});
