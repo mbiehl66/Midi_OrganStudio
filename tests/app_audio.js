@@ -60,3 +60,32 @@ for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
   raw[raw.length >> 1] ^= 4;
   assert.throws(() => unpack(raw.buffer), /WavPack/, name + ' with a damaged byte');
 }
+
+// Automatic stop assignment by name, pitch and division.
+const {pairStops, chooseFiles, channels} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
+const tablets = [[1, 4, 'Subbass 16′'], [2, 2, 'Diapason 8′'], [3, 2, 'Octave 4′'], [4, 2, 'Trumpet 8′'],
+  [5, 1, 'Nazard 2⅔′'], [6, 1, 'Gedackt 8′'], [7, 4, 'Gedackt 8′']].map(([cc, ch, name]) => ({cc, ch, name}));
+const pick = names => {
+  const files = names.map(path => ({path, name: path.split('/').pop()}));
+  return (collection = '', least = .42) => chooseFiles(tablets, files, collection, least).map(m => m.pick?.f.path ?? null);
+};
+const choose = pick(['A/Subbas16P.erm', 'A/Prestant8.erm', 'A/Octaaf4.erm', 'A/Trompet8.erm', 'A/Nasard2 2#3.erm',
+  'A/Gedekt8.erm', 'A/Gedekt8P.erm', 'B/Montre8.erm', 'B/Trompette8.erm']);
+assert.deepStrictEqual(choose(), ['A/Subbas16P.erm', 'A/Prestant8.erm', 'A/Octaaf4.erm', 'A/Trompet8.erm',
+  'A/Nasard2 2#3.erm', 'A/Gedekt8.erm', 'A/Gedekt8P.erm']);
+const preferred = choose('B');
+assert.strictEqual(preferred[1], 'B/Montre8.erm');
+assert.strictEqual(preferred[3], 'B/Trompette8.erm');
+assert.strictEqual(preferred[2], 'A/Octaaf4.erm');
+assert.deepStrictEqual(pick(['X/Carillon.erm'])(), tablets.map(() => null));
+
+const organ = [{name: "Principal 8'", ch: 2}, {name: "Octava 4'", ch: 2}, {name: "Trommeten 8'", ch: 2},
+  {name: "Principal 8'", ch: 1}, {name: "Under Bass 16'", ch: 4}];
+const pairs = pairStops(organ, tablets);
+assert.deepStrictEqual([0, 1, 2, 4].map(i => pairs.get(i)?.cc), [2, 3, 4, 1]);
+assert.notStrictEqual(pairs.get(3)?.cc, 2, 'A stop must stay in its own division');
+assert.strictEqual(new Set([...pairs.values()].map(t => t.cc)).size, pairs.size);
+
+assert.deepStrictEqual(channels(['Pedal', 'Hauptwerk', 'Schwellwerk']), [4, 2, 1]);
+assert.deepStrictEqual(channels(['Pedal', 'Huvudverk', 'Svällverk']), [4, 2, 1]);
+assert.deepStrictEqual(channels(['Manual III', 'Manual II', 'Manual I', 'Pedal']), [1, 3, 2, 4]);

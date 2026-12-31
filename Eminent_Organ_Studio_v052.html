@@ -1132,10 +1132,12 @@ function goDefinition(file){
   }
   for(let [id,x] of sec){let m=id.match(/^manual(\d+)$/);if(m)manuals.push({id:+m[1],x});}
   manuals.sort((a,b)=>a.id-b.id);
+  // Match the keyboards of the physical organ: main manual 2, swell 1, pedal 4. Manual 0 is always the pedal.
+  let playable=manuals.filter(m=>goNum(m.x.numberofstops,0)),ordered=[...playable,...manuals.filter(m=>!playable.includes(m))];
+  let numbers=OrganStops.channels(ordered.map(m=>m.id===0?'Pedal':m.x.name||'')),divisionChannels=new Map(ordered.map((m,i)=>[m,numbers[i]]));
   for(let [idx,m] of manuals.entries()){
    if(/subsemitone/i.test(m.x.name||''))continue; // Extra pipes for split keys, reached only through hidden couplers.
-   let x=m.x,ch=m.id===0||/pedal/i.test(x.name||'')?4:(idx===0||idx===1&&manuals[0].id===0?2:1);
-   if(ch===1&&stops.some(s=>s.ch===1))ch=3+idx;
+   let x=m.x,ch=divisionChannels.get(m);
    manualChannels.set(m.id,ch);
    let first=goNum(x.firstaccessiblekeymidinotenumber,36);
    for(let j=1;j<=goNum(x.numberofstops,0);j++){
@@ -2418,6 +2420,99 @@ function binary(buf){
 const api={parse,refs,key,required,pipeValid,targets,binary};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AeOrganCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
+/* Stop matching: finds the closest equivalent of a stop by kind of pipe, pitch and division.
+   Knows English, German, Dutch, French and Swedish names, and Eminent file names such as Gedekt8P or Nasard2 2#3. */
+const OrganStops=(()=>{
+ // The first rule that fits wins, so special names come before the general ones they contain.
+ const kinds=[
+  ['celeste','string',/celest|unda ?maris|schwebung|suabile/],['voxhumana','reed',/vox ?hum|voix ?hum|h[mu]+[mn]an/],
+  ['regal','reed',/regal|bahrpf|schal+m|s[ck]h?alm|musette/],['trumpet','reed',/corneten|cornopean|clairon|clarion|tromp|trump|tromm|tromba|tuba/],
+  ['posaune','reed',/posaun|bombard|ba[sz]+u[iy]?n|trombon|ophicl/],['dulciana','string',/dulciana/],
+  ['fagotto','reed',/fagot|bas+on|dulc?[iz]i?aa?n|dus+an|ranket/],['cromorne','reed',/krum|k?crom|krom|cremon|clarin|klarin/],
+  ['oboe','reed',/oboe|hobo|hautb/],
+  ['scharf','mixture',/scharf|scherp|cymb|zymb|[zc]imb|acuta/],['sesquialtera','mixture',/sesq|terzian|tertian/],['cornet','mixture',/cornet|kornet/],
+  ['mixture','mixture',/mixt|fourn|plein ?j|rausch|ruis|compens/],
+  ['quintaton','flute',/quint[ae]+[dt]/],['subbass','flute',/sub ?bas|sou[sb]+as|unt?der ?bas|untersat/],
+  ['gedackt','flute',/ged[ae][ck]*[kt]|stop[pt]|lieb?lich|pommer/],['bourdon','flute',/bourdon|bordun/],
+  ['rohr','flute',/r(?:oh|oe|o)r ?-?f|chimney|cheminee|roerfl/],['gemshorn','flute',/gemsh/],
+  ['nazard','mutation',/na[sz]+[ae][rt]|nasal|twelfth|rohr ?quint|grosse? ?qu?int/],['larigot','mutation',/larigot|super ?quint/],
+  ['tierce','mutation',/tierce|terts|terz|\bters\b|seventeenth/],['septime','mutation',/sept/],['quint','mutation',/quint|qvint|kvint/],
+  ['flute','flute',/fl[uo]i?[ty]|flo[jy]?t|flote|flott|floi|flagio|flageo|piccol|claribel|waldf|waltpf|nachth|blockf|sifflet|doppelf|melodia|traver|cor ?de ?nuit|holpijp/],
+  ['octave','principal',/octa+[vf]|okta+[vf]|doublet|fifteen|super ?oct/],['principal','principal',/princ|prinz|prest|diapas|montre|geigen ?pr/],
+  ['salicional','string',/sali[cz]/],['gamba','string',/gamb|viol|cello|[kc]ontre?a? ?bas|geigen|aeolin|fugara|string/]
+ ];
+ // How well one kind stands in for another. Unlisted kinds of the same group score .5.
+ const near={'nazard-quint':.93,'gamba-salicional':.88,'dulciana-salicional':.88,'salicional-gemshorn':.5,'gedackt-bourdon':.92,'gedackt-rohr':.82,'bourdon-subbass':.92,'gedackt-subbass':.85,'bourdon-rohr':.78,'flute-rohr':.72,'flute-gemshorn':.75,'flute-gedackt':.66,
+  'principal-octave':.97,'trumpet-posaune':.8,'fagotto-posaune':.78,'cromorne-regal':.72,'cromorne-oboe':.62,'cromorne-voxhumana':.65,'cromorne-fagotto':.66,'fagotto-oboe':.65,'fagotto-trumpet':.6,
+  'mixture-scharf':.8,'cornet-sesquialtera':.75,'cornet-mixture':.45,'gamba-dulciana':.8,'gamba-celeste':.55,'principal-gamba':.45,'gamba-gemshorn':.5,'gamba-quintaton':.45};
+ const pair=(a,b)=>near[a+'-'+b]??near[b+'-'+a];
+ const plain=s=>String(s).normalize('NFC').toLowerCase().replace(/[⅔⅓⅗⅘⅕⅖⅛½]/g,c=>' '+({'⅔':'2/3','⅓':'1/3','⅗':'3/5','⅘':'4/5','⅕':'1/5','⅖':'2/5','⅛':'1/8','½':'1/2'})[c])
+  .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/(\d)[#\\)](\d)/g,'$1/$2').replace(/(\d) (\d)-(\d)(?=-|$)/g,'$1 $2/$3').replace(/[′'’´`]/g,' ').replace(/\s+/g,' ').trim();
+ function describe(name,path=''){
+  let s=plain(String(name).replace(/\.erm$/i,'')),where=plain(path),role=null;
+  let prefix=s.match(/^(hw|sw|pd|ped|rp|ow|pos)-/);
+  if(prefix){s=s.slice(prefix[0].length);role=({hw:2,sw:1,pd:4,ped:4})[prefix[1]]||null;}
+  if(/pedal/.test(where)||/pedal|\bped\b|\dp(?:ed)?\d*\b|[a-z\d ]ped\d*$/.test(s)||/ bass$/.test(s))role=4;
+  let kind='',group='';
+  for(let [k,g,re] of kinds)if(re.test(s)){kind=k;group=g;break;}
+  let foot=null,ranks=null;
+  if(group==='mixture'){let m=s.match(/(?:^|[^a-z]|[a-z]{4})(viii|vii|vi|iv|v|iii|ii)(?:\b|$)/)||s.match(/(\d) ?(?:f|ch|st|fach)/);if(m)ranks=({ii:2,iii:3,iv:4,v:5,vi:6,vii:7,viii:8})[m[1]]||+m[1];}
+  else{
+   // A number after a hyphen is a variant (Oktave4-17), not a pitch.
+   let m=s.match(/(?<![-\d/])(\d+) (\d)\/(\d)/)||s.match(/(?<![-\d/])(\d+)(?![\d/])/);
+   if(m){foot=+m[1]+(m[3]?m[2]/m[3]:0);if(foot<.5||foot>64)foot=null;}
+   if(foot===null)foot=/twelfth/.test(s)?8/3:/fifteen|doublet/.test(s)?2:/larigot/.test(s)?4/3:/tierce|terts|terz|\bters\b/.test(s)?8/5:/nas|naz/.test(s)?8/3:null;
+   if(group==='mutation'&&foot&&Math.abs(foot-3)<.01)foot=8/3; // Old organs label it 3'.
+   if((kind==='nazard'||kind==='quint')&&foot&&Math.abs(foot-4/3)<.2)kind='larigot';
+  }
+  return {kind,group,foot,ranks,role};
+ }
+ function similarity(a,b){
+  if(!a.kind||!b.kind)return 0;
+  let kind=a.kind===b.kind?1:pair(a.kind,b.kind)??(a.group===b.group?a.group==='mutation'?0:.5:0);
+  if(!kind)return 0;
+  if(a.group==='mixture')return kind*(a.ranks&&b.ranks?1-Math.min(.15,.04*Math.abs(a.ranks-b.ranks)):.97);
+  if(!a.foot||!b.foot)return kind*.75;
+  let octaves=Math.abs(Math.log2(a.foot/b.foot));
+  if(octaves<.03)return kind;
+  if(a.group==='mutation')return 0;
+  return kind*(Math.abs(octaves-1)<.03?.55:.2);
+ }
+ const word=score=>score>=.95?'exact':score>=.7?'close':'loose';
+ // files: [{name,path}], targets: [{name,ch}]. Returns for each target its candidates, best first, and the chosen one.
+ function chooseFiles(targets,files,collection='',least=.42){
+  let folder=f=>f.path.split('/').slice(0,-1).join('/'),facts=files.map(f=>({f,d:describe(f.name,f.path),dir:folder(f)}));
+  let tables=targets.map(t=>{let want=describe(t.name);return facts.map(x=>{
+   let score=similarity(want,x.d);if(score&&(t.ch===4)!==(x.d.role===4))score*=t.ch===4?.93:.8;
+   if(score&&x.d.role&&x.d.role!==4&&x.d.role!==t.ch)score*=.98;
+   return {...x,score};}).filter(x=>x.score>=least);});
+  // Voices from one collection suit each other, so among equals prefer the folder that covers the most stops.
+  let cover=new Map();for(let list of tables){let best=new Map();for(let x of list)best.set(x.dir,Math.max(best.get(x.dir)||0,x.score));for(let [d,v] of best)cover.set(d,(cover.get(d)||0)+v);}
+  let most=Math.max(1,...cover.values()),inside=d=>collection&&(d===collection||d.startsWith(collection+'/'));
+  for(let list of tables){for(let x of list)x.order=x.score+.03*cover.get(x.dir)/most+(inside(x.dir)?.2:0);list.sort((a,b)=>b.order-a.order||a.f.name.length-b.f.name.length||a.f.path.localeCompare(b.f.path,undefined,{numeric:true}));}
+  let picks=Array(targets.length).fill(null),used=new Set();
+  for(let {i,x} of tables.flatMap((list,i)=>list.map(x=>({i,x}))).sort((a,b)=>b.x.order-a.x.order))if(!picks[i]&&!used.has(x.f)){picks[i]=x;used.add(x.f);}
+  return tables.map((list,i)=>({candidates:list,pick:picks[i]}));
+ }
+ // Pair virtual stops with the physical stops of the same division, best pairs first and each used once.
+ function pairStops(items,tablets,least=.42){
+  let pairs=[],result=new Map(),used=new Set();
+  items.forEach((x,i)=>{let a=describe(x.name);for(let t of tablets)if(t.ch===x.ch){let score=similarity(a,describe(t.name));if(score>=least)pairs.push({i,t,score});}});
+  pairs.sort((a,b)=>b.score-a.score||a.i-b.i);
+  for(let {i,t,score} of pairs)if(!result.has(i)&&!used.has(t)){result.set(i,{cc:t.cc,score});used.add(t);}
+  return result;
+ }
+ // MIDI channels for the divisions of an organ: main manual 2, swell 1, pedal 4, then the others.
+ function channels(names){
+  let out=names.map(n=>/ped[ai]/i.test(plain(n))?4:0),free=()=>out.map((c,i)=>c?-1:i).filter(i=>i>=0);
+  let take=(re,ch)=>{let i=free().find(i=>re.test(plain(names[i])));if(i!==undefined)out[i]=ch;return i!==undefined;};
+  take(/great|haupt|huvud|hoofd|grand ?org|^g\.? ?o|^hw\b|^hv\b|^manual i$|^i$/,2)||free().length&&(out[free()[0]]=2);
+  take(/swell|svall|schwell|recit|zwel|^sw\b|^sv\b|^manual iii$/,1)||free().length&&(out[free()[0]]=1);
+  let next=3;for(let i of free()){while(out.includes(next)||next===5)next++;out[i]=next;}
+  return out;
+ }
+ return {describe,similarity,word,chooseFiles,pairStops,channels};
+})();
 
 </script><script>
 (function(){
@@ -2427,65 +2522,86 @@ const divName={1:'Swell',2:'Great',4:'Pedal'},soundStops=voStops.filter(s=>s.fil
 const el=(tag,text)=>{let e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const opt=(s,v)=>new Option(s,String(v));
 function stopLabel(s){return divName[s.ch]+' · '+s.name;}
-function norm(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
- .replace(/([a-z])(?=\d)/g,'$1 ').replace(/⅔/g,' 2/3').replace(/⅗/g,' 3/5').replace(/⅓/g,' 1/3').replace(/⅛/g,' 1/8')
- .replace(/#/g,'/').replace(/[′'’]/g,' ').replace(/[^a-z0-9/]+/g,' ').trim();}
-function identity(s){
- let t=norm(s.replace(/\.erm$/i,'')).replace(/(mixtuur|mixture|cornet|scherp|scharf)(iv|iii|ii|v|vi)\b/g,'$1 $2');
- let pitch=t.match(/(\d+)\s+(\d+)\s*\/\s*(\d+)/)||t.match(/(\d+)\s*\/\s*(\d+)/);
- let foot=null;
- if(pitch){foot=pitch.length===4?+pitch[1]+pitch[2]/pitch[3]:+pitch[1]/pitch[2];t=t.replace(pitch[0],' ');}
- else {let m=t.match(/(32|16|8|4|2|1)(?:p\b|(?=\s|$))/);if(m){foot=+m[1];t=t.replace(m[0],' ');}}
- let pedal=/pedal|(?:\d+p\b)/i.test(s),family='';
- let families=[
-  [/ged[aeoe]kt|gedackt|gedekt|gedekt|gedackt|gedekt|gedekt/,'gedackt'],
-  [/subbas|subbass/,'subbass'],[/bourdon|bordun/,'bourdon'],
-  [/roerfluit|rohrflute|rohrflote|rohrfluit|rohrflute|roerflote/,'rohr'],
-  [/prestant|prest[a-z]*|diapason|principal|prinzipal/,'principal'],
-  [/octaaf|oktav|octav/,'octave'],[/fifteenth/,'octave'],
-  [/tromp|trump/,'trumpet'],[/fagot|fagott|bassoon/,'fagotto'],
-  [/kromhoorn|cromorn|cromhor/,'cromorne'],[/nasard|nazard|nasal/,'nazard'],
-  [/terts|tierce/,'tierce'],[/scherp|scharf/,'scharf'],[/mixt|mixture|fourniture/,'mixture'],
-  [/cornet/,'cornet'],[/celeste/,'celeste'],[/gamba/,'gamba'],[/fluit|flote|flute/,'flute']
- ];
- for(let [re,f] of families)if(re.test(t)){family=f;break;}
- let roman=t.match(/\b(iv|iii|ii|v|vi|vii)\b/)?.[1]||'';
- return {family,foot,pedal,roman};
-}
-function propose(name){
- let a=identity(name);if(!a.family)return '';
- let matches=soundStops.filter(s=>{let b=identity(s.name);return b.family===a.family&&
-  (a.foot===null||b.foot!==null&&Math.abs(a.foot-b.foot)<.015)&&(!a.roman||a.roman===b.roman)&&(!a.pedal||s.ch===4);});
- return matches.length===1?String(matches[0].cc):'';
-}
-ermPanel.innerHTML='<summary>Assign ERM voices to divisions</summary><p>Select one or more local ERM files. Review the proposed stops and change any assignment before applying. Unmatched or ambiguous names are left unassigned.</p><label>ERM files <input id="ermImportFile" type="file" accept=".erm" multiple></label><div id="ermRows"></div><button id="ermApply">Apply assignments</button><p id="ermImportStatus" role="status"></p><p>Save the complete Great, Swell and Pedal registration and assigned voices.</p>';
+ermPanel.innerHTML=`<summary>Load a folder of Eminent voices</summary><p>Choose the folder that holds your .erm files. Every stop of your organ gets the voice that fits best by name, pitch and division, and the choices are kept for the next start.</p>
+<p><button id="ermFolderPick" class="primary">Choose voice folder…</button> <button id="ermFilePick">Choose single files…</button> <button id="ermMatchLibrary">Match the voices already loaded</button><input id="ermFolder" type="file" webkitdirectory multiple hidden><input id="ermFiles" type="file" accept=".erm" multiple hidden></p>
+<p id="ermImportStatus" role="status"></p><div id="ermReview" hidden><p><label>Prefer voices from <select id="ermCollection"></select></label> <button id="ermUndo">Undo</button> <button id="ermStandard">Use the standard voices</button></p><p class="small">Change any voice below. It applies at once.</p><div id="ermRows"></div></div>`;
 top.after(ermPanel);ermPanel.open=true;
 
-let rows=[];
-$('ermImportFile').onchange=async()=>{
- rows=[];$('ermRows').replaceChildren();$('ermImportStatus').textContent='';
- for(let f of $('ermImportFile').files){
-  try{
-   if(!/\.erm$/i.test(f.name))throw Error('Expected an ERM file');
-   let raw=new Uint8Array(await f.arrayBuffer());decode(raw);
-   let line=el('p'),label=el('label',f.name+' → '),select=el('select');
-   select.add(opt('Skip / choose stop',''));for(let s of soundStops)select.add(opt(stopLabel(s),s.cc));
-   select.value=propose(f.name.replace(/\.erm$/i,''));
-   label.append(select);line.append(label);$('ermRows').append(line);
-   rows.push({name:f.name,raw,select});
-  }catch(e){$('ermImportStatus').textContent+=f.name+': '+e.message+' · ';}
+const voiceStore='erm-voice-assignments-v1',standardVoices=new Map(soundStops.map(s=>[s,s.entry]));
+let voicePool=[],voiceMatches=[],voiceUndo=null;
+const matchFile=x=>({name:x.path.split('/').pop(),path:x.path,entry:x});
+function setVoice(s,entry){s.entry=entry;s.cached=null;voSelect(s);}
+function voicesChanged(){voReconcile();window.syncOrganView?.();}
+function keepVoices(){
+ try{localStorage.setItem(voiceStore,JSON.stringify(soundStops.filter(s=>s.entry&&!s.custom).map(s=>[s.cc,s.entry.path,s.entry.data])));}
+ catch(e){$('ermImportStatus').textContent+=' The browser could not keep them for the next start. Use Save organ setup.';}
+}
+function forgetVoices(){try{localStorage.removeItem(voiceStore);}catch(e){}}
+function drawVoices(){
+ let box=$('ermRows');box.replaceChildren();
+ for(let [i,s] of soundStops.filter(s=>!s.custom).entries()){
+  let m=voiceMatches[i],l=el('label'),pick=el('select'),current=s.entry,shown=(m?.candidates||[]).slice(0,40),found=shown.find(x=>x.f.entry===current);
+  pick.add(opt(found?'No voice':current?.path||'No voice',''));
+  for(let [j,x] of shown.entries())pick.add(opt(x.f.path+' · '+OrganStops.word(x.score),j));
+  pick.value=found?String(shown.indexOf(found)):'';
+  let note=el('small',found?OrganStops.word(found.score):current?'unchanged':'no match');note.className='match '+(found?OrganStops.word(found.score):'none');
+  pick.onchange=()=>{setVoice(s,pick.value===''?null:shown[+pick.value].f.entry);voicesChanged();keepVoices();drawVoices();};
+  l.append(el('span',stopLabel(s)),pick,note);box.append(l);
  }
-};
-$('ermApply').onclick=()=>{
- let chosen=rows.filter(r=>r.select.value),ids=chosen.map(r=>r.select.value);
- if(!chosen.length){$('ermImportStatus').textContent='Choose at least one target stop.';return;}
- if(new Set(ids).size!==ids.length){$('ermImportStatus').textContent='Two files target the same stop. Choose one file per stop.';return;}
- if(goActive||sampleMode()||source.value!=='erm'){$('ermImportStatus').textContent='Select Eminent voicing first.';return;}
- voReset();
- for(let r of chosen){let s=soundStops.find(s=>s.cc===+r.select.value);s.entry={path:'Local / '+r.name,data:to64(r.raw)};s.cached=null;voSelect(s);}
- $('ermImportStatus').textContent=chosen.length+' voices assigned. Save organ setup to retain them.';
- rows=[];$('ermRows').replaceChildren();$('ermImportFile').value='';
-};
+ $('ermReview').hidden=false;
+}
+// A few hand-picked files must fit well; a whole folder also fills stops with the nearest thing it has.
+function matchVoices(collection='',least=.42){
+ let targets=soundStops.filter(s=>!s.custom);
+ voiceUndo??=targets.map(s=>s.entry);
+ voiceMatches=OrganStops.chooseFiles(targets,voicePool.map(matchFile),collection,least);
+ let count=0,exact=0;voReset();
+ for(let [i,s] of targets.entries()){let x=voiceMatches[i].pick;if(!x)continue;setVoice(s,x.f.entry);count++;if(x.score>=.95)exact++;}
+ voicesChanged();
+ $('ermImportStatus').textContent=count?`${count} of ${targets.length} stops now have a voice from these ${voicePool.length} files: ${exact} exact, ${count-exact} nearest.`:'None of these files resembles a stop of your organ. You can still choose voices under Voice assignments and editing.';
+ if(count)keepVoices();drawVoices();
+}
+function startMatch(pool,least){
+ voicePool=pool;voiceUndo=null;let dirs=new Set();
+ for(let x of pool){let parts=x.path.split('/').slice(0,-1);for(let i=1;i<=parts.length;i++)dirs.add(parts.slice(0,i).join('/'));}
+ $('ermCollection').replaceChildren(opt('Any folder',''));for(let d of [...dirs].sort())$('ermCollection').add(opt(d,d));
+ $('ermCollection').parentElement.hidden=dirs.size<2;
+ matchVoices('',least);
+}
+async function loadVoiceFiles(files,folder){
+ let status=$('ermImportStatus'),pool=[],bad=0,unread=0,known=new Map(library.map(x=>[x.path,x]));
+ files=[...files].filter(f=>/\.erm$/i.test(f.name)&&!f.name.startsWith('._'));
+ if(!files.length){status.textContent='There are no .erm files here.';return;}
+ status.textContent='Reading '+files.length+' voices…';
+ for(let f of files){
+  try{
+   if(f.size!==SIZE)throw Error('Not an Eminent voice');
+   let raw;try{raw=new Uint8Array(await f.arrayBuffer());}catch(e){unread++;continue;}
+   decode(raw);let parts=(folder&&f.webkitRelativePath||f.name).split('/');if(folder)parts.shift();if(parts.length<2)parts.unshift('Local');
+   let path=parts.join('/'),data=to64(raw),same=known.get(path);
+   if(!same||same.data!==data){same={path,group:parts[0],data,id:'file'+library.length};library.push(same);known.set(path,same);}
+   pool.push(same);
+  }catch(e){bad++;}
+ }
+ groups();filter();
+ if(!pool.length){status.textContent=unread?'The browser could not read these files.':'None of these files is a valid Eminent voice.';return;}
+ startMatch(pool,folder?.42:.7);
+ if(unread)status.textContent+=' '+unread+' files could not be read.';
+ if(bad)status.textContent+=' '+bad+' files were skipped because they are not valid voices.';
+}
+$('ermFolderPick').onclick=()=>$('ermFolder').click();$('ermFilePick').onclick=()=>$('ermFiles').click();
+for(let [id,folder] of [['ermFolder',true],['ermFiles',false]])$(id).onchange=async()=>{
+ try{await loadVoiceFiles($(id).files,folder);}catch(e){$('ermImportStatus').textContent=e.message;}finally{$(id).value='';}};
+$('ermMatchLibrary').hidden=!library.length;$('ermMatchLibrary').onclick=()=>startMatch(library.slice(),.42);
+$('ermCollection').onchange=()=>matchVoices($('ermCollection').value);
+$('ermUndo').onclick=()=>{if(!voiceUndo)return;voReset();soundStops.filter(s=>!s.custom).forEach((s,i)=>setVoice(s,voiceUndo[i]));voicesChanged();keepVoices();drawVoices();$('ermImportStatus').textContent='Your previous voices are back.';};
+$('ermStandard').onclick=()=>{voReset();for(let [s,entry] of standardVoices)setVoice(s,entry);voicesChanged();forgetVoices();drawVoices();$('ermImportStatus').textContent='The standard voices are back.';};
+try{ // Voices chosen last time.
+ for(let [cc,path,data] of JSON.parse(localStorage.getItem(voiceStore))||[]){
+  let s=soundStops.find(s=>s.cc===cc);if(!s)continue;decode(from64(data));
+  setVoice(s,library.find(x=>x.path===path&&x.data===data)||{path,data});
+ }
+}catch(e){}
 
 // Additional ERM stops use local identifiers and remain part of the saved organ.
 const customPanel=el('section');customPanel.id='customErmPanel';ermPanel.after(customPanel);
@@ -2600,15 +2716,14 @@ function blank(){return {divisions:[{name:'Great',stops:[]},{name:'Swell',stops:
 function initState(x,m){
  if(node)node.port.postMessage({type:'clear'});held.clear();sounding.clear();plans.clear();
  cfg.clear();organ=x;models=m;on=new Set();links=new Set();physical=new Map();
- channels=x.divisions.map((d,i)=>({Great:2,Swell:1,Pedal:4}[d.name]||(/pedal/i.test(d.name)?4:i===0?1:i===1?2:3)));
- x.divisions.forEach((d,i)=>(d.stops||[]).forEach((st,j)=>{let cc=autoMatch(st.name,channels[i]);if(cc!==null)physical.set(stopKey(i,j),cc);}));render();refreshMapping();
+ channels=OrganStops.channels(x.divisions.map(d=>d.name));autoAssign();restoreMap();render();refreshMapping();
 }
 function render(){
  let box=$('aeDivisions');box.replaceChildren();$('aeAddDiv').replaceChildren();
  if(!organ)return;
  organ.divisions.forEach((d,di)=>{
   $('aeAddDiv').add(opt(d.name,di));let section=el('fieldset'),legend=el('legend',d.name);section.append(legend);
-  let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;refreshMapping();};label.append(sel);section.append(label);
+  let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;autoAssign();restoreMap();refreshMapping();};label.append(sel);section.append(label);
   for(let [si,s] of (d.stops||[]).entries()){
    let k=stopKey(di,si),needed=C.required({divisions:[{stops:[s]}]}),missing=needed.filter(p=>!models.has(p));
    let row=el('div'),b=el('button',s.name.replace(/\n/g,' '));row.className='aeStopRow';b.className='stopTile';stopFace(b,s.name);b.classList.toggle('active',on.has(k));b.setAttribute('aria-pressed',String(on.has(k)));
@@ -2710,7 +2825,7 @@ window.aeMidi=bytes=>{
  else return true;
  reconcile();return true;
 };
-window.aePhysicalStop=(cc,value)=>{for(let [k,v] of physical)if(v===cc)value?on.add(k):on.delete(k);reconcile();render();};
+window.aePhysicalStop=(cc,value)=>{for(let [k,v] of physical)if(v===cc){let link=k.startsWith('link:'),set=link?links:on,id=link?k.slice(5):k;value?set.add(id):set.delete(id);}reconcile();render();};
 $('aeClearStops').onclick=()=>{on.clear();links.clear();reconcile();render();};
 $('aeSaveMap').onclick=()=>{
  if(!organ)return;
@@ -2722,8 +2837,8 @@ $('aeReadMap').onchange=async()=>{try{
  if(x.format!=='Aeolus browser registration v1'||JSON.stringify(x.names)!==JSON.stringify(names)||
  !Array.isArray(x.channels)||x.channels.length!==names.length||x.channels.some(c=>!Number.isInteger(c)||c<1||c>16)||
  !Array.isArray(x.on)||!Array.isArray(x.links)||!Array.isArray(x.physical))throw Error('Registration does not match this organ.');
- let valid=new Set(organ.divisions.flatMap((d,i)=>(d.stops||[]).map((s,j)=>stopKey(i,j))));
- if(x.on.some(k=>!valid.has(k))||x.physical.some(([k,v])=>!valid.has(k)||!baseStops.some(s=>s.cc===v)))throw Error('Invalid stop mapping.');
+ let valid=new Set(organ.divisions.flatMap((d,i)=>[...(d.stops||[]).map((s,j)=>stopKey(i,j)),...(d.link||[]).map(n=>'link:'+i+':'+organ.divisions.findIndex(v=>v.name===n))]));
+ if(x.on.some(k=>!valid.has(k)||k.startsWith('link:'))||x.physical.some(([k,v])=>!valid.has(k)||!baseStops.some(s=>s.cc===v)))throw Error('Invalid stop mapping.');
  clear();channels=x.channels;on=new Set(x.on);links=new Set(x.links.filter(k=>{let [a,b]=String(k).split(':').map(Number);return organ.divisions[a]?.link?.includes(organ.divisions[b]?.name);}));
  physical=new Map(x.physical);render();refreshMapping();$('aeLoadStatus').textContent='Registration restored.';
  }catch(e){$('aeLoadStatus').textContent=e.message;}finally{$('aeReadMap').value='';}};
@@ -2741,31 +2856,54 @@ let oldClear=$('voClear').onclick;
 $('voClear').onclick=()=>{if(source.value==='ae')$('aeClearStops').click();else oldClear();};
 let style=el('style');style.textContent='body[data-studio-mode="virtual"][data-virtual-source="ae"] #visualStops{display:none} #aeDivisions fieldset{margin:10px 0} #aeDivisions fieldset>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0} #ermRows p{margin:5px 0}';document.head.append(style);
 
-function autoMatch(name,ch){
- let a=identity(name),exact=baseStops.filter(s=>s.ch===ch&&norm(s.name)===norm(name));
- if(exact.length===1)return exact[0].cc;
- if(!a.family)return null;
- let candidates=baseStops.filter(s=>s.file&&s.ch===ch).filter(s=>{let b=identity(s.name);return a.family===b.family&&((a.foot!==null&&b.foot!==null&&Math.abs(a.foot-b.foot)<.015)|| (a.foot===null&&b.foot===null&&a.roman&&a.roman===b.roman))&&a.roman===b.roman;});
- return candidates.length===1?candidates[0].cc:null;
+const tablets=baseStops.filter(s=>s.file).map(s=>({cc:s.cc,ch:s.ch,name:s.name})),couplerTablets={'2:1':59,'4:2':38,'4:1':39};
+function autoMatch(name,ch){return OrganStops.pairStops([{name,ch}],tablets).get(0)?.cc??null;}
+// Give each physical stop its closest equivalent in the loaded organ. Couplers go by the divisions they join.
+function autoAssign(){
+ let items=mappingItems(),stops=items.filter(x=>!x.coupler&&!x.base),pairs=OrganStops.pairStops(stops,tablets),used=new Set();
+ for(let x of items)x.set(x.base?x.cc:null);
+ stops.forEach((x,i)=>{if(pairs.has(i))x.set(pairs.get(i).cc);});
+ for(let x of items)if(x.coupler){let cc=couplerTablets[x.coupler];if(cc&&!used.has(cc)){x.set(cc);used.add(cc);}}
+}
+function mapKey(){return source.value==='organ'?goKey:organ?'ae-stop-map-v2:'+mappingSignature(mappingItems()):'';}
+function restoreMap(){
+ let saved;try{saved=JSON.parse(localStorage.getItem(mapKey()));}catch(e){}
+ if(Array.isArray(saved)){let m=new Map(saved);for(let x of mappingItems())x.set(baseStops.some(s=>s.cc===m.get(x.key))?m.get(x.key):null);}
 }
 let goMap=new Map(),goKey='';
-const mapPanel=el('details');mapPanel.id='unifiedStopMapping';mapPanel.innerHTML='<summary>Physical stop assignments</summary><p>Suggested matches use division, stop name and footage. Unassigned stops remain playable on screen. Multiple virtual stops may deliberately share a tablet.</p><button id="mapAuto">Restore automatic assignments</button> <button id="mapExport">Save assignments</button> <button id="mapImport">Load assignments</button><input id="mapFile" type="file" accept=".json" hidden><div id="mapRows"></div><p id="mapStatus" role="status"></p>';learn.after(mapPanel);
+const mapPanel=el('details');mapPanel.id='unifiedStopMapping';mapPanel.innerHTML='<summary>Physical stop assignments</summary><p>When you open an organ, each stop of your physical organ is given its closest equivalent by division, kind of pipe and pitch. Change any of them here. Changes are kept for this organ. Stops marked Unassigned still work on screen.</p><p id="mapSummary" role="status"></p><button id="mapAuto">Restore automatic assignments</button> <button id="mapExport">Save assignments</button> <button id="mapImport">Load assignments</button><input id="mapFile" type="file" accept=".json" hidden><div id="mapRows"></div><p id="mapStatus" role="status"></p>';learn.after(mapPanel);
 function mappingItems(){
- if(source.value==='organ')return goActive?[...goOrgan.stops,...(goOrgan.couplers||[])].map((s,i)=>({key:String(i),name:s.name,ch:s.ch??s.from,get:()=>goMap.get(String(i))??null,set:v=>v===null?goMap.delete(String(i)):goMap.set(String(i),v)})):[];
- if(source.value==='ae')return organ?organ.divisions.flatMap((d,i)=>(d.stops||[]).map((s,j)=>{let key=stopKey(i,j);return {key,name:s.name,ch:channels[i],get:()=>physical.get(key)??null,set:v=>v===null?physical.delete(key):physical.set(key,v)};})):[];
+ if(source.value==='organ')return goActive?[...goOrgan.stops,...(goOrgan.couplers||[])].map((s,i)=>({key:String(i),name:s.name,ch:s.ch??s.from,coupler:s.refs?null:s.unisonOff||s.shift?'none':s.from+':'+s.to,get:()=>goMap.get(String(i))??null,set:v=>v===null?goMap.delete(String(i)):goMap.set(String(i),v)})):[];
+ if(source.value==='ae')return organ?organ.divisions.flatMap((d,i)=>{
+  let item=(key,name,coupler=null)=>({key,name,ch:channels[i],coupler,get:()=>physical.get(key)??null,set:v=>v===null?physical.delete(key):physical.set(key,v)});
+  return [...(d.stops||[]).map((s,j)=>item(stopKey(i,j),s.name.replace(/\n/g,' '))),...(d.link||[]).flatMap(n=>{let j=organ.divisions.findIndex(v=>v.name===n);return j<0?[]:[item('link:'+i+':'+j,'Couple to '+n,channels[i]+':'+channels[j])];})];
+ }):[];
  return voStops.map(s=>({key:String(s.cc),name:s.name,ch:s.ch,get:()=>s.physicalCC??null,set:v=>{s.physicalCC=v;if(s.mapSelect)s.mapSelect.value=v??'';},base:!s.custom,cc:s.cc}));
 }
 function mappingSignature(items){return JSON.stringify(items.map(x=>[x.key,x.name,x.ch]));}
-function persistGo(){if(source.value==='organ'&&goKey)try{localStorage.setItem(goKey,JSON.stringify([...goMap]));}catch(e){$('mapStatus').textContent='Browser storage unavailable; export assignments.';}}
-function refreshMapping(){if(!document.getElementById('mapRows'))return;let items=mappingItems(),box=$('mapRows');box.replaceChildren();for(let x of items){let l=el('label', (divName[x.ch]||'MIDI '+x.ch)+' · '+x.name),m=el('select');m.add(opt('Unassigned',''));for(let st of baseStops)m.add(opt(stopLabel(st),st.cc));m.value=x.get()??'';m.onchange=()=>{x.set(m.value===''?null:+m.value);persistGo();};l.append(m);box.append(l);}}
-window.initGoMapping=file=>{goMap=new Map();let items=mappingItems();let used=new Set();for(let x of items){let v=autoMatch(x.name,x.ch);if(used.has(v))v=null;x.set(v);if(v!==null)used.add(v);}goKey='go-stop-map-v1:'+file.name+':'+mappingSignature(items);try{let saved=JSON.parse(localStorage.getItem(goKey));if(Array.isArray(saved))for(let [k,v] of saved)if(items.some(x=>x.key===k)&&baseStops.some(s=>s.cc===v))goMap.set(k,v);if(Array.isArray(saved))for(let x of items)if(!saved.some(([k])=>k===x.key))goMap.delete(x.key);}catch(e){}refreshMapping();};
-$('mapAuto').onclick=()=>{if(!confirm('Replace the current physical stop assignments?'))return;let used=new Set();for(let x of mappingItems()){let v=x.base?x.cc:autoMatch(x.name,x.ch);if(used.has(v))v=null;x.set(v);if(v!==null)used.add(v);}persistGo();refreshMapping();};
+function persistGo(){let key=source.value==='erm'?'':mapKey();if(key)try{localStorage.setItem(key,JSON.stringify([...(source.value==='organ'?goMap:physical)]));}catch(e){$('mapStatus').textContent='Browser storage unavailable; export assignments.';}}
+function refreshMapping(){
+ if(!document.getElementById('mapRows'))return;
+ let items=mappingItems(),box=$('mapRows');box.replaceChildren();
+ let division=x=>(source.value==='organ'?goDivisionName(x.ch):source.value==='ae'?organ.divisions[channels.indexOf(x.ch)]?.name:divName[x.ch])||'MIDI '+x.ch;
+ for(let x of items){
+  let l=el('label',division(x)+' · '+x.name),m=el('select');m.add(opt('Unassigned',''));for(let st of baseStops)m.add(opt(stopLabel(st),st.cc));
+  m.value=x.get()??'';m.onchange=()=>{x.set(m.value===''?null:+m.value);persistGo();refreshMapping();};
+  let tablet=tablets.find(t=>t.cc===x.get());
+  if(tablet&&!x.base&&!x.coupler){let score=OrganStops.similarity(OrganStops.describe(x.name),OrganStops.describe(tablet.name)),note=el('small',score?OrganStops.word(score):'yours');note.className='match '+(score?OrganStops.word(score):'none');l.append(note);}
+  l.append(m);box.append(l);
+ }
+ let used=new Set(items.map(x=>x.get())),free=tablets.filter(t=>!used.has(t.cc));
+ $('mapSummary').textContent=!items.length?'Open an organ first.':free.length?(tablets.length-free.length)+' of your '+tablets.length+' stops are assigned. Without an equivalent: '+free.map(stopLabel).join(', ')+'.':'All '+tablets.length+' of your stops are assigned.';
+}
+window.initGoMapping=file=>{goMap=new Map();goKey='go-stop-map-v2:'+file.name+':'+mappingSignature(mappingItems());autoAssign();restoreMap();refreshMapping();};
+$('mapAuto').onclick=()=>{if(!confirm('Replace the current physical stop assignments?'))return;autoAssign();persistGo();refreshMapping();};
 $('mapExport').onclick=()=>{let items=mappingItems();download(JSON.stringify({format:'Organ Studio physical assignments v1',source:source.value,signature:mappingSignature(items),map:items.map(x=>[x.key,x.get()]),hardware:hardwareMapData()},null,2),'organ-stop-assignments.json','application/json');};
 $('mapImport').onclick=()=>$('mapFile').click();$('mapFile').onchange=async()=>{try{let x=JSON.parse(await $('mapFile').files[0].text()),items=mappingItems();if(x.format!=='Organ Studio physical assignments v1'||x.source!==source.value||x.signature!==mappingSignature(items)||!Array.isArray(x.map)||x.map.length!==items.length||new Set(x.map.map(a=>a[0])).size!==items.length||x.map.some(([k,v])=>!items.some(i=>i.key===k)||(v!==null&&!baseStops.some(s=>s.cc===v))))throw Error('Assignments do not match this organ.');if(x.hardware){loadHardwareMap(x.hardware);saveHardwareMap();}for(let [k,v] of x.map)items.find(i=>i.key===k).set(v);persistGo();refreshMapping();$('mapStatus').textContent='Assignments restored.';}catch(e){$('mapStatus').textContent=e.message;}finally{$('mapFile').value='';}};
 function dispatchPhysical(cc,value){if(!voEnabled)return;if(source.value==='ae'){window.aePhysicalStop(cc,value);return;}if(goActive&&source.value==='organ'){[...goOrgan.stops,...(goOrgan.couplers||[])].forEach((s,i)=>{if(goMap.get(String(i))===cc&&s.on!==value)s.tile?.click();});return;}let targets=voStops.filter(s=>s.physicalCC===cc);for(let s of targets)voSet(s,value);paintStops();}
 window.routeVirtualPhysical=dispatchPhysical;
 function drawCustomTiles(){for(let g of $('visualStops').querySelectorAll('.stopFamilies')){g._layoutItems=(g._layoutItems||[]).filter(x=>!x.el.classList.contains('customVirtualTile'));}for(let st of customStops){let g=$('visualStops').querySelector('[data-division="'+({1:'swell',2:'great',4:'pedal'}[st.ch])+'"] .stopFamilies');let b=el('button',st.name);b.className='stopTile customVirtualTile';b.id='tile'+st.cc;stopFace(b,st.name);b.onclick=()=>{voInit();voEnabled=true;voSet(st,!st.on);paintStops();};g._layoutItems.push({name:st.name,el:b});}for(let g of $('visualStops').querySelectorAll('.stopFamilies'))layoutRefresh(g);paintStops();}
-const compact=el('style');compact.textContent=`#visualStops .stopTile,#goStops .stopTile,#aeDivisions .stopTile{min-height:36px;height:auto;padding:5px 6px;font-size:12px;line-height:1.15;width:100%;overflow-wrap:anywhere} #visualStops .stopFamilies .stopGrid,#goStops .stopGrid{grid-template-columns:repeat(auto-fill,minmax(min(94px,100%),1fr));gap:4px} #visualStops .stopDivision,#goStops .stopGroup{padding:7px;margin:0} .stopFamilies .familyTitle{margin:4px 0 2px;font-size:10px} #goStops{gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))} #aeDivisions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:6px} #aeDivisions fieldset{display:flex;flex-wrap:wrap;gap:4px;align-content:start;min-width:0} #aeDivisions fieldset>label{flex-basis:100%} #aeDivisions fieldset>.aeStopRow{flex:1 1 94px;margin:0} #mapRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:5px} #mapRows label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px} #mapRows select{max-width:55%} body:not([data-studio-mode="virtual"]) .customVirtualTile{display:none} .customConfigRow{margin:4px 0}`;document.head.append(compact);
+const compact=el('style');compact.textContent=`#visualStops .stopTile,#goStops .stopTile,#aeDivisions .stopTile{min-height:36px;height:auto;padding:5px 6px;font-size:12px;line-height:1.15;width:100%;overflow-wrap:anywhere} #visualStops .stopFamilies .stopGrid,#goStops .stopGrid{grid-template-columns:repeat(auto-fill,minmax(min(94px,100%),1fr));gap:4px} #visualStops .stopDivision,#goStops .stopGroup{padding:7px;margin:0} .stopFamilies .familyTitle{margin:4px 0 2px;font-size:10px} #goStops{gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))} #aeDivisions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:6px} #aeDivisions fieldset{display:flex;flex-wrap:wrap;gap:4px;align-content:start;min-width:0} #aeDivisions fieldset>label{flex-basis:100%} #aeDivisions fieldset>.aeStopRow{flex:1 1 94px;margin:0} #mapRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:5px} #mapRows label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px} #mapRows select{max-width:45%} #mapRows{grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr));gap:4px 22px} #mapRows label{justify-content:flex-start} #mapRows select{margin-left:auto} #ermRows{display:grid;gap:5px} #ermRows label{display:grid;grid-template-columns:170px minmax(0,460px) auto;gap:10px;align-items:center;font-size:13px} #ermRows select{width:100%} .match{border-radius:9px;padding:1px 8px;font-size:11px;background:#e4e9ea;color:#33454c;justify-self:start} .match.exact{background:#d8eedd;color:#1c5a2c} .match.close{background:#e3edf6;color:#1d4c80} .match.loose{background:#fbe9c8;color:#6b4700} body:not([data-studio-mode="virtual"]) .customVirtualTile{display:none} .customConfigRow{margin:4px 0}`;document.head.append(compact);
 show();
 })();
 
@@ -3019,6 +3157,7 @@ function sync(){
  $('goStops').hidden=!goActive;$('aeDivisions').hidden=!window.aeRegistration.id();
  $('setupFiles').hidden=$('voSave').hidden;drawKeys();paintPistons();
 }
+window.syncOrganView=sync;
 new MutationObserver(sync).observe($('goStops'),{childList:true});new MutationObserver(sync).observe($('aeDivisions'),{childList:true});
 source.addEventListener('change',()=>{arm(false);sync();});
 const stops=$('visualStops'),stopsHome=make('span');stops.before(stopsHome);

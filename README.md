@@ -57,6 +57,13 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
 - **Volume and voicing**: balance and tone.
 - **Physical stop control**: let the real organ's stops operate the virtual ones.
 
+### Automatic stop assignment
+
+- **Eminent voices**: under **Sounds**, press **Choose voice folder…** and pick the top folder of your .erm collection, subfolders included. Each stop of your organ gets the voice that fits best by name, pitch and division. **Prefer voices from** gives one subfolder priority, and the other folders fill the gaps. The list below lets you change any voice. The choices stay in this browser and return at the next start.
+- **Sampled organs and Aeolus**: when an organ opens, each physical stop is linked to its closest equivalent in the matching division, and the couplers are linked too. Check and change the links under **Physical stop control**. Changes are kept for that organ.
+
+Matches are labelled exact, close or loose. A physical stop without a reasonable equivalent stays unassigned and is listed. Matching uses the names only, in English, German, Dutch, French and Swedish. It does not listen to the sound.
+
 ### Features
 
 
