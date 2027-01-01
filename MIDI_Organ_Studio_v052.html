@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 23</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 24</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -119,16 +119,19 @@
 <div class="downloadType" data-type="flac"><h3>Where the FLAC copies go</h3><div class="downloadFolder"></div></div>
 <div id="flacJobs"></div>
 <p class="small">Each folder becomes a complete copy with "FLAC" after its name. Other files are copied as they are, and loop and release markers are kept for this app. Every FLAC file is compared with its original. A recording that FLAC cannot hold without loss stays WAV. The first conversion downloads ffmpeg (20 to 70 MB, <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noopener">GPL licence</a>) unless this computer already has it.</p></div>
-<div id="snifferView" role="tabpanel" aria-labelledby="utilityTab-sniffer" hidden><h3>MIDI sniffer</h3><p class="small">Shows every message that arrives on any connected MIDI input and every message the app sends, newest first. It keeps recording while you use the other screens.</p>
+<div id="snifferView" role="tabpanel" aria-labelledby="utilityTab-sniffer" hidden><h3>MIDI sniffer</h3><p class="small">Shows every message that arrives on any connected MIDI input and every message the app sends. The newest is always on top, and the list goes back to the top when one arrives. To read older ones, press Pause display. Recording goes on, also while you use the other screens.</p>
 <div class="row"><label class="small">Show <select id="sniffView"><option value="all">Every message</option><option value="once">Each different message once</option></select></label>
 <label class="small">Direction <select id="sniffDir"><option value="">In and out</option><option value="in">From the organ (in)</option><option value="out">From the app (out)</option></select></label>
 <label class="small">Type <select id="sniffType"><option value="">All types</option><option value="note">Notes</option><option value="control">Control changes</option><option value="program">Program changes</option><option value="sysex">SysEx</option><option value="other">Other</option></select></label>
 <label class="small">Channel <select id="sniffChannel"><option value="">All</option></select></label>
 <input id="sniffText" type="text" placeholder="Find: B4 42, Diapason…" aria-label="Find in messages">
 <label class="small"><input id="sniffClock" type="checkbox"> Show clock and active sensing</label></div>
-<div class="row" style="margin-top:8px"><button id="sniffPause" aria-pressed="false">Pause display</button><button id="clearLog">Clear</button><button id="exportLog">Export recording</button><span id="sniffCount" class="small"></span></div>
+<div class="row" style="margin-top:8px"><button id="sniffPause" aria-pressed="false">Pause display</button><button id="clearLog">Clear</button><button id="exportLog">Save recording</button><button id="sniffLoad">Load recording…</button><input id="sniffFile" type="file" accept=".json,application/json" hidden><span id="sniffCount" class="small"></span></div>
+<p id="sniffStatus" class="small" role="status"></p>
+<div id="sniffUse" class="teachBar" hidden><strong id="sniffUseText"></strong><label>Stop <select id="sniffUseStop"></select></label><button id="sniffUseOn">This switches it on</button><button id="sniffUseOff">This switches it off</button><button id="sniffSend">Send to organ</button><button id="sniffUseClose">Close</button></div>
+<details id="sniffStops"><summary>Use recorded switches for the connected organ</summary><p class="small">While recording, switch each stop of your organ on and off once. Then press Find switches, name each one and save. The app keeps the result in this browser, follows those switches and sends the same messages when you operate the stops on screen. A loaded recording works the same way.</p><div class="row"><button id="sniffFind">Find switches</button><button id="sniffSave" class="primary" hidden>Save for this organ</button></div><p id="sniffFound" class="small" role="status"></p><div id="sniffPairs"></div></details>
 <p id="sniffSysex" class="small" hidden>SysEx messages are not shown, because the browser holds them back. Tick Request SysEx in MIDI settings and press Connect MIDI to see them.</p>
-<div class="sniffScroll" tabindex="0" role="region" aria-label="MIDI messages"><table><thead><tr><th>Time (s)</th><th>Direction</th><th>Device</th><th>Channel</th><th>Bytes (hex)</th><th>Meaning</th><th id="sniffTimes" hidden>Times</th></tr></thead><tbody id="sniffRows"></tbody></table></div></div>
+<div class="sniffScroll" tabindex="0" role="region" aria-label="MIDI messages"><table><thead><tr><th>Time (s)</th><th>Direction</th><th>Device</th><th>Channel</th><th>Bytes (hex)</th><th>Meaning</th><th class="times">Times</th><th></th></tr></thead><tbody id="sniffRows"></tbody></table></div></div>
 <div id="settingsView" role="tabpanel" aria-labelledby="utilityTab-settings" hidden><h3>MIDI input</h3><p class="small">Connect your MIDI interface and allow access when the browser asks. MIDI note input plays the preview. SysEx is optional and is a separate permission.</p><div class="row"><button id="midiConnect">Connect MIDI</button><label class="small"><input id="midiSysex" type="checkbox"> Request SysEx</label><select id="midiInput" aria-label="MIDI input"><option value="">No input</option></select><label class="small">Play channel <select id="midiChannel"><option value="0">All</option><option value="1">1 · Swell</option><option value="2">2 · Great</option><option value="4">4 · Pedal</option></select></label><label class="small"><input id="midiPlay" type="checkbox" checked> Play input</label></div><p id="midiStatus" class="small">Not connected</p></div></section><header><div><h1>Voicing editor <small style="font-size:12px;font-weight:400">v0.34</small></h1><p>Offline register editor · additive audio preview · MIDI diagnostics</p></div><div class="topright">Hardware MIDI · ERM synthesis · Samples</div></header>
 <div class="layout"><aside class="stack"><div><h2>Register library</h2><div id="count" class="small">Loading…</div></div><input id="search" type="text" placeholder="Search: gedekt, principal, oboe…" aria-label="Search registers"><select id="group" aria-label="Collection"><option value="">All collections</option></select><select id="lib" class="lib" size="16" aria-label="Register list"></select><div class="row"><button id="load" class="primary fill">Open selected</button><button id="importBtn">Import</button><input id="importFile" type="file" accept=".erm,.json" hidden multiple></div><div class="small">Import your own ERM or Studio project JSON. New copies also appear under My registers for the current session.</div><div class="divider"></div><h3>Save a new register</h3><input id="saveName" type="text" placeholder="My register name" aria-label="New register filename"><button id="saveErm" class="primary">Save new .erm</button><button id="saveProject">Save Studio project (.json)</button><div class="small">ERM retains original metadata and edited harmonic values. Project also retains preview settings (including output response). Preview filters are never written into ERM. Neither overwrites the source file.</div><button id="backupOriginal">Download original ERM</button><button id="editReport">Download edit / safety report</button><button id="backupSession">Back up local workspace</button><button id="restoreSession">Restore local workspace</button><input type="file" id="workspaceFile" accept=".json" hidden><div class="small">Local backups only; no organ memory has been retrieved.</div><div id="status" class="status" role="status" aria-live="polite"></div></aside>
 <main class="stack"><section><div class="row spread"><div class="fill"><div id="regTitle" class="titleline">Loading library…</div><div id="regInfo" class="small"></div></div><div class="row"><span id="dirty" class="tag">Original</span><button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Revert</button></div></div><div class="divider"></div><div class="row spread"><h2 style="margin:0">Voicing points</h2><label class="small"><input id="follow" type="checkbox" checked> Follow played note</label></div><p class="small">Logical file rows, bass to treble (inferred). Select a region to edit. Keyboard mapping for pedals is configurable in Audio preview.</p><div id="vps" class="vpgrid"></div></section>
@@ -609,8 +612,11 @@ const sniffChannels={1:'Swell',2:'Great',4:'Pedal',5:'Stops'};
 let logVersion=0,sniffOnce=new Map();
 function recordMidi(direction,device,bytes){
  let entry={time:new Date().toISOString(),elapsed_ms:Math.round((performance.now()-startTime)*1000)/1000,direction,port:device?.name||device?.id||'',hex:hexBytes(bytes),bytes};
+ keepMidi(entry);if(bytes[0]<0xf8)sniffUnsaved=true;
+}
+function keepMidi(entry){
  logVersion++;logs.push(entry);if(logs.length>110000)logs.splice(0,10000);
- let key=direction+'|'+entry.port+'|'+entry.hex,times=(sniffOnce.get(key)?.times||0)+1;
+ let key=entry.direction+'|'+entry.port+'|'+entry.hex,times=(sniffOnce.get(key)?.times||0)+1;
  sniffOnce.delete(key);sniffOnce.set(key,{entry,times}); // The latest comes last.
  // In blocks, because Firefox is about 100 times slower when the oldest are dropped one by one.
  if(sniffOnce.size>6000)for(let old of [...sniffOnce.keys()].slice(0,1000))sniffOnce.delete(old);
@@ -633,14 +639,17 @@ function describeMidi(b){
  if(st>=0xf8)return is('clock',{0xf8:'Clock',0xfa:'Start',0xfb:'Continue',0xfc:'Stop',0xfe:'Active sensing',0xff:'System reset'}[st]||'Real-time message');
  return is('other',{0xf1:'Time code',0xf2:'Song position '+(x+y*128),0xf3:'Song select '+x,0xf6:'Tune request'}[st]||'System message');
 }
+let sniffSay=new WeakMap();
 // Worked out once per message, because a search goes through the whole recording.
 function describeEntry(entry){
- if(!entry.say){
-  let say=describeMidi(entry.bytes),hit=say.type==='clock'||say.type==='note'?null:stopOfMessage(entry.bytes),stop=hit&&voStops.find(s=>s.cc===hit[0]);
+ let say=sniffSay.get(entry);
+ if(!say){
+  say=describeMidi(entry.bytes);
+  let hit=say.type==='clock'?null:stopOfMessage(entry.bytes),stop=hit&&voStops.find(s=>s.cc===hit[0]);
   if(stop)say.text=(sniffChannels[stop.ch]||'')+' '+stop.name+(hit[1]?' on':' off')+' · '+say.text;
-  Object.defineProperty(entry,'say',{value:say}); // Not enumerable, so not exported.
+  sniffSay.set(entry,say);
  }
- return entry.say;
+ return say;
 }
 function sniffMatches(entry,f){
  if(f.direction&&entry.direction!==f.direction)return false;
@@ -651,30 +660,135 @@ function sniffMatches(entry,f){
  return !f.text||(entry.hex+' | '+say.text+' | '+entry.port).toLowerCase().includes(f.text);
 }
 const SNIFF_ROWS=300;
-let sniffPaused=false,sniffShown='';
+let sniffPaused=false,sniffShown='',sniffFilter='',sniffTrs=new Map();
+// The names of stops in the list follow the stops that were taught.
+function forgetSniffNames(){sniffSay=new WeakMap();sniffTrs.clear();sniffShown='';}
+function sniffRow(x){
+ let say=describeEntry(x),tr=document.createElement('tr');tr.className=x.direction;
+ let hex=x.bytes.length>24?hexBytes(x.bytes.slice(0,24))+' …':x.hex;
+ for(let text of [(x.elapsed_ms/1000).toFixed(3),x.direction==='in'?'In':'Out',x.port,say.channel?say.channel+(sniffChannels[say.channel]?' · '+sniffChannels[say.channel]:''):'',hex,say.text,''])tr.insertCell().textContent=text;
+ if(x.bytes.length>24)tr.cells[4].title=x.hex;
+ tr.cells[6].className='times';
+ let cell=tr.insertCell();
+ if(say.type!=='clock'&&validStopMessage(x.bytes)){let use=document.createElement('button');use.textContent='Use…';use.setAttribute('aria-label','Use '+x.hex);use.onclick=()=>useSniffed(x);cell.append(use);}
+ return tr;
+}
 function showLog(force=false){
  if(sniffPaused&&!force)return;
  let f={direction:$('sniffDir').value,type:$('sniffType').value,channel:+$('sniffChannel').value,text:$('sniffText').value.trim().toLowerCase(),clock:$('sniffClock').checked};
- let state=logVersion+JSON.stringify(f)+$('sniffView').value+sysex+!!midi;
+ let filter=JSON.stringify(f)+$('sniffView').value,state=logVersion+filter+sysex+!!midi;
  if(state===sniffShown)return;
- sniffShown=state;
+ let sameFilter=filter===sniffFilter;
+ sniffShown=state;sniffFilter=filter;
  let once=$('sniffView').value==='once',source=once?[...sniffOnce.values()]:logs,rows=[];
  for(let i=source.length-1;i>=0&&rows.length<SNIFF_ROWS;i--){let entry=once?source[i].entry:source[i];if(sniffMatches(entry,f))rows.push([entry,source[i].times]);}
- $('sniffTimes').hidden=!once;$('sniffSysex').hidden=!midi||sysex;
- $('sniffRows').replaceChildren(...rows.map(([x,times])=>{
-  let say=describeEntry(x),tr=document.createElement('tr');tr.className=x.direction;
-  let hex=x.bytes.length>24?hexBytes(x.bytes.slice(0,24))+' …':x.hex;
-  for(let text of [(x.elapsed_ms/1000).toFixed(3),x.direction==='in'?'In':'Out',x.port,say.channel?say.channel+(sniffChannels[say.channel]?' · '+sniffChannels[say.channel]:''):'',hex,say.text,...(once?[times]:[])])tr.insertCell().textContent=text;
-  if(x.bytes.length>24)tr.cells[4].title=x.hex;
-  return tr;
- }));
+ $('sniffRows').parentElement.classList.toggle('once',once);$('sniffSysex').hidden=!midi||sysex;
+ // Rows that stay are left in place, so that a button can be pressed while messages arrive.
+ let old=sniffTrs,body=$('sniffRows'),added=false;sniffTrs=new Map();
+ for(let [x,times] of rows){
+  let tr=old.get(x);
+  if(!tr){tr=sniffRow(x);added=true;if(sameFilter&&old.size)tr.classList.add('fresh');}
+  tr.cells[6].textContent=times||'';sniffTrs.set(x,tr);
+ }
+ let keep=new Set(sniffTrs.values());
+ for(let tr of [...body.rows])if(!keep.has(tr))tr.remove();
+ let at=body.firstChild;
+ for(let tr of keep)if(tr===at)at=at.nextSibling;else body.insertBefore(tr,at);
+ if(added)body.closest('.sniffScroll').scrollTop=0;
  $('sniffCount').textContent=!logs.length?(midi?'Nothing recorded yet. Play a key or move a stop.':'Connect MIDI to start.'):logs.length+' recorded'+(rows.length===SNIFF_ROWS?' · newest '+SNIFF_ROWS+' matches shown':' · '+rows.length+' shown');
 }
+// Notes, expression and the like are not switches.
+const isSwitchMessage=b=>b[0]===240||(b[0]&240)===192||(b[0]&240)===176&&![0,1,6,7,10,11,32,38,91,93,98,99,100,101,120,121,123].includes(b[1])||(b[0]&224)===128&&![1,2,4].includes((b[0]&15)+1);
+// Switches in a recording whose two positions are both known: a controller with two values, or a note on and off.
+// The higher value means on. Returns them in the order of their first use, and how many other switch messages there are.
+function findSwitches(entries){
+ let groups=new Map();
+ for(let {direction,bytes:b} of entries){
+  if(direction==='out'||!isSwitchMessage(b))continue;
+  let kind=b[0]&240,note=(b[0]&224)===128,key=note?'n'+(b[0]&15)+':'+b[1]:kind===176?b[0]+':'+b[1]:b.join();
+  if(!groups.has(key))groups.set(key,new Map());
+  groups.get(key).set(b.join(),{b,level:note&&kind===128?0:b[2]||0});
+ }
+ let pairs=[],rest=0;
+ for(let seen of groups.values()){
+  let m=[...seen.values()].sort((x,y)=>y.level-x.level);
+  if(m.length===2&&m[0].level>m[1].level)pairs.push({on:m[0].b,off:m[1].b});else rest+=m.length;
+ }
+ return {pairs,rest};
+}
+// Gives a stop its two messages. A message can belong to one stop only, so another stop that had it loses it.
+function teachStop(cc,on,off){
+ for(let [other,p] of [...learnedHardwareStops])if(other!==cc&&[p.on,p.off].some(m=>m&&[on.join(),off.join()].includes(m.join())))learnedHardwareStops.delete(other);
+ learnedHardwareStops.set(cc,{cc,on:on.slice(),off:off.slice()});
+}
+const stopLabel=st=>({1:'Swell',2:'Great',4:'Pedal'}[st.ch]||'Channel '+st.ch)+' · '+st.name;
+function stopChoices(select,empty){select.replaceChildren(...(empty?[new Option(empty,'')]:[]),...voStops.filter(s=>!s.custom).map(s=>new Option(stopLabel(s),s.cc)));}
+let sniffUsed=null,sniffHalf=new Map(),sniffPairs=[];
+function useSniffed(entry){
+ let chosen=$('sniffUseStop').value,hit=stopOfMessage(entry.bytes);
+ stopChoices($('sniffUseStop'));if(hit||chosen)$('sniffUseStop').value=hit?hit[0]:chosen;
+ sniffUsed=entry;$('sniffUseText').textContent=entry.bytes.length>24?hexBytes(entry.bytes.slice(0,24))+' …':entry.hex;$('sniffUse').hidden=false;
+}
+function useAs(state){
+ let cc=+$('sniffUseStop').value,name=$('sniffUseStop').selectedOptions[0].text,half={...sniffHalf.get(cc),[state]:sniffUsed.bytes},status=$('sniffStatus');
+ if(half.on&&half.off&&half.on.join()===half.off.join()){status.textContent='On and off must be two different messages.';return;}
+ if(half.on&&half.off){teachStop(cc,half.on,half.off);saveHardwareMap();sniffHalf.delete(cc);status.textContent='Saved '+name+'. The app now uses these messages for it.';showLog(true);}
+ else{sniffHalf.set(cc,half);status.textContent='Noted. Now press Use… on the message that switches '+name+(state==='on'?' off.':' on.');}
+}
+$('sniffUseOn').onclick=()=>useAs('on');$('sniffUseOff').onclick=()=>useAs('off');$('sniffUseClose').onclick=()=>{$('sniffUse').hidden=true;};
+$('sniffSend').onclick=()=>{
+ let b=sniffUsed.bytes,out=hpOut();
+ if(!out){$('sniffStatus').textContent='Connect MIDI and choose an output on the Physical organ screen first.';return;}
+ try{
+  out.send(b);$('sniffStatus').textContent='Sent '+hexBytes(b.slice(0,24))+' to '+(out.name||out.id)+'.';
+  if((b[0]&240)===144&&b[2])setTimeout(()=>{try{out.send([b[0]-16,b[1],64]);}catch(e){}},1000); // A note must not hang.
+ }catch(e){$('sniffStatus').textContent='Could not send: '+e.message+(b[0]===240&&!sysex?' Tick Request SysEx in MIDI settings and connect again.':'');}
+};
+$('sniffFind').onclick=()=>{
+ let {pairs,rest}=findSwitches(logs),box=$('sniffPairs');sniffPairs=pairs;
+ box.replaceChildren(...pairs.map(p=>{
+  let row=document.createElement('label'),select=document.createElement('select'),text=document.createElement('span'),hit=stopOfMessage(p.on);
+  text.textContent='On '+hexBytes(p.on)+' · off '+hexBytes(p.off);stopChoices(select,'Not used');select.value=hit?hit[0]:'';p.select=select;row.append(text,select);return row;
+ }));
+ $('sniffSave').hidden=!pairs.length;
+ $('sniffFound').textContent=(pairs.length?pairs.length+' switch'+(pairs.length>1?'es':'')+' found. Check the stop beside each one.':'No switch was recorded in both positions. Switch each stop on and off once, then press Find switches again.')+(rest?' '+rest+' other message'+(rest>1?'s':'')+' may come from a switch, but without a clear on and off. Press Use… beside them in the list.':'');
+};
+$('sniffSave').onclick=()=>{
+ let used=sniffPairs.filter(p=>p.select.value),twice=used.find((p,i)=>used.findIndex(q=>q.select.value===p.select.value)<i);
+ if(!used.length){$('sniffFound').textContent='Choose a stop beside at least one switch.';return;}
+ if(twice){$('sniffFound').textContent=twice.select.selectedOptions[0].text+' is chosen twice. Each stop can have one switch.';twice.select.focus();return;}
+ for(let p of used)teachStop(+p.select.value,p.on,p.off);
+ saveHardwareMap();$('sniffFound').textContent='Saved '+used.length+' stop'+(used.length>1?'s':'')+'. The app now uses these switches.';showLog(true);
+};
+// A saved recording. Files from before the direction was recorded hold incoming messages only.
+function readRecording(text){
+ let x;try{x=JSON.parse(text);}catch(e){throw Error('This is not a MIDI recording of this app.');}
+ if(x?.format!=='Eminent MIDI capture v1'||!Array.isArray(x.events))throw Error('This is not a MIDI recording of this app.');
+ return x.events.slice(-100000).map(e=>{
+  let b=e?.bytes;
+  if(!Array.isArray(b)||!b.length||b[0]<128||b.some(v=>!Number.isInteger(v)||v<0||v>255))throw Error('The recording contains an invalid message.');
+  return {time:String(e.time||''),elapsed_ms:Number.isFinite(e.elapsed_ms)?e.elapsed_ms:0,direction:e.direction==='out'?'out':'in',port:String(e.port||''),hex:hexBytes(b),bytes:b};
+ });
+}
+let sniffUnsaved=false;
+$('sniffLoad').onclick=()=>$('sniffFile').click();
+$('sniffFile').onchange=async()=>{
+ let file=$('sniffFile').files[0],status=$('sniffStatus');if(!file)return;
+ try{
+  if(file.size>100e6)throw Error('The file is larger than 100 MB.');
+  let events=readRecording(await file.text());
+  if(sniffUnsaved&&!confirm('Replace the current recording? It has not been saved.'))return;
+  logs=[];sniffOnce.clear();for(let e of events)keepMidi(e);
+  startTime=performance.now()-(events.at(-1)?.elapsed_ms||0);sniffUnsaved=false; // New messages continue after the loaded ones.
+  status.textContent='Loaded '+events.length+' messages from '+file.name+'. New messages are added on top.';showLog(true);
+  $('sniffStops').open=true;$('sniffFind').click();
+ }catch(e){status.textContent=e.message;}finally{$('sniffFile').value='';}
+};
 for(let i=1;i<=16;i++)$('sniffChannel').add(new Option(i+(sniffChannels[i]?' · '+sniffChannels[i]:''),i));
 for(let id of ['sniffView','sniffDir','sniffType','sniffChannel','sniffText','sniffClock'])$(id).addEventListener('input',()=>showLog(true));
 $('sniffPause').onclick=()=>{sniffPaused=!sniffPaused;$('sniffPause').setAttribute('aria-pressed',sniffPaused);$('sniffPause').textContent=sniffPaused?'Resume display':'Pause display';showLog();};
-$('exportLog').onclick=()=>{download(JSON.stringify({format:'Eminent MIDI capture v1',sysex_permission:sysex,events:logs},null,2),'organ-studio-midi-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json','application/json');};
-$('clearLog').onclick=()=>{logVersion++;logs=[];sniffOnce.clear();startTime=performance.now();showLog(true);};
+$('exportLog').onclick=()=>{download(JSON.stringify({format:'Eminent MIDI capture v1',sysex_permission:sysex,events:logs}),'organ-studio-midi-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json','application/json');sniffUnsaved=false;};
+$('clearLog').onclick=()=>{logVersion++;logs=[];sniffUnsaved=false;sniffOnce.clear();startTime=performance.now();showLog(true);};
 // Every screen sends through this method, so the outgoing side is recorded in one place.
 if(window.MIDIOutput){const send=MIDIOutput.prototype.send;MIDIOutput.prototype.send=function(data,...rest){let result=send.call(this,data,...rest);recordMidi('out',this,Array.from(data));return result;};}
 let midiDeviceSignature='',midiPending=null,midiSelectionInitialized=false,outputSelectionInitialized=false;
@@ -1906,6 +2020,7 @@ function loadHardwareMap(data){
  for(let x of parsed)learnedHardwareStops.set(x.cc,x);
 }
 function saveHardwareMap(){
+ forgetSniffNames();
  try{localStorage.setItem(learnStorage,JSON.stringify(hardwareMapData()));}catch(e){$('learnStatus').textContent='Browser storage unavailable. Export your learned stops.';}
 }
 function hardwareMapData(){return {format:'Eminent hardware stop map v1',stops:[...learnedHardwareStops.values()].filter(p=>p.on&&p.off&&p.on.join()!==p.off.join())};}
@@ -3951,7 +4066,10 @@ body:not([data-virtual-source=organ]) [data-for=organ],body:not([data-virtual-so
 body[data-studio-mode=settings] .layout{grid-template-columns:minmax(0,1fr)}
 #performancePanel #visualStops{margin:10px 0}
 /* MIDI sniffer */
-#sniffText{width:190px}
+#sniffText{width:190px}#sniffStops{margin:8px 0}#sniffStatus:empty,#sniffFound:empty{display:none}
+#sniffPairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:4px 20px}#sniffPairs label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-variant-numeric:tabular-nums}
+.sniffScroll td button{padding:1px 8px;font-size:12px}.sniffScroll table:not(.once) .times{display:none}
+.sniffScroll tr.fresh{animation:sniffFresh 1.5s ease-out}@keyframes sniffFresh{from{background:#ffe9a8}}@media(prefers-reduced-motion:reduce){.sniffScroll tr.fresh{animation:none}}
 .sniffScroll{max-height:min(60vh,560px);overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:6px}
 .sniffScroll table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .sniffScroll th{position:sticky;top:0;background:#eef2f3;text-align:left;white-space:nowrap}.sniffScroll th,.sniffScroll td{padding:4px 10px;border-bottom:1px solid var(--line)}
@@ -4230,7 +4348,6 @@ $('vps').closest('section').after(play);
  for(let st of voStops.filter(s=>!s.custom))pick.add(new Option(({1:'Swell',2:'Great',4:'Pedal'})[st.ch]+' · '+st.name,st.cc));
  const hex=b=>b.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
  let first=null,target=null,ignored=new Set();
- // Notes, expression and the like are not switches.
  let heard=null,seen={any:false,sw:false},hintFor='';
  const showHint=(id,t,button,run)=>{if(hintFor===id&&!hint.hidden)return;hintFor=id;hintText.textContent=t;hintDo.textContent=button;hintDo.onclick=run;hint.hidden=false;};
  // Says what has arrived so far, until the first switch message shows itself.
@@ -4259,7 +4376,7 @@ $('vps').closest('section').after(play);
    hint.hidden=true;seen={any:false,sw:false};heard=port;heardNow();
   });
  };
- const isSwitch=b=>b[0]===240||(b[0]&240)===192||(b[0]&240)===176&&![0,1,6,7,10,11,32,38,91,93,98,99,100,101,120,121,123].includes(b[1])||(b[0]&224)===128&&![1,2,4].includes((b[0]&15)+1);
+ const isSwitch=isSwitchMessage;
  window.showOrganMessage=(b,hit)=>{
   if(!hit&&!isSwitch(b))return;
   let st=hit&&voStops.find(s=>s.cc===hit[0]);
