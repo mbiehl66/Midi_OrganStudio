@@ -65,7 +65,7 @@ for (const [bytes, type, channel, text] of [
 
 // WavPack samples unpack to the exact WAV file they were made from, including its loop markers.
 const {createHash} = require('crypto');
-const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Run the decoder on') +
+const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Unpack and prepare recordings') +
   between('function goLoopInfo', '// Crossfade loop') + 'return [wavPackToWav, goLoopInfo];')();
 for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
   const raw = new Uint8Array(Buffer.from(wavpack, 'base64')), wav = unpack(raw.slice().buffer);
@@ -126,8 +126,8 @@ for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.
   ['Gedackt8-2.erm', 'Gedackt 8′ (2)'], ['HW-GrosseQuinte6.erm', 'Grosse Quinte 6′'], ['Larigot1 1)3-4.erm', 'Larigot 1⅓′ (4)'],
   ['Terz1 3-5-40.erm', 'Terz 1⅗′ (40)'], ['Bombarde16Ped2.erm', 'Bombarde 16′']]) assert.strictEqual(voiceName(file), name);
 
-// A marked sample loop keeps its phase: the held tone stays as steady as the recording, and undoing restores it.
-const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* WavPack (lossless)') + 'return {smooth:goSmoothLoop,unsmooth:goUnsmooth};')();
+// A marked sample loop keeps its phase: the held tone stays as steady as the recording.
+const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), smooth = new Function(smoothSource + 'return goSmoothLoop;')();
 {
   const rate = 48000, f = 261.3, periods = 200, start = 24000, end = start + Math.round(periods * rate / f);
   const wave = Float32Array.from({length: end + 4800}, (_, i) => Math.sin(2 * Math.PI * f * i / rate));
@@ -136,8 +136,41 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   const from = Math.round(smoothed.loop.start * rate), to = Math.round(smoothed.loop.end * rate);
   assert(samples.slice(from, to).every((v, i) => Math.abs(v - Math.sin(2 * Math.PI * f * (from + i) / rate)) < .05), 'The loop shifts the wave');
   assert(Math.abs(samples[to - 1] - samples[from]) < .05, 'The loop jumps');
-  unsmooth({buffer, smooth: smoothed});
-  assert.deepStrictEqual(samples, wave);
+}
+
+// The sample player: a retuned pipe has its pitch and stays steady over its loop, and its recorded release follows without a dip.
+{
+  const rate = 48000, f = 220, cents = 20, wave = i => .5 * Math.sin(2 * Math.PI * f * i / rate), start = 24000, end = start + Math.round(100 * rate / f);
+  const mark = end + 3000, left = Float32Array.from({length: mark + 160000}, (_, i) => wave(i) * (i < mark ? 1 : Math.exp(-(i - mark) / 20000)));
+  const make = new Function(smoothSource + between('function makeSampleSound(', 'let goEngine=null') + 'return makeSampleSound;')();
+  const input = {channels: [left, left.map(x => x / 2)], rate, loop: {start: start / rate, end: end / rate}, mark: mark / rate, tail: null, cents, smooth: true, hz: f};
+  let Player;
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', '(' + between('function sampleOrganProcessor()', '// Turn a decoded recording') + ')();')(
+    class { constructor() { this.port = {}; } }, (name, c) => { Player = c; }, rate);
+  const run = (sound, hold, after) => {
+    const p = new Player(), send = data => p.port.onmessage({data}), out = [[], []];
+    const play = blocks => { for (let b = 0; b < blocks; b++) {
+      const o = Array.from({length: 2}, () => [new Float32Array(128), new Float32Array(128)]);
+      p.process([], o); o[1].forEach((x, c) => out[c].push(...x)); assert(o[0][0].every(x => !x), 'Sound on the wrong division');
+    } };
+    send({type: 'sound', key: 'k', sound});
+    send({type: 'play', on: [{id: 1, key: 'k', out: 1, level: 1}, {id: 2, key: 'missing', out: 1, level: 1}], off: []});
+    play(hold); send({type: 'play', on: [], off: [1]}); play(after);
+    return {out, p};
+  };
+  const level = (x, from) => Math.sqrt(x.slice(from, from + 1745).reduce((s, v) => s + v * v, 0) / 1745); // Eight periods
+  const sound = make(input), hold = 801, {out, p} = run(sound, hold, 1400), key = hold * 128;
+  for (let i = 500; i < key - 1745; i += 1745) assert(Math.abs(level(out[0], i) / (.5 / Math.SQRT2) - 1) < .02, 'The held tone is not steady at ' + i);
+  let turns = 0; for (let i = 1; i < 48000; i++) if (out[0][i - 1] < 0 && out[0][i] >= 0) turns++;
+  assert(Math.abs(turns - f * 2 ** (cents / 1200)) <= 1, 'Wrong pitch: ' + turns);
+  assert(Math.abs(level(out[1], 9600) * 2 / level(out[0], 9600) - 1) < .01, 'The sides are mixed up');
+  for (let i = 1; i < out[0].length; i++) assert(Math.abs(out[0][i] - out[0][i - 1]) < .02, 'A jump at ' + (i - key) + ' after key-off');
+  assert(Math.abs(level(out[0], key + 300) / (.5 / Math.SQRT2) - 1) < .08, 'The sound dips as the release takes over');
+  assert(level(out[0], key + 24000) > .05, 'The recorded release is missing');
+  assert.strictEqual(p.voices.length, 0); assert.strictEqual(p.keys.size, 0);
+  // Without a recorded release the pipe fades in a tenth of a second.
+  const short = run(make({...input, mark: null, channels: [left]}), 100, 60).out[0];
+  assert(level(short, 12800 + 1000) > .1); assert(short.slice(12800 + 4900).every(x => !x));
 }
 
 // Aeolus ranks keep the levels of their pipe models, and ranks far above the keyboard are played.

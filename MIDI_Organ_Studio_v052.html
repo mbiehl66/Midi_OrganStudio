@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 23</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 28</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -32,7 +32,7 @@
 <p id="goLatency" class="small">Audio latency estimates appear after playback starts.</p>
 <p id="goLevel" class="small" role="status">Sample peak · no signal</p>
 <p class="small">Sampled organs use a dedicated output path. Organ gain and sample output trim control their level. Peak protection is active.</p>
-<label><input id="goSmooth" type="checkbox" checked> Smooth sample loops</label><p class="small">Toggle and re-strike notes to compare. Smoothing is applied to newly played notes.</p><div id="goStops"></div>
+<label><input id="goSmooth" type="checkbox" checked> Smooth sample loops</label><p class="small">A change loads the stops that are on again.</p><div id="goStops"></div>
 </section><p>Enable audio, connect MIDI below, then cancel all physical stops and select your registration. Initial assignments are candidate ERMs, not verified installed voices. Use the system audio output (Scarlett 2i2). Start at low volume.</p><button id="voEnable">Enable virtual organ</button> <button id="voPanic">All notes off</button> <button id="voClear">Clear registration</button> <button id="voSave">Save organ setup</button> <button id="voLoad">Load organ setup</button><input id="voFile" type="file" accept=".json" hidden><p id="voStatus">Disabled · editor preview remains available</p><label>Organ gain <input id="voGain" type="range" min="0" max="800" value="100"> <span id="voGainText">100%</span></label><details id="ermBalancePanel" open><summary>ERM division balance</summary>
 <p class="small">Starting trims estimated from the Great Diapason and Swell and Pedal Gedackt 8′ chromatic recordings. Great is the reference. Adjust by ear for other stops.</p>
 <div class="row"><label>Swell trim <input id="ermSwellDb" type="range" min="-24" max="24" step="1" value="-2"> <span id="ermSwellText">−2 dB</span></label></div>
@@ -402,7 +402,7 @@ function makeDcsTables(A,B,f,phaseSeed){
 // "The user aborted a request". Then a second way of loading is tried, and finally the engine runs on the page itself.
 let soundEngineNote='';
 const soundEngines=new Map();
-async function startSoundEngine(name,source){
+async function startSoundEngine(name,source,outputs=1){
  if(!soundEngines.has(name))soundEngines.set(name,(async()=>{
   if(ctx.audioWorklet&&typeof AudioWorkletNode!=='undefined'){
    let blob=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
@@ -410,24 +410,26 @@ async function startSoundEngine(name,source){
     for(let url of [blob,'data:text/javascript;charset=utf-8,'+encodeURIComponent(source)]){
      try{
       await ctx.audioWorklet.addModule(url);
-      let options={numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]},first=new AudioWorkletNode(ctx,name,options);
+      let options={numberOfInputs:0,numberOfOutputs:outputs,outputChannelCount:Array(outputs).fill(2)},first=new AudioWorkletNode(ctx,name,options);
       return ()=>{let node=first||new AudioWorkletNode(ctx,name,options);first=null;return node;};
      }catch(e){console.warn('Sound engine '+name+' not loaded: '+e.message);}
     }
    }finally{URL.revokeObjectURL(blob);}
   }
   soundEngineNote=' This browser refused the fast sound engine, so the response is a little slower.';
-  return ()=>pageSoundEngine(name,source);
+  return ()=>pageSoundEngine(name,source,outputs);
  })());
  return (await soundEngines.get(name))();
 }
-function pageSoundEngine(name,source){
- let Engine,node=ctx.createScriptProcessor(512,0,2);
+function pageSoundEngine(name,source,outputs){
+ let Engine,node=ctx.createScriptProcessor(outputs>1?1024:512,0,2*outputs),split=null;
  new Function('AudioWorkletProcessor','registerProcessor','sampleRate',source)(class{constructor(){this.port={postMessage(){}};}},(n,c)=>{if(n===name)Engine=c;},ctx.sampleRate);
  let engine=new Engine();
- node.onaudioprocess=e=>engine.process([],[[e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1)]]);
+ if(outputs>1){split=ctx.createChannelSplitter(2*outputs);node.connect(split);}
+ node.onaudioprocess=e=>engine.process([],Array.from({length:outputs},(_,i)=>[e.outputBuffer.getChannelData(2*i),e.outputBuffer.getChannelData(2*i+1)]));
  // A plain object, because a script node has no message port of its own.
- return {port:{postMessage:data=>engine.port.onmessage({data})},connect:to=>node.connect(to),disconnect:()=>node.disconnect(),page:node};
+ return {port:{postMessage:data=>engine.port.onmessage({data})},disconnect:()=>node.disconnect(),page:node,
+  connect:(to,output=0)=>{if(!split)return node.connect(to);let pair=ctx.createChannelMerger(2);split.connect(pair,2*output,0);split.connect(pair,2*output+1,1);return pair.connect(to);}};
 }
 function initDcsTables(){
  if(dcsTableStarting||dcsTableFailed||!ctx)return;
@@ -988,10 +990,8 @@ function goBassDb(hz,maxDb){
 function goUpdateBass(){
  let max=Number($('goBassBoost').value);
  $('goBassText').textContent='+'+max+' dB';
- for(let voices of goPlaying.values())for(let v of voices)if(v.pedalHz){
-  v.level=v.baseLevel*10**(goBassDb(v.pedalHz,max)/20);
-  v.g.gain.setTargetAtTime(v.level,ctx.currentTime,.02);
- }
+ let levels=[];for(let [id,v] of goPlaying)if(v.pedalHz)levels.push({id,level:v.baseLevel*10**(goBassDb(v.pedalHz,max)/20)});
+ if(levels.length)goEngine?.port.postMessage({type:'level',levels});
 }
 $('goBassBoost').oninput=goUpdateBass;
 
@@ -1054,7 +1054,7 @@ function goImage(path){
  if(!goImageURLs.has(path))goImageURLs.set(path,URL.createObjectURL(f));
  return goImageURLs.get(path);
 }
-const goHeld=new Set(),goPlaying=new Map(),goCache=new Map();
+const goHeld=new Set(),goPlaying=new Map();
 function goPath(s){
  let out=[];for(let p of s.replace(/\\/g,'/').split('/')){
   if(!p||p==='.')continue;
@@ -1073,41 +1073,131 @@ function goParse(text){
 }
 function goNum(v,def){return v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):def;}
 function goIndex(n){return String(n).padStart(3,'0');}
-// Start the recorded release in step with the sounding wave, so that the crossfade does not cancel it.
-function goReleaseStart(v,t){
- let from=v.tail.from,b=v.tail.buffer,rate=b.sampleRate,src=v.o.buffer,held=(t-v.begin)*v.o.playbackRate.value;
- if(held<=0||src.sampleRate!==rate)return from;
- if(v.o.loop&&held>v.o.loopEnd)held=v.o.loopStart+(held-v.o.loopStart)%(v.o.loopEnd-v.o.loopStart);
- let a=src.getChannelData(0),c=b.getChannelData(0),p=Math.floor(held*rate),q=Math.floor(from*rate),period=Math.min(1600,Math.ceil(rate/Math.max(28,v.hz)*1.1));
- const N=600,step=4;if(p+N>=a.length||q+period+N>=c.length)return from;
- let best=0,top=-Infinity;
- for(let k=0;k<period;k+=4){let xy=0,yy=1e-9;for(let j=0;j<N;j+=step){let y=c[q+k+j];xy+=a[p+j]*y;yy+=y*y;}let score=xy/Math.sqrt(yy);if(score>top){top=score;best=k;}}
- return (q+best)/rate;
-}
-function goReleaseKey(key,hard=false){
- let voices=goPlaying.get(key);if(!voices)return;goPlaying.delete(key);
- let t=ctx.currentTime;
- for(let v of voices){
-  let {o,g,release,level}=v;
-  try{
-   if(hard){o.stop();g.disconnect();o.disconnect();continue;}
-   // Anchor the ramp at key-up; otherwise it starts at key-down and the level jumps.
-   let tail=v.tail,fade=tail?.05:release;
-   g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(level,t);
-   g.gain.linearRampToValueAtTime(0,t+fade);
-   o.stop(t+fade+.01);
-   o.onended=()=>{o.disconnect();g.disconnect();};
-   if(tail){
-    let r=ctx.createBufferSource(),rg=ctx.createGain(),at=goReleaseStart(v,t);
-    r.buffer=tail.buffer;r.playbackRate.value=o.playbackRate.value;
-    rg.gain.setValueAtTime(0,t);rg.gain.linearRampToValueAtTime(level,t+fade);
-    r.connect(rg).connect(voBus);r.start(t,at);
-    r.onended=()=>{r.disconnect();rg.disconnect();};
+// Sampled organs have one player for all pipes. It runs in the audio thread. A browser node for each pipe costs far more,
+// above all for a retuned pipe, and with many stops and recorded releases both Chrome and Firefox ran out of time.
+// So each recording is tuned once, while its stop loads. Playing it is then a plain copy, and a key press one short message.
+function sampleOrganProcessor(){
+ // A sound holds 16-bit frames scaled to its own peak: first the pipe up to the end of its loop, then its recorded release.
+ class SampleOrgan extends AudioWorkletProcessor{
+  constructor(){super();this.sounds=new Map();this.keys=new Map();this.voices=[];this.port.onmessage=e=>this.receive(e.data);}
+  receive(m){
+   if(m.type==='sound')this.sounds.set(m.key,m.sound);
+   else if(m.type==='forget')for(let k of m.keys)this.sounds.delete(k);
+   else if(m.type==='clear'){this.sounds.clear();this.keys.clear();this.voices=[];}
+   else if(m.type==='silence'){for(let v of this.voices)this.fade(v,0,.005,true);this.keys.clear();}
+   else if(m.type==='level')for(let {id,level} of m.levels){let v=this.keys.get(id);if(v)this.fade(v,level*v.sound.scale,.02);}
+   else if(m.type==='play'){for(let id of m.off)this.release(id);for(let n of m.on)this.start(n);}
+  }
+  start({id,key,out,level}){
+   let sound=this.sounds.get(key);if(!sound)return;
+   this.release(id);
+   let v={sound,out,pos:0,end:sound.body,loop:sound.loop,g:level*sound.scale,goal:0,step:0,left:0,last:false};
+   this.keys.set(id,v);this.voices.push(v);
+  }
+  release(id){
+   let v=this.keys.get(id);if(!v)return;this.keys.delete(id);
+   let {sound}=v,level=v.left?v.goal:v.g,size=sound.data.length/sound.channels,at=v.pos;
+   if(size===sound.body){this.fade(v,0,.1,true);return;}
+   // The recorded release starts in step with the sounding wave, so that the crossfade does not cancel it.
+   let k=Math.min(sound.steps.length-1,Math.floor(at/sound.grid)),from=sound.body+(k<0?0:sound.steps[k]+at-k*sound.grid);
+   this.fade(v,0,.05,true);
+   if(from>=size)return;
+   let tail={sound,out:v.out,pos:from,end:size,loop:-1,g:0,goal:0,step:0,left:0,last:false};
+   this.fade(tail,level,.05);this.voices.push(tail);
+  }
+  fade(v,goal,time,last=false){v.left=Math.max(1,Math.round(time*sampleRate));v.goal=goal;v.step=(goal-v.g)/v.left;v.last=last;}
+  // Add one voice to the output. False when it has ended.
+  mix(v,L,R){
+   let d=v.sound.data,two=v.sound.channels===2,n=L.length,i=0;
+   while(i<n){
+    let m=Math.min(n-i,v.end-v.pos);if(v.left)m=Math.min(m,v.left);
+    let stop=i+m,g=v.g;
+    if(v.left){
+     let s=v.step;
+     if(two)for(let q=2*v.pos;i<stop;i++,q+=2){g+=s;L[i]+=d[q]*g;R[i]+=d[q+1]*g;}
+     else for(let q=v.pos;i<stop;i++,q++){g+=s;let x=d[q]*g;L[i]+=x;R[i]+=x;}
+     v.g=g;v.left-=m;
+     if(!v.left){v.g=v.goal;if(v.last)return false;}
+    }else if(two)for(let q=2*v.pos;i<stop;i++,q+=2){L[i]+=d[q]*g;R[i]+=d[q+1]*g;}
+    else for(let q=v.pos;i<stop;i++,q++){let x=d[q]*g;L[i]+=x;R[i]+=x;}
+    v.pos+=m;
+    if(v.pos>=v.end){if(v.loop<0)return false;v.pos=v.loop;}
    }
-  }catch(e){}
+   return true;
+  }
+  process(inputs,outputs){
+   let list=this.voices,kept=0;
+   for(let k=0;k<list.length;k++){let v=list[k],o=outputs[v.out];if(this.mix(v,o[0],o[1]))list[kept++]=v;}
+   list.length=kept;return true;
+  }
  }
+ registerProcessor('sample-organ',SampleOrgan);
 }
-function goSilence(){goHeld.clear();for(let k of [...goPlaying.keys()])goReleaseKey(k,true);}
+// Turn a decoded recording into a sound for the player. This runs on background threads, so it must be self-contained.
+// rate: frames a second. loop and mark (where the release starts) are in seconds. tail: a separate release recording.
+function makeSampleSound({channels,rate,loop,mark,tail,cents,smooth,hz}){
+ let step=2**(cents/1200);
+ // Play the recording step times as fast, by a windowed sine interpolation.
+ function retune(d){
+  if(Math.abs(cents)<.01)return d;
+  const SUB=512,cut=Math.min(1,1/step),half=Math.ceil(8/cut),width=2*half,table=new Float32Array((SUB+1)*width);
+  for(let s=0;s<=SUB;s++){
+   let sum=0,row=s*width;
+   for(let j=0;j<width;j++){let x=j-half+1-s/SUB,w=Math.abs(x)<half?.5+.5*Math.cos(Math.PI*x/half):0,y=Math.PI*x*cut;sum+=table[row+j]=w*(y?Math.sin(y)/y:1);}
+   for(let j=0;j<width;j++)table[row+j]/=sum;
+  }
+  let out=new Float32Array(Math.floor(d.length/step));
+  for(let i=0;i<out.length;i++){
+   let x=i*step,p=Math.floor(x),row=Math.round((x-p)*SUB)*width,a=p-half+1,y=0,j=0,to=width;
+   if(a<0)j=-a;else if(a+width>d.length)to=d.length-a;
+   for(;j<to;j++)y+=d[a+j]*table[row+j];
+   out[i]=y;
+  }
+  return out;
+ }
+ let body=channels.map(retune),length=body[0].length,turn=null;
+ if(loop)loop={start:loop.start/step,end:Math.min(loop.end/step,length/rate)};
+ if(smooth)turn=goSmoothLoop({sampleRate:rate,length,numberOfChannels:body.length,getChannelData:i=>body[i]},loop).loop;
+ else turn=loop||(length>.08*rate?{start:length/rate*.65,end:length/rate}:null);
+ let end=turn?Math.min(length,Math.round(turn.end*rate)):length,start=turn?Math.round(turn.start*rate):-1;
+ if(start>=end)start=-1;
+ let after=tail?tail.channels.map(retune):mark!==null?body:null,from=after?Math.round((tail?tail.from:mark)/step*rate):0;
+ if(after&&from>=after[0].length)after=null;
+ // For a grid of moments in the note, find where the release continues its wave best. Between them both run on together.
+ const grid=1024,steps=[];
+ let peak=1e-6;for(let d of body)for(let i=0;i<end;i++)peak=Math.max(peak,Math.abs(d[i]));
+ let stop=0;
+ if(after){
+  for(let d of after)for(let i=from;i<d.length;i++)peak=Math.max(peak,Math.abs(d[i]));
+  // Leave out what has faded below the last bit.
+  for(let d of after){let i=d.length;while(i>from&&Math.abs(d[i-1])<peak/32767)i--;stop=Math.max(stop,i);}
+  let a=body[0],c=after[0],period=Math.min(1600,Math.ceil(rate/Math.max(28,hz)*1.1));const N=600;
+  for(let p=0;p<end;p+=grid){
+   let best=0,top=-Infinity;
+   if(p+N<a.length&&from+period+N<c.length)for(let k=0;k<period;k+=4){
+    let xy=0,yy=1e-9;for(let j=0;j<N;j+=4){let y=c[from+k+j];xy+=a[p+j]*y;yy+=y*y;}
+    let score=xy/Math.sqrt(yy);if(score>top){top=score;best=k;}
+   }
+   steps.push(best);
+  }
+ }
+ let n=body.length,size=end+Math.max(0,stop-from),data=new Int16Array(size*n),f=32767/peak;
+ for(let c=0;c<n;c++){
+  let d=body[c];for(let i=0;i<end;i++)data[i*n+c]=Math.round(d[i]*f);
+  if(after){d=after[c]||after[0];for(let i=from;i<stop;i++)data[(end+i-from)*n+c]=Math.round(d[i]*f);}
+ }
+ return {data,channels:n,body:end,loop:start,grid,steps:Int32Array.from(steps),scale:peak/32767};
+}
+let goEngine=null,goEngineStarting=null;
+const goOutputs=new Map(),GO_OUTPUTS=8; // Each division has its own output, for its balance and tremulant.
+function goStartEngine(){
+ return goEngineStarting||=startSoundEngine('sample-organ','('+sampleOrganProcessor+')();',GO_OUTPUTS).then(node=>goEngine=node);
+}
+function goOutputOf(ch){
+ if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(divisionBus(ch),i);}
+ return goOutputs.get(ch);
+}
+function goSilence(){goHeld.clear();goPlaying.clear();goEngine?.port.postMessage({type:'silence'});}
 function goMidi(bytes){
  let cmd=bytes[0]&240,ch=(bytes[0]&15)+1,n=bytes[1],v=bytes[2];
  if(cmd===144&&v)goHeld.add(ch+':'+n);
@@ -1146,7 +1236,7 @@ function goReleaseMark(buf,after){
  return rate&&mark!==null&&mark/rate>=after?mark/rate:null;
 }
 // Crossfade loop boundaries while preserving the recorded attack.
-// The samples are changed in place, because a second copy of every recording would double the memory. undo keeps the original end of the loop.
+// The samples are changed in place.
 function goSmoothLoop(buffer,marker){
  let rate=buffer.sampleRate,len=buffer.length;
  if(len<rate*.08)return {loop:marker};
@@ -1175,19 +1265,16 @@ function goSmoothLoop(buffer,marker){
  }
  // A marked loop already repeats in step: what leads into its start matches what leads into its end.
  // Mixing in anything else would shift the wave and make a held note dip at every turn of the loop.
- let from=marker?start-fade:start,turn=marker?start:start+fade,undo=[];
+ let from=marker?start-fade:start,turn=marker?start:start+fade;
  if(from<0)return {loop:marker};
  for(let ch=0;ch<buffer.numberOfChannels;ch++){
-  let d=buffer.getChannelData(ch),old=d.slice(end-fade,end);undo.push(old);
+  let d=buffer.getChannelData(ch),old=d.slice(end-fade,end);
   for(let j=0;j<fade;j++){
    let w=j/(fade-1);w=w*w*(3-2*w);
    d[end-fade+j]=old[j]*(1-w)+d[from+j]*w;
   }
  }
- return {loop:{start:turn/rate,end:end/rate},undo,at:end-fade};
-}
-function goUnsmooth(decoded){
- decoded.smooth?.undo?.forEach((old,ch)=>decoded.buffer.getChannelData(ch).set(old,decoded.smooth.at));decoded.smooth=null;
+ return {loop:{start:turn/rate,end:end/rate}};
 }
 /* WavPack (lossless) to WAV. GrandOrgue packages store their samples this way and browsers cannot decode it.
    Self-contained, because it is also run as the source of a Web Worker. */
@@ -1336,41 +1423,65 @@ function wavPackToWav(raw){
  wav.set(header);wav.set(pcm,header.length);if(trailer)wav.set(trailer,header.length+pcm.length);
  return wav.buffer;
 }
-// Run the decoder on background threads so that keys and MIDI stay responsive while a stop loads.
-const wavPackWorkers=[];
-let wavPackJob=0;
-function unpackWavPack(raw){
- if(!wavPackWorkers.length){
-  let url=URL.createObjectURL(new Blob([wavPackToWav+';onmessage=e=>{let {id,raw}=e.data;try{let wav=wavPackToWav(raw);postMessage({id,wav},[wav]);}catch(x){postMessage({id,error:x.message});}};'],{type:'text/javascript'}));
+// Unpack and prepare recordings on background threads, so that keys and MIDI stay responsive while a stop loads.
+const sampleWorkers=[];
+let sampleJob=0;
+function sampleWork(task,input,transfer=[]){
+ if(!sampleWorkers.length){
+  let url=URL.createObjectURL(new Blob([wavPackToWav+';'+goSmoothLoop+';'+makeSampleSound+`;onmessage=e=>{let {id,task,input}=e.data;try{
+   let out=task==='unpack'?wavPackToWav(input):makeSampleSound(input);postMessage({id,out},task==='unpack'?[out]:[out.data.buffer]);}catch(x){postMessage({id,error:x.message});}};`],{type:'text/javascript'}));
   for(let i=Math.max(1,Math.min(6,(navigator.hardwareConcurrency||4)-1));i;i--){
    let worker=new Worker(url),jobs=new Map();
-   worker.onmessage=e=>{let job=jobs.get(e.data.id);jobs.delete(e.data.id);e.data.wav?job.resolve(e.data.wav):job.reject(Error(e.data.error));};
+   worker.onmessage=e=>{let job=jobs.get(e.data.id);jobs.delete(e.data.id);e.data.out?job.resolve(e.data.out):job.reject(Error(e.data.error));};
    worker.onerror=()=>{for(let job of jobs.values())job.reject(Error('The sample decoder could not start.'));jobs.clear();};
-   wavPackWorkers.push({worker,jobs});
+   sampleWorkers.push({worker,jobs});
   }
  }
- let id=++wavPackJob,{worker,jobs}=wavPackWorkers[id%wavPackWorkers.length];
- return new Promise((resolve,reject)=>{jobs.set(id,{resolve,reject});worker.postMessage({id,raw},[raw]);});
+ let id=++sampleJob,{worker,jobs}=sampleWorkers.reduce((a,b)=>b.jobs.size<a.jobs.size?b:a);
+ return new Promise((resolve,reject)=>{jobs.set(id,{resolve,reject});worker.postMessage({id,task,input},transfer);});
 }
 async function goDecode(path){
- if(!path||path.toUpperCase()==='SILENT')return null;
  let key=goPath(path),actual=goAudioKey(key),file=goFiles.get(actual);
  if(!file)throw Error('Missing WAV or FLAC: '+path);
- if(!goCache.has(key)){
-  let promise=(async()=>{
-   let raw=await file.arrayBuffer();
-   if(raw.byteLength>4&&new DataView(raw).getUint32(0)===0x7776706b)raw=await unpackWavPack(raw);
-   let loop=goLoopInfo(raw)||goFlacLoops.get(actual)||null;
-   let mark=goReleaseMark(raw,loop?.end||0)??goFlacReleases.get(actual)??null;
-   if(mark<(loop?.end||0))mark=null;
-   let buffer=await ctx.decodeAudioData(raw);
-   if(mark!==null&&mark>buffer.duration-.05)mark=null;
-   if(loop&&(loop.end>buffer.duration||loop.start>=loop.end))loop=null;
-   let result={buffer,loop,mark};goDecoded.set(key,result);return result;
+ let raw=await file.arrayBuffer();
+ if(raw.byteLength>4&&new DataView(raw).getUint32(0)===0x7776706b)raw=await sampleWork('unpack',raw,[raw]);
+ let loop=goLoopInfo(raw)||goFlacLoops.get(actual)||null;
+ let mark=goReleaseMark(raw,loop?.end||0)??goFlacReleases.get(actual)??null;
+ if(mark<(loop?.end||0))mark=null;
+ let buffer=await ctx.decodeAudioData(raw);
+ if(mark!==null&&mark>buffer.duration-.05)mark=null;
+ if(loop&&(loop.end>buffer.duration||loop.start>=loop.end))loop=null;
+ return {buffer,loop,mark};
+}
+// The sounds that the player holds, by recording and tuning.
+const goSounds=new Map();
+const goCents=(ref,pipe)=>pipe.cents+(pipe.fixed?0:ref.rank.cents);
+const goSoundKey=(ref,pipe)=>[goPath(pipe.path),pipe.tail?goPath(pipe.tail):pipe.ownRelease?'own':'',goCents(ref,pipe).toFixed(2)].join('|');
+function goLoadSound(key,{ref,pipe,hz}){
+ if(!goSounds.has(key)){
+  let epoch=goEpoch,entry={bytes:0,promise:null};
+  entry.promise=(async()=>{
+   let d=await goDecode(pipe.path),tail=pipe.tail&&goHasAudio(pipe.tail)?await goDecode(pipe.tail):null;
+   if(epoch!==goEpoch)return;
+   let data=b=>Array.from({length:Math.min(2,b.numberOfChannels)},(_,i)=>b.getChannelData(i));
+   let sound=await sampleWork('sound',{channels:data(d.buffer),rate:d.buffer.sampleRate,loop:d.loop,mark:pipe.ownRelease?d.mark:null,
+    tail:tail?{channels:data(tail.buffer),from:tail.mark||0}:null,cents:goCents(ref,pipe),smooth:$('goSmooth').checked,hz});
+   if(epoch!==goEpoch||goSounds.get(key)!==entry)return;
+   entry.bytes=sound.data.byteLength;goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
   })();
-  goCache.set(key,promise);
-  promise.catch(()=>{if(goCache.get(key)===promise)goCache.delete(key);});
- }return goCache.get(key);
+  goSounds.set(key,entry);
+  entry.promise.catch(()=>{if(goSounds.get(key)===entry)goSounds.delete(key);});
+ }
+ return goSounds.get(key).promise;
+}
+function goForgetSounds(){goSounds.clear();goEngine?.port.postMessage({type:'clear'});}
+// Every pipe of a stop that has a recording, by the key of its sound.
+function goStopSounds(st){
+ let list=new Map();
+ for(let ref of st.refs)for(let [k,pipe] of ref.rank.pipes)if(goHasAudio(pipe.path)){
+  let key=goSoundKey(ref,pipe);if(!list.has(key))list.set(key,{ref,pipe,hz:goPitchHz(st.first+ref.firstKey-1+k-ref.firstPipe,pipe.harmonic||8)});
+ }
+ return list;
 }
 function goDefinition(file){
  let base=goPath(file.webkitRelativePath||file.name).split('/');base.pop();
@@ -1382,6 +1493,8 @@ function goDefinition(file){
   if(!organ)throw Error('No [Organ] section in definition.');
   let ranks=new Map(),stops=[],manuals=[],manualChannels=new Map(),pipeId=0,references=[];
   let percent=x=>20*Math.log10(Math.max(.0001,goNum(x,100))/100);
+  // PitchTuning is a correction that the author of the set wants to hear. PitchCorrection only says how far a recording is from
+  // equal temperament, for programs that change the temperament. Applying it would take away the organ's own tuning.
   // One pipe. REF:manual:stop:pipe borrows a pipe of another stop, which is filled in once all stops are known.
   let addPipe=(pipes,k,x,harmonic)=>{
    let pre='pipe'+goIndex(k),attack=x[pre]||x[pre+'attack001'];
@@ -1391,7 +1504,7 @@ function goDefinition(file){
    pipes.set(k,{id:++pipeId,path:resolve(attack),tail:x[pre+'release001']?resolve(x[pre+'release001']):null,
     ownRelease:(x[pre+'loadrelease']||'Y')!=='N'&&(x[pre+'percussive']||x.percussive||'N')!=='Y',
     harmonic:goNum(x[pre+'harmonicnumber'],harmonic),
-    cents:goNum(x[pre+'pitchtuning'],goNum(x[pre+'pitchcorrection'],0)),gain:goNum(x[pre+'gain'],0)+percent(x[pre+'amplitudelevel'])});
+    cents:goNum(x[pre+'pitchtuning'],0),gain:goNum(x[pre+'gain'],0)+percent(x[pre+'amplitudelevel'])});
   };
   let ownPipes=new Map(),stopPipes=st=>{
    if(!ownPipes.has(st)){let pipes=new Map();ownPipes.set(st,pipes);for(let k=1;k<=128;k++)addPipe(pipes,k,st,goNum(st.harmonicnumber,goFootHarmonic(st.name)));}
@@ -1402,7 +1515,7 @@ function goDefinition(file){
    if(!r)continue;
    let first=goNum(x.firstmidinotenumber,36),count=goNum(x.numberoflogicalpipes,128),pipes=new Map();
    for(let k=1;k<=Math.min(128,count);k++)addPipe(pipes,k,x,goNum(x.harmonicnumber,goFootHarmonic(x.name)));
-   ranks.set(+r[1],{name:x.name||'',pipes,gain:goNum(x.gain,0)+20*Math.log10(Math.max(.0001,goNum(x.amplitudelevel,100))/100),cents:goNum(x.pitchtuning,goNum(x.pitchcorrection,0))});
+   ranks.set(+r[1],{name:x.name||'',pipes,gain:goNum(x.gain,0)+20*Math.log10(Math.max(.0001,goNum(x.amplitudelevel,100))/100),cents:goNum(x.pitchtuning,0)});
   }
   for(let [id,x] of sec){let m=id.match(/^manual(\d+)$/);if(m)manuals.push({id:+m[1],x});}
   manuals.sort((a,b)=>a.id-b.id);
@@ -1499,32 +1612,26 @@ function goDefinition(file){
  });
 }
 async function goPrepare(st){
- let epoch=goEpoch, tasks=[],attacks=new Set();
- for(let ref of st.refs)for(let pipe of ref.rank.pipes.values()){
-  if(goHasAudio(pipe.path)){tasks.push(pipe.path);attacks.add(pipe.path);}
-  if(pipe.tail&&goHasAudio(pipe.tail))tasks.push(pipe.tail);
- }
- let unique=[...new Set(tasks)];
- if(!unique.length)throw Error('No WAV files found for '+st.name+'. Select the parent folder containing OrganInstallationPackages and the .organ files.');
+ let epoch=goEpoch,sounds=[...goStopSounds(st)];
+ if(!sounds.length)throw Error('No WAV files found for '+st.name+'. Select the parent folder containing OrganInstallationPackages and the .organ files.');
+ await goStartEngine();
  // Decoding runs on browser threads, so keep several files in flight.
  let next=0,done=0,failed=false;
  async function loader(){
-  while(next<unique.length&&epoch===goEpoch&&!failed){
-   let path=unique[next++],decoded;
-   try{decoded=await goDecode(path);}catch(e){failed=true;throw e;}
+  while(next<sounds.length&&epoch===goEpoch&&!failed){
+   try{await goLoadSound(...sounds[next++]);}catch(e){failed=true;throw e;}
    if(epoch!==goEpoch)return;
-   if(decoded&&attacks.has(path)){
-    decoded.isAttack=true;
-    if($('goSmooth').checked&&!decoded.smooth){
-     decoded.smooth=goSmoothLoop(decoded.buffer,decoded.loop);
-     await new Promise(r=>setTimeout(r,0)); // Leave room for MIDI input between files.
-    }
-   }
-   if(done++%30===0)$('goStatus').textContent='Loading '+st.name+' · '+done+' / '+unique.length;
+   if(done++%30===0)$('goStatus').textContent='Loading '+st.name+' · '+done+' / '+sounds.length;
   }
  }
  await Promise.all(Array.from({length:Math.max(2,Math.min(8,navigator.hardwareConcurrency||4))},loader));
- if(epoch===goEpoch){st.ready=true;goFreeMemory();$('goStatus').textContent=goOrgan.name+' · '+st.name+' ready';goRefresh();}
+ if(epoch===goEpoch){st.ready=true;goFreeMemory();$('goStatus').textContent=goOrgan.name+' · '+st.name+' ready'+soundEngineNote;goRefresh();}
+}
+// One loading at a time for each stop.
+function goLoad(st){
+ if(st.loading)return st.loading;
+ let job=st.loading=goPrepare(st).finally(()=>{if(st.loading===job)st.loading=null;});
+ return job;
 }
 // Expand physical notes through the engaged couplers. Respect the ODF's
 // permission to couple through a preceding coupler and avoid cycles.
@@ -1574,7 +1681,7 @@ async function goSound(st,n){
 const goBalance=()=>Balance.calibrate('organ',goOrgan.stops,goSound);
 function goRefresh(){
  if(!goActive||!goOrgan||!ctx)return;
- let want=new Map(),pendingStarts=[];
+ let want=new Map();
  for(let key of goCoupledKeys(goHeld,goOrgan.couplers||[])){
   let [ch,n]=key.split(':').map(Number);
   for(let st of goOrgan.stops)if(st.on&&st.ready&&st.ch===ch)for(let ref of st.refs){
@@ -1585,66 +1692,44 @@ function goRefresh(){
    if(pipe&&!want.has(pipe.id))want.set(pipe.id,{st,n,ref,pipe});
   }
  }
- for(let k of [...goPlaying.keys()])if(!want.has(k))goReleaseKey(k);
- let start=ctx.currentTime+128/ctx.sampleRate;
+ let off=[],on=[];
+ for(let id of goPlaying.keys())if(!want.has(id)){off.push(id);goPlaying.delete(id);}
  for(let [id,{st,n,ref,pipe}] of want){
-  if(goPlaying.has(id)||goPlaying.size>=512)continue;
-  let cached=goDecoded.get(goPath(pipe.path));if(!cached)continue;
-  let voices=[];
-  {
-   let o=ctx.createBufferSource(),g=ctx.createGain();
-   let playback=$('goSmooth').checked&&cached.smooth?cached.smooth:cached;
-   o.buffer=cached.buffer;
-   o.playbackRate.value=2**((pipe.cents+(pipe.fixed?0:ref.rank.cents))/1200);
-   if(playback.loop){o.loop=true;o.loopStart=playback.loop.start;o.loopEnd=playback.loop.end;}
-   else if(cached.buffer.duration>.08){o.loop=true;o.loopStart=cached.buffer.duration*.65;o.loopEnd=cached.buffer.duration;}
-   let baseLevel=.5*10**(Math.max(-60,Math.min(12,pipe.gain+(pipe.fixed?0:st.gain+ref.rank.gain)))/20);
-   let pedalHz=st.ch===4?goPitchHz(n,pipe.harmonic||goFootHarmonic(st.name)):0;
-   let boost=pedalHz?goBassDb(pedalHz,Number($('goBassBoost').value)):0;
-   let level=baseLevel*10**(boost/20);
-   if(pedalHz)$('goPedalInfo').textContent='Last pedal · MIDI '+n+' · estimated '+pedalHz.toFixed(1)+' Hz · boost +'+boost.toFixed(1)+' dB';
-   g.gain.value=level;o.connect(g).connect(divisionBus(st.ch));
-   pendingStarts.push(o);voices.push({o,g,level,baseLevel,pedalHz,release:.10,tail:goTail(pipe,cached),begin:start,hz:goPitchHz(n,pipe.harmonic||8)});
-  }
-  if(voices.length)goPlaying.set(id,voices);
+  if(goPlaying.has(id))continue;
+  let key=goSoundKey(ref,pipe);if(!goSounds.has(key))continue;
+  let baseLevel=.5*10**(Math.max(-60,Math.min(12,pipe.gain+(pipe.fixed?0:st.gain+ref.rank.gain)))/20);
+  let pedalHz=st.ch===4?goPitchHz(n,pipe.harmonic||goFootHarmonic(st.name)):0;
+  let boost=pedalHz?goBassDb(pedalHz,Number($('goBassBoost').value)):0;
+  if(pedalHz)$('goPedalInfo').textContent='Last pedal · MIDI '+n+' · estimated '+pedalHz.toFixed(1)+' Hz · boost +'+boost.toFixed(1)+' dB';
+  on.push({id,key,out:goOutputOf(st.ch),level:baseLevel*10**(boost/20)});goPlaying.set(id,{baseLevel,pedalHz});
  }
- // Prepare every rank first. Schedule all new voices on the same audio clock tick.
- for(let source of pendingStarts)source.start(start);
-}
-// The recorded release: a separate file, or the part of the same recording behind its marker.
-function goTail(pipe,cached){
- let own=pipe.tail?goDecoded.get(goPath(pipe.tail)):null;
- if(own)return {buffer:own.buffer,from:own.mark||0};
- return pipe.ownRelease&&cached.mark?{buffer:cached.buffer,from:cached.mark}:null;
+ // One message, so that all pipes of a chord start on the same tick.
+ if(on.length||off.length)goEngine.port.postMessage({type:'play',on,off});
 }
 // Free the recordings of stops that are off once the organ takes more than about 2 GB.
 function goFreeMemory(){
- let size=d=>d.buffer.length*d.buffer.numberOfChannels*4,total=0;for(let d of goDecoded.values())total+=size(d);
+ let total=0;for(let s of goSounds.values())total+=s.bytes;
  if(total<2e9)return;
- let files=st=>st.refs.flatMap(r=>[...r.rank.pipes.values()].flatMap(p=>[p.path,p.tail].filter(Boolean).map(goPath)));
- let keep=new Set(goOrgan.stops.filter(s=>s.on||s.loading).flatMap(files));
+ let keys=st=>[...goStopSounds(st).keys()],gone=[];
+ let keep=new Set(goOrgan.stops.filter(s=>s.on||s.loading).flatMap(keys));
  for(let st of goOrgan.stops)if(st.ready&&!st.on){
   if(total<1.5e9)break;
-  for(let k of files(st))if(!keep.has(k)&&goDecoded.has(k)){total-=size(goDecoded.get(k));goDecoded.delete(k);goCache.delete(k);}
+  for(let k of keys(st))if(!keep.has(k)&&goSounds.has(k)){total-=goSounds.get(k).bytes;goSounds.delete(k);gone.push(k);}
   st.ready=false;
  }
+ if(gone.length)goEngine.port.postMessage({type:'forget',keys:gone});
  // A stop that shared recordings with a freed one must load them again.
- for(let st of goOrgan.stops)if(st.ready&&!st.on&&files(st).some(k=>goFiles.has(goAudioKey(k))&&!goDecoded.has(k)))st.ready=false;
+ for(let st of goOrgan.stops)if(st.ready&&!st.on&&keys(st).some(k=>!goSounds.has(k)))st.ready=false;
 }
 function goTremulants(){
  for(let ch of [1,2])if(voLfo[ch]){let t=goActive&&(goOrgan.couplers||[]).find(c=>c.tremulant&&c.on&&c.from===ch);
   voLfo[ch].rate.setTargetAtTime(t?1000/t.period:5.5,ctx.currentTime,.05);voLfo[ch].gain.setTargetAtTime(t?t.depth/200:0,ctx.currentTime,.15);}
 }
-const goDecoded=new Map();
-// Preparing loops never occurs in the key-down handler.
-$('goSmooth').onchange=async()=>{
- if(!$('goSmooth').checked){goDecoded.forEach(goUnsmooth);return;}
- let epoch=goEpoch;
- for(let [i,cached] of [...goDecoded.values()].entries()){
-  if(epoch!==goEpoch||!$('goSmooth').checked)return;
-  if(cached.isAttack&&!cached.smooth)cached.smooth=goSmoothLoop(cached.buffer,cached.loop);
-  if(i%4===3)await new Promise(r=>setTimeout(r,0));
- }
+// The loops are part of the prepared sounds, so a change loads the stops again.
+$('goSmooth').onchange=()=>{
+ if(!goOrgan)return;
+ goEpoch++;goPlaying.clear();goForgetSounds();
+ for(let st of goOrgan.stops){st.ready=false;st.loading=null;if(st.on&&goActive)goLoad(st).catch(e=>{$('goStatus').textContent=e.message;});}
 };
 
 let goPending=null;
@@ -1720,7 +1805,7 @@ function goDraw(){
    b.onclick=async()=>{
     try{
      voInit();voEnabled=true;st.on=!st.on;if(img)img.src=st.on?on:off;b.classList.toggle('active',st.on);b.setAttribute('aria-pressed',String(st.on));goRefresh();
-     if(st.on&&!st.ready){if(!st.loading)st.loading=goPrepare(st).finally(()=>{st.loading=null;});await st.loading;}
+     if(st.on&&!st.ready)await goLoad(st);
     }catch(e){st.on=false;if(img)img.src=off;b.classList.remove('active');b.setAttribute('aria-pressed','false');goRefresh();$('goStatus').textContent=e.message;}
    };layoutAdd(grid,st.tablet?.name||st.name,b);
   }layoutRefresh(grid);box.append(group);
@@ -1766,7 +1851,7 @@ async function goLoadFiles(files){
    let i=key.indexOf('organinstallationpackages/');
    if(i===0||i>0&&key[i-1]==='/')roots.add(key.slice(0,i));
   }goPackageRoots=[...roots];
-  goCache.clear();goDecoded.clear();goDefs=defs;goPending=null;
+  goForgetSounds();goDefs=defs;goPending=null;
   let sel=$('goDefinition');sel.replaceChildren();
   defs.forEach((f,i)=>sel.add(new Option(f.webkitRelativePath||f.name,String(i))));
   sel.hidden=defs.length===1;$('goUse').disabled=false;
