@@ -1,7 +1,5 @@
 name: Mac app
 on:
-  push:
-    branches: [claude/rust-app]
   pull_request:
     paths: ['app/**', '*.html', '*.py', '.github/workflows/mac-app.yml']
   workflow_dispatch:

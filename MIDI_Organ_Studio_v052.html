@@ -907,7 +907,7 @@ function monitorMidi(){
    It keeps an answer only if "Remember" is ticked, separately for standard MIDI and SysEx and for each address. */
 const isFirefox=/Firefox\//.test(navigator.userAgent);
 async function midiPermission(sysex){
- if(window.organNative)return sysex?'prompt':'granted'; // The application asks nobody.
+ if(window.organNative)return 'granted'; // The application asks nobody.
  try{return (await navigator.permissions.query({name:'midi',sysex})).state;}catch(e){return '';}
 }
 function midiHelp(title,steps=[],retry=true,details=''){
@@ -2608,7 +2608,7 @@ window.addEventListener('blur',()=>{for(let id of [...liveKeys.keys()])liveOff(i
 (async()=>{
  try{
   requireMidi(); // Says at once when MIDI cannot work on this page.
-  if(!navigator.permissions)return;
+  if(!navigator.permissions&&!window.organNative)return;
   // Keep using the permission that was already given.
   let sysex=false;try{sysex=localStorage.getItem('organ-midi-sysex')==='1';}catch(e){}
   if([...learnedHardwareStops.values()].some(x=>x.on?.[0]===0xf0||x.off?.[0]===0xf0))sysex=true;
