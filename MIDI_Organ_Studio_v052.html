@@ -119,16 +119,19 @@
 <div class="downloadType" data-type="flac"><h3>Where the FLAC copies go</h3><div class="downloadFolder"></div></div>
 <div id="flacJobs"></div>
 <p class="small">Each folder becomes a complete copy with "FLAC" after its name. Other files are copied as they are, and loop and release markers are kept for this app. Every FLAC file is compared with its original. A recording that FLAC cannot hold without loss stays WAV. The first conversion downloads ffmpeg (20 to 70 MB, <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noopener">GPL licence</a>) unless this computer already has it.</p></div>
-<div id="snifferView" role="tabpanel" aria-labelledby="utilityTab-sniffer" hidden><h3>MIDI sniffer</h3><p class="small">Shows every message that arrives on any connected MIDI input and every message the app sends, newest first. It keeps recording while you use the other screens.</p>
+<div id="snifferView" role="tabpanel" aria-labelledby="utilityTab-sniffer" hidden><h3>MIDI sniffer</h3><p class="small">Shows every message that arrives on any connected MIDI input and every message the app sends. The newest is always on top, and the list goes back to the top when one arrives. To read older ones, press Pause display. Recording goes on, also while you use the other screens.</p>
 <div class="row"><label class="small">Show <select id="sniffView"><option value="all">Every message</option><option value="once">Each different message once</option></select></label>
 <label class="small">Direction <select id="sniffDir"><option value="">In and out</option><option value="in">From the organ (in)</option><option value="out">From the app (out)</option></select></label>
 <label class="small">Type <select id="sniffType"><option value="">All types</option><option value="note">Notes</option><option value="control">Control changes</option><option value="program">Program changes</option><option value="sysex">SysEx</option><option value="other">Other</option></select></label>
 <label class="small">Channel <select id="sniffChannel"><option value="">All</option></select></label>
 <input id="sniffText" type="text" placeholder="Find: B4 42, Diapason…" aria-label="Find in messages">
 <label class="small"><input id="sniffClock" type="checkbox"> Show clock and active sensing</label></div>
-<div class="row" style="margin-top:8px"><button id="sniffPause" aria-pressed="false">Pause display</button><button id="clearLog">Clear</button><button id="exportLog">Export recording</button><span id="sniffCount" class="small"></span></div>
+<div class="row" style="margin-top:8px"><button id="sniffPause" aria-pressed="false">Pause display</button><button id="clearLog">Clear</button><button id="exportLog">Save recording</button><button id="sniffLoad">Load recording…</button><input id="sniffFile" type="file" accept=".json,application/json" hidden><span id="sniffCount" class="small"></span></div>
+<p id="sniffStatus" class="small" role="status"></p>
+<div id="sniffUse" class="teachBar" hidden><strong id="sniffUseText"></strong><label>Stop <select id="sniffUseStop"></select></label><button id="sniffUseOn">This switches it on</button><button id="sniffUseOff">This switches it off</button><button id="sniffSend">Send to organ</button><button id="sniffUseClose">Close</button></div>
+<details id="sniffStops"><summary>Use recorded switches for the connected organ</summary><p class="small">While recording, switch each stop of your organ on and off once. Then press Find switches, name each one and save. The app keeps the result in this browser, follows those switches and sends the same messages when you operate the stops on screen. A loaded recording works the same way.</p><div class="row"><button id="sniffFind">Find switches</button><button id="sniffSave" class="primary" hidden>Save for this organ</button></div><p id="sniffFound" class="small" role="status"></p><div id="sniffPairs"></div></details>
 <p id="sniffSysex" class="small" hidden>SysEx messages are not shown, because the browser holds them back. Tick Request SysEx in MIDI settings and press Connect MIDI to see them.</p>
-<div class="sniffScroll" tabindex="0" role="region" aria-label="MIDI messages"><table><thead><tr><th>Time (s)</th><th>Direction</th><th>Device</th><th>Channel</th><th>Bytes (hex)</th><th>Meaning</th><th id="sniffTimes" hidden>Times</th></tr></thead><tbody id="sniffRows"></tbody></table></div></div>
+<div class="sniffScroll" tabindex="0" role="region" aria-label="MIDI messages"><table><thead><tr><th>Time (s)</th><th>Direction</th><th>Device</th><th>Channel</th><th>Bytes (hex)</th><th>Meaning</th><th class="times">Times</th><th></th></tr></thead><tbody id="sniffRows"></tbody></table></div></div>
 <div id="settingsView" role="tabpanel" aria-labelledby="utilityTab-settings" hidden><h3>MIDI input</h3><p class="small">Connect your MIDI interface and allow access when the browser asks. MIDI note input plays the preview. SysEx is optional and is a separate permission.</p><div class="row"><button id="midiConnect">Connect MIDI</button><label class="small"><input id="midiSysex" type="checkbox"> Request SysEx</label><select id="midiInput" aria-label="MIDI input"><option value="">No input</option></select><label class="small">Play channel <select id="midiChannel"><option value="0">All</option><option value="1">1 · Swell</option><option value="2">2 · Great</option><option value="4">4 · Pedal</option></select></label><label class="small"><input id="midiPlay" type="checkbox" checked> Play input</label></div><p id="midiStatus" class="small">Not connected</p></div></section><header><div><h1>Voicing editor <small style="font-size:12px;font-weight:400">v0.34</small></h1><p>Offline register editor · additive audio preview · MIDI diagnostics</p></div><div class="topright">Hardware MIDI · ERM synthesis · Samples</div></header>
 <div class="layout"><aside class="stack"><div><h2>Register library</h2><div id="count" class="small">Loading…</div></div><input id="search" type="text" placeholder="Search: gedekt, principal, oboe…" aria-label="Search registers"><select id="group" aria-label="Collection"><option value="">All collections</option></select><select id="lib" class="lib" size="16" aria-label="Register list"></select><div class="row"><button id="load" class="primary fill">Open selected</button><button id="importBtn">Import</button><input id="importFile" type="file" accept=".erm,.json" hidden multiple></div><div class="small">Import your own ERM or Studio project JSON. New copies also appear under My registers for the current session.</div><div class="divider"></div><h3>Save a new register</h3><input id="saveName" type="text" placeholder="My register name" aria-label="New register filename"><button id="saveErm" class="primary">Save new .erm</button><button id="saveProject">Save Studio project (.json)</button><div class="small">ERM retains original metadata and edited harmonic values. Project also retains preview settings (including output response). Preview filters are never written into ERM. Neither overwrites the source file.</div><button id="backupOriginal">Download original ERM</button><button id="editReport">Download edit / safety report</button><button id="backupSession">Back up local workspace</button><button id="restoreSession">Restore local workspace</button><input type="file" id="workspaceFile" accept=".json" hidden><div class="small">Local backups only; no organ memory has been retrieved.</div><div id="status" class="status" role="status" aria-live="polite"></div></aside>
 <main class="stack"><section><div class="row spread"><div class="fill"><div id="regTitle" class="titleline">Loading library…</div><div id="regInfo" class="small"></div></div><div class="row"><span id="dirty" class="tag">Original</span><button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Revert</button></div></div><div class="divider"></div><div class="row spread"><h2 style="margin:0">Voicing points</h2><label class="small"><input id="follow" type="checkbox" checked> Follow played note</label></div><p class="small">Logical file rows, bass to treble (inferred). Select a region to edit. Keyboard mapping for pedals is configurable in Audio preview.</p><div id="vps" class="vpgrid"></div></section>
@@ -603,7 +606,9 @@ function stopAll(){demoTimers.forEach(clearTimeout);demoTimers=[];for(let id of 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];let wcount=36,white=0;for(let n=36;n<=96;n++){let black=[1,3,6,8,10].includes(n%12),b=document.createElement('button');b.id='key'+n;b.className='key '+(black?'black':'white');let name=names[n%12]+(Math.floor(n/12)-1);b.title=name+' · MIDI '+n;b.setAttribute('aria-label',name);b.style.width=(black?.61:1)*100/wcount+'%';b.style.left=(white-(black?.305:0))*100/wcount+'%';if(!black){if(n%12===0)b.textContent=name;white++;}b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);noteOn(n,'ptr'+e.pointerId);};b.onpointerup=e=>noteOff('ptr'+e.pointerId);b.onpointercancel=b.onpointerup;b.onlostpointercapture=b.onpointerup;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOn(n,'button'+n);}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOff('button'+n);}};$('keyboard').append(b);}
 const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k'];window.addEventListener('keydown',e=>{if(studioMode!=='edit'||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;let i=keys.indexOf(e.key.toLowerCase());if(i>=0){e.preventDefault();if(!e.repeat)noteOn(octave+i,'pc'+e.code);}});window.addEventListener('keyup',e=>noteOff('pc'+e.code));window.addEventListener('blur',stopAll);function oct(d){octave=Math.max(36,Math.min(84,octave+d));$('octLabel').textContent='C'+(Math.floor(octave/12)-1);}$('octDown').onclick=()=>oct(-12);$('octUp').onclick=()=>oct(12);
 $('demo').onclick=()=>{stopAll();audio();let melody=[[60,0,290],[62,310,290],[64,620,290],[65,930,290],[67,1240,430],[64,1700,300],[62,2020,280],[60,2320,700],[48,3200,1100],[55,3200,1100],[60,3200,1100],[64,3200,1100]];melody.forEach(([n,start,len],i)=>{demoTimers.push(setTimeout(()=>noteOn(n,'demo'+i),start),setTimeout(()=>noteOff('demo'+i),start+len));});};
-let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);if(studioMode==='hardware'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(studioMode==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
+let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);if(studioMode==='hardware'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(studioMode==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;playIncoming(bytes);}
+// A note or controller from the organ, for the virtual organ or the sound editor.
+function playIncoming(bytes){if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
 // ---- MIDI sniffer: records what arrives on every input and what the app sends, and shows it under Utilities.
 const hexBytes=b=>b.map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 const sniffChannels={1:'Swell',2:'Great',4:'Pedal',5:'Stops'};
@@ -611,8 +616,11 @@ const sniffChannels={1:'Swell',2:'Great',4:'Pedal',5:'Stops'};
 let logVersion=0,sniffOnce=new Map();
 function recordMidi(direction,device,bytes){
  let entry={time:new Date().toISOString(),elapsed_ms:Math.round((performance.now()-startTime)*1000)/1000,direction,port:device?.name||device?.id||'',hex:hexBytes(bytes),bytes};
+ keepMidi(entry);if(bytes[0]<0xf8)sniffUnsaved=true;
+}
+function keepMidi(entry){
  logVersion++;logs.push(entry);if(logs.length>110000)logs.splice(0,10000);
- let key=direction+'|'+entry.port+'|'+entry.hex,times=(sniffOnce.get(key)?.times||0)+1;
+ let key=entry.direction+'|'+entry.port+'|'+entry.hex,times=(sniffOnce.get(key)?.times||0)+1;
  sniffOnce.delete(key);sniffOnce.set(key,{entry,times}); // The latest comes last.
  // In blocks, because Firefox is about 100 times slower when the oldest are dropped one by one.
  if(sniffOnce.size>6000)for(let old of [...sniffOnce.keys()].slice(0,1000))sniffOnce.delete(old);
@@ -635,14 +643,17 @@ function describeMidi(b){
  if(st>=0xf8)return is('clock',{0xf8:'Clock',0xfa:'Start',0xfb:'Continue',0xfc:'Stop',0xfe:'Active sensing',0xff:'System reset'}[st]||'Real-time message');
  return is('other',{0xf1:'Time code',0xf2:'Song position '+(x+y*128),0xf3:'Song select '+x,0xf6:'Tune request'}[st]||'System message');
 }
+let sniffSay=new WeakMap();
 // Worked out once per message, because a search goes through the whole recording.
 function describeEntry(entry){
- if(!entry.say){
-  let say=describeMidi(entry.bytes),hit=say.type==='clock'||say.type==='note'?null:stopOfMessage(entry.bytes),stop=hit&&voStops.find(s=>s.cc===hit[0]);
+ let say=sniffSay.get(entry);
+ if(!say){
+  say=describeMidi(entry.bytes);
+  let hit=say.type==='clock'?null:stopOfMessage(entry.bytes),stop=hit&&voStops.find(s=>s.cc===hit[0]);
   if(stop)say.text=(sniffChannels[stop.ch]||'')+' '+stop.name+(hit[1]?' on':' off')+' · '+say.text;
-  Object.defineProperty(entry,'say',{value:say}); // Not enumerable, so not exported.
+  sniffSay.set(entry,say);
  }
- return entry.say;
+ return say;
 }
 function sniffMatches(entry,f){
  if(f.direction&&entry.direction!==f.direction)return false;
@@ -653,30 +664,135 @@ function sniffMatches(entry,f){
  return !f.text||(entry.hex+' | '+say.text+' | '+entry.port).toLowerCase().includes(f.text);
 }
 const SNIFF_ROWS=300;
-let sniffPaused=false,sniffShown='';
+let sniffPaused=false,sniffShown='',sniffFilter='',sniffTrs=new Map();
+// The names of stops in the list follow the stops that were taught.
+function forgetSniffNames(){sniffSay=new WeakMap();sniffTrs.clear();sniffShown='';}
+function sniffRow(x){
+ let say=describeEntry(x),tr=document.createElement('tr');tr.className=x.direction;
+ let hex=x.bytes.length>24?hexBytes(x.bytes.slice(0,24))+' …':x.hex;
+ for(let text of [(x.elapsed_ms/1000).toFixed(3),x.direction==='in'?'In':'Out',x.port,say.channel?say.channel+(sniffChannels[say.channel]?' · '+sniffChannels[say.channel]:''):'',hex,say.text,''])tr.insertCell().textContent=text;
+ if(x.bytes.length>24)tr.cells[4].title=x.hex;
+ tr.cells[6].className='times';
+ let cell=tr.insertCell();
+ if(say.type!=='clock'&&validStopMessage(x.bytes)){let use=document.createElement('button');use.textContent='Use…';use.setAttribute('aria-label','Use '+x.hex);use.onclick=()=>useSniffed(x);cell.append(use);}
+ return tr;
+}
 function showLog(force=false){
  if(sniffPaused&&!force)return;
  let f={direction:$('sniffDir').value,type:$('sniffType').value,channel:+$('sniffChannel').value,text:$('sniffText').value.trim().toLowerCase(),clock:$('sniffClock').checked};
- let state=logVersion+JSON.stringify(f)+$('sniffView').value+sysex+!!midi;
+ let filter=JSON.stringify(f)+$('sniffView').value,state=logVersion+filter+sysex+!!midi;
  if(state===sniffShown)return;
- sniffShown=state;
+ let sameFilter=filter===sniffFilter;
+ sniffShown=state;sniffFilter=filter;
  let once=$('sniffView').value==='once',source=once?[...sniffOnce.values()]:logs,rows=[];
  for(let i=source.length-1;i>=0&&rows.length<SNIFF_ROWS;i--){let entry=once?source[i].entry:source[i];if(sniffMatches(entry,f))rows.push([entry,source[i].times]);}
- $('sniffTimes').hidden=!once;$('sniffSysex').hidden=!midi||sysex;
- $('sniffRows').replaceChildren(...rows.map(([x,times])=>{
-  let say=describeEntry(x),tr=document.createElement('tr');tr.className=x.direction;
-  let hex=x.bytes.length>24?hexBytes(x.bytes.slice(0,24))+' …':x.hex;
-  for(let text of [(x.elapsed_ms/1000).toFixed(3),x.direction==='in'?'In':'Out',x.port,say.channel?say.channel+(sniffChannels[say.channel]?' · '+sniffChannels[say.channel]:''):'',hex,say.text,...(once?[times]:[])])tr.insertCell().textContent=text;
-  if(x.bytes.length>24)tr.cells[4].title=x.hex;
-  return tr;
- }));
+ $('sniffRows').parentElement.classList.toggle('once',once);$('sniffSysex').hidden=!midi||sysex;
+ // Rows that stay are left in place, so that a button can be pressed while messages arrive.
+ let old=sniffTrs,body=$('sniffRows'),added=false;sniffTrs=new Map();
+ for(let [x,times] of rows){
+  let tr=old.get(x);
+  if(!tr){tr=sniffRow(x);added=true;if(sameFilter&&old.size)tr.classList.add('fresh');}
+  tr.cells[6].textContent=times||'';sniffTrs.set(x,tr);
+ }
+ let keep=new Set(sniffTrs.values());
+ for(let tr of [...body.rows])if(!keep.has(tr))tr.remove();
+ let at=body.firstChild;
+ for(let tr of keep)if(tr===at)at=at.nextSibling;else body.insertBefore(tr,at);
+ if(added)body.closest('.sniffScroll').scrollTop=0;
  $('sniffCount').textContent=!logs.length?(midi?'Nothing recorded yet. Play a key or move a stop.':'Connect MIDI to start.'):logs.length+' recorded'+(rows.length===SNIFF_ROWS?' · newest '+SNIFF_ROWS+' matches shown':' · '+rows.length+' shown');
 }
+// Notes, expression and the like are not switches.
+const isSwitchMessage=b=>b[0]===240||(b[0]&240)===192||(b[0]&240)===176&&![0,1,6,7,10,11,32,38,91,93,98,99,100,101,120,121,123].includes(b[1])||(b[0]&224)===128&&![1,2,4].includes((b[0]&15)+1);
+// Switches in a recording whose two positions are both known: a controller with two values, or a note on and off.
+// The higher value means on. Returns them in the order of their first use, and how many other switch messages there are.
+function findSwitches(entries){
+ let groups=new Map();
+ for(let {direction,bytes:b} of entries){
+  if(direction==='out'||!isSwitchMessage(b))continue;
+  let kind=b[0]&240,note=(b[0]&224)===128,key=note?'n'+(b[0]&15)+':'+b[1]:kind===176?b[0]+':'+b[1]:b.join();
+  if(!groups.has(key))groups.set(key,new Map());
+  groups.get(key).set(b.join(),{b,level:note&&kind===128?0:b[2]||0});
+ }
+ let pairs=[],rest=0;
+ for(let seen of groups.values()){
+  let m=[...seen.values()].sort((x,y)=>y.level-x.level);
+  if(m.length===2&&m[0].level>m[1].level)pairs.push({on:m[0].b,off:m[1].b});else rest+=m.length;
+ }
+ return {pairs,rest};
+}
+// Gives a stop its two messages. A message can belong to one stop only, so another stop that had it loses it.
+function teachStop(cc,on,off){
+ for(let [other,p] of [...learnedHardwareStops])if(other!==cc&&[p.on,p.off].some(m=>m&&[on.join(),off.join()].includes(m.join())))learnedHardwareStops.delete(other);
+ learnedHardwareStops.set(cc,{cc,on:on.slice(),off:off.slice()});
+}
+const stopLabel=st=>({1:'Swell',2:'Great',4:'Pedal'}[st.ch]||'Channel '+st.ch)+' · '+st.name;
+function stopChoices(select,empty){select.replaceChildren(...(empty?[new Option(empty,'')]:[]),...voStops.filter(s=>!s.custom).map(s=>new Option(stopLabel(s),s.cc)));}
+let sniffUsed=null,sniffHalf=new Map(),sniffPairs=[];
+function useSniffed(entry){
+ let chosen=$('sniffUseStop').value,hit=stopOfMessage(entry.bytes);
+ stopChoices($('sniffUseStop'));if(hit||chosen)$('sniffUseStop').value=hit?hit[0]:chosen;
+ sniffUsed=entry;$('sniffUseText').textContent=entry.bytes.length>24?hexBytes(entry.bytes.slice(0,24))+' …':entry.hex;$('sniffUse').hidden=false;
+}
+function useAs(state){
+ let cc=+$('sniffUseStop').value,name=$('sniffUseStop').selectedOptions[0].text,half={...sniffHalf.get(cc),[state]:sniffUsed.bytes},status=$('sniffStatus');
+ if(half.on&&half.off&&half.on.join()===half.off.join()){status.textContent='On and off must be two different messages.';return;}
+ if(half.on&&half.off){teachStop(cc,half.on,half.off);saveHardwareMap();sniffHalf.delete(cc);status.textContent='Saved '+name+'. The app now uses these messages for it.';showLog(true);}
+ else{sniffHalf.set(cc,half);status.textContent='Noted. Now press Use… on the message that switches '+name+(state==='on'?' off.':' on.');}
+}
+$('sniffUseOn').onclick=()=>useAs('on');$('sniffUseOff').onclick=()=>useAs('off');$('sniffUseClose').onclick=()=>{$('sniffUse').hidden=true;};
+$('sniffSend').onclick=()=>{
+ let b=sniffUsed.bytes,out=hpOut();
+ if(!out){$('sniffStatus').textContent='Connect MIDI and choose an output on the Physical organ screen first.';return;}
+ try{
+  out.send(b);$('sniffStatus').textContent='Sent '+hexBytes(b.slice(0,24))+' to '+(out.name||out.id)+'.';
+  if((b[0]&240)===144&&b[2])setTimeout(()=>{try{out.send([b[0]-16,b[1],64]);}catch(e){}},1000); // A note must not hang.
+ }catch(e){$('sniffStatus').textContent='Could not send: '+e.message+(b[0]===240&&!sysex?' Tick Request SysEx in MIDI settings and connect again.':'');}
+};
+$('sniffFind').onclick=()=>{
+ let {pairs,rest}=findSwitches(logs),box=$('sniffPairs');sniffPairs=pairs;
+ box.replaceChildren(...pairs.map(p=>{
+  let row=document.createElement('label'),select=document.createElement('select'),text=document.createElement('span'),hit=stopOfMessage(p.on);
+  text.textContent='On '+hexBytes(p.on)+' · off '+hexBytes(p.off);stopChoices(select,'Not used');select.value=hit?hit[0]:'';p.select=select;row.append(text,select);return row;
+ }));
+ $('sniffSave').hidden=!pairs.length;
+ $('sniffFound').textContent=(pairs.length?pairs.length+' switch'+(pairs.length>1?'es':'')+' found. Check the stop beside each one.':'No switch was recorded in both positions. Switch each stop on and off once, then press Find switches again.')+(rest?' '+rest+' other message'+(rest>1?'s':'')+' may come from a switch, but without a clear on and off. Press Use… beside them in the list.':'');
+};
+$('sniffSave').onclick=()=>{
+ let used=sniffPairs.filter(p=>p.select.value),twice=used.find((p,i)=>used.findIndex(q=>q.select.value===p.select.value)<i);
+ if(!used.length){$('sniffFound').textContent='Choose a stop beside at least one switch.';return;}
+ if(twice){$('sniffFound').textContent=twice.select.selectedOptions[0].text+' is chosen twice. Each stop can have one switch.';twice.select.focus();return;}
+ for(let p of used)teachStop(+p.select.value,p.on,p.off);
+ saveHardwareMap();$('sniffFound').textContent='Saved '+used.length+' stop'+(used.length>1?'s':'')+'. The app now uses these switches.';showLog(true);
+};
+// A saved recording. Files from before the direction was recorded hold incoming messages only.
+function readRecording(text){
+ let x;try{x=JSON.parse(text);}catch(e){throw Error('This is not a MIDI recording of this app.');}
+ if(x?.format!=='Eminent MIDI capture v1'||!Array.isArray(x.events))throw Error('This is not a MIDI recording of this app.');
+ return x.events.slice(-100000).map(e=>{
+  let b=e?.bytes;
+  if(!Array.isArray(b)||!b.length||b[0]<128||b.some(v=>!Number.isInteger(v)||v<0||v>255))throw Error('The recording contains an invalid message.');
+  return {time:String(e.time||''),elapsed_ms:Number.isFinite(e.elapsed_ms)?e.elapsed_ms:0,direction:e.direction==='out'?'out':'in',port:String(e.port||''),hex:hexBytes(b),bytes:b};
+ });
+}
+let sniffUnsaved=false;
+$('sniffLoad').onclick=()=>$('sniffFile').click();
+$('sniffFile').onchange=async()=>{
+ let file=$('sniffFile').files[0],status=$('sniffStatus');if(!file)return;
+ try{
+  if(file.size>100e6)throw Error('The file is larger than 100 MB.');
+  let events=readRecording(await file.text());
+  if(sniffUnsaved&&!confirm('Replace the current recording? It has not been saved.'))return;
+  logs=[];sniffOnce.clear();for(let e of events)keepMidi(e);
+  startTime=performance.now()-(events.at(-1)?.elapsed_ms||0);sniffUnsaved=false; // New messages continue after the loaded ones.
+  status.textContent='Loaded '+events.length+' messages from '+file.name+'. New messages are added on top.';showLog(true);
+  $('sniffStops').open=true;$('sniffFind').click();
+ }catch(e){status.textContent=e.message;}finally{$('sniffFile').value='';}
+};
 for(let i=1;i<=16;i++)$('sniffChannel').add(new Option(i+(sniffChannels[i]?' · '+sniffChannels[i]:''),i));
 for(let id of ['sniffView','sniffDir','sniffType','sniffChannel','sniffText','sniffClock'])$(id).addEventListener('input',()=>showLog(true));
 $('sniffPause').onclick=()=>{sniffPaused=!sniffPaused;$('sniffPause').setAttribute('aria-pressed',sniffPaused);$('sniffPause').textContent=sniffPaused?'Resume display':'Pause display';showLog();};
-$('exportLog').onclick=()=>{download(JSON.stringify({format:'Eminent MIDI capture v1',sysex_permission:sysex,events:logs},null,2),'organ-studio-midi-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json','application/json');};
-$('clearLog').onclick=()=>{logVersion++;logs=[];sniffOnce.clear();startTime=performance.now();showLog(true);};
+$('exportLog').onclick=()=>{download(JSON.stringify({format:'Eminent MIDI capture v1',sysex_permission:sysex,events:logs}),'organ-studio-midi-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json','application/json');sniffUnsaved=false;};
+$('clearLog').onclick=()=>{logVersion++;logs=[];sniffUnsaved=false;sniffOnce.clear();startTime=performance.now();showLog(true);};
 // Every screen sends through this method, so the outgoing side is recorded in one place.
 if(window.MIDIOutput){const send=MIDIOutput.prototype.send;MIDIOutput.prototype.send=function(data,...rest){let result=send.call(this,data,...rest);recordMidi('out',this,Array.from(data));return result;};}
 let midiDeviceSignature='',midiPending=null,midiSelectionInitialized=false,outputSelectionInitialized=false;
@@ -696,9 +812,11 @@ function selectMidi(){
 }
 $('midiInput').onchange=selectMidi;
 // An interface with several sockets shows several inputs. The others are only watched, so that an organ plugged into another
-// socket is noticed: its stop switches still count, and the Physical organ tab offers to use that input.
+// socket still works: its stop switches count, its keys play and light up, and the Physical organ tab offers to use that input.
+// Keys of the Swell, Great and Pedal, and the message that releases them all.
+function isKeyMessage(b){let kind=b[0]&240;return [1,2,4].includes((b[0]&15)+1)&&(kind===128||kind===144||kind===176&&[120,123].includes(b[1]));}
 function watchOtherInputs(){
- if(midi)for(let p of midi.inputs.values())if(p!==port&&p.state!=='disconnected'&&!p.onmidimessage)p.onmidimessage=e=>{if(p===port)return;let bytes=Array.from(e.data);recordMidi('in',p,bytes);window.otherInputRx?.(p,bytes);};
+ if(midi)for(let p of midi.inputs.values())if(p!==port&&p.state!=='disconnected'&&!p.onmidimessage)p.onmidimessage=e=>{if(p===port)return;let bytes=Array.from(e.data);recordMidi('in',p,bytes);window.otherInputRx?.(p,bytes);if(isKeyMessage(bytes)){trackIncomingKeyboard(bytes);if(studioMode!=='hardware')playIncoming(bytes);}};
 }
 function refreshMidi(force=false){
  if(!midi)return;
@@ -709,6 +827,9 @@ function refreshMidi(force=false){
  midiDeviceSignature=signature;
  const input=$('hwInput'),output=$('hwOutputOverride');
  const oldIn=input.value,oldOut=output.value;
+ // When the chosen device disappears, go back to it as soon as it returns.
+ if(oldIn&&!ins.some(p=>p.id===oldIn))inputPreferenceResolved=false;
+ if(oldOut&&!outs.some(p=>p.id===oldOut))outputPreferenceResolved=false;
  // As in v022, populate the visible selectors straight from Web MIDI.
  input.replaceChildren(new Option('Select MIDI input',''));
  output.replaceChildren(new Option('Automatic',''));
@@ -763,6 +884,14 @@ function reportMidiPorts(){
  let ins=[...midi.inputs.values()].filter(p=>p.state!=='disconnected').length;
  let outs=[...midi.outputs.values()].filter(p=>p.state!=='disconnected').length;
  $('hwConnectStatus').textContent=ins||outs?'Connected. '+ins+' input(s), '+outs+' output(s).':'No MIDI ports reported by this browser. Open MIDI connection details.';
+}
+// Closes the ports of the access object in use and waits for it. Firefox has one connection per device: an old port that closes
+// after the new one was opened would cut the new one off too, and everything sent later is lost without an error.
+async function releasePorts(){
+ let old=midi?[...midi.inputs.values(),...midi.outputs.values()].filter(p=>p.connection!=='closed'||p===port||p===selectedOutputPort):[];
+ if(midi){midi.onstatechange=null;for(let p of midi.inputs.values())p.onmidimessage=null;}
+ port=null;selectedOutputPort=null;outputGeneration++;
+ await Promise.race([Promise.allSettled(old.map(p=>p.close?.())),new Promise(r=>setTimeout(r,1000))]);
 }
 let midiMonitor=null;
 function monitorMidi(){
@@ -829,7 +958,8 @@ async function connectMidi(rescan=false){
  midiPending=(async()=>{
   requireMidi();
   let wantSysex=$('midiSysex').checked;
-  if(rescan||!midi||wantSysex&&!sysex){
+  // A working connection is kept. It follows device changes by itself.
+  if(!midi||rescan&&!midiCounts()||wantSysex&&!sysex){
    let access;
    midiPermissionMessage='';
    try{access=await requestMidi(wantSysex);}
@@ -839,7 +969,7 @@ async function connectMidi(rescan=false){
     if(isFirefox)throw e; // Its refusal takes up to 13 seconds, so let the next press ask for standard MIDI.
     access=await requestMidi(false);
    }
-   if(midi)midi.onstatechange=null;
+   await releasePorts();
    midi=access;sysex=!!access.sysexEnabled;
    midiDeviceSignature='';midi.onstatechange=()=>{refreshMidi();reportMidiPorts();};
   }
@@ -964,10 +1094,24 @@ function ermBalanceApply(){
 }
 for(let id of ['ermSwellDb','ermPedalDb','ermLowDb'])$(id).oninput=ermBalanceApply;
 $('ermBalanceReset').onclick=()=>{$('ermSwellDb').value=-2;$('ermPedalDb').value=12;$('ermLowDb').value=0;ermBalanceApply();};
-function voInit(){audio();if(voBus)return;voBus=ctx.createGain();voBus.gain.value=+$('voGain').value/100;goRoute();for(let ch of [1,2,4]){let g=ctx.createGain(),trim=ctx.createGain(),eq=null;
+// The tremulant of a division: its level swings 5.5 times a second, or as fast as set under MIDI settings. Off until its gain is raised.
+const TREMULANT_HZ=5.5;
+let tremulantHz=TREMULANT_HZ;
+try{let v=+localStorage.getItem('tremulant-speed-v1');if(v>=2&&v<=9)tremulantHz=v;}catch(e){}
+function setTremulantSpeed(v){tremulantHz=v;try{localStorage.setItem('tremulant-speed-v1',String(v));}catch(e){}goTremulants();window.aeTremulants?.();}
+function tremulantLfo(ch){if(voLfo[ch])return;let l=ctx.createOscillator(),a=ctx.createGain();l.frequency.value=tremulantHz;a.gain.value=0;l.connect(a).connect(divisionBus(ch).gain);l.start();a.rate=l.frequency;voLfo[ch]=a;}
+// The volume. Pleno is played 4.4 dB lower, because full chords on so many stops would otherwise overload and distort.
+let plenoOn=false;
+const voLevel=()=>+$('voGain').value/100*(plenoOn?.6:1);
+// Auto Bass: while no pedal is down, the lowest key on the Great plays the pedal too, as far up as a pedalboard goes.
+function autoBassKey(held){
+ let low=128;for(let k of held){let [ch,n]=k.split(':').map(Number);if(ch===4)return null;if(ch===2&&n<low)low=n;}
+ return low<=65?'4:'+low:null;
+}
+function voInit(){audio();if(voBus)return;voBus=ctx.createGain();voBus.gain.value=voLevel();goRoute();for(let ch of [1,2,4]){let g=ctx.createGain(),trim=ctx.createGain(),eq=null;
  g.connect(trim);
  if(ch===4){eq=ctx.createBiquadFilter();eq.type='lowshelf';eq.frequency.value=65;eq.gain.value=0;trim.connect(eq).connect(voBus);}else trim.connect(voBus);
- ermTrimNodes[ch]={g:trim,eq};voDiv[ch]=g;if(ch!==4){let l=ctx.createOscillator(),a=ctx.createGain();l.frequency.value=5.5;a.gain.value=0;l.connect(a).connect(g.gain);l.start();a.rate=l.frequency;voLfo[ch]=a;}}ermBalanceApply();initDcsTables();window.measureErm?.();}
+ ermTrimNodes[ch]={g:trim,eq};voDiv[ch]=g;if(ch!==4)tremulantLfo(ch);}ermBalanceApply();initDcsTables();window.measureErm?.();}
 function voRelease(id,hard=false){let v=voSound.get(id);if(!v)return;voSound.delete(id);
  if(v.panNode){let p=v.panNode;setTimeout(()=>{try{p.disconnect();}catch{}},hard?30:Math.ceil((v.release+.1)*1000));}if(v.worklet){v.worklet.port.postMessage({type:hard?'kill':'off',id:v.tableId});return;}if(hard){for(let {o,g,extra=[]} of v.nodes){try{o.stop();o.disconnect();g.disconnect();extra.forEach(q=>{if(q.stop)q.stop();q.disconnect();});}catch{}}}else releaseVoice(v,ctx.currentTime);}
 // GrandOrgue plain-text ODF importer. Audio remains in the selected local folder.
@@ -995,6 +1139,16 @@ function goUpdateBass(){
 }
 $('goBassBoost').oninput=goUpdateBass;
 
+// RO and Barok on a sampled organ: its recordings stay the same, so the sound is made warmer or brighter.
+let toneIn=null,toneOut=null;
+function toneFilters(){
+ if(!toneIn){toneIn=ctx.createBiquadFilter();toneIn.type='lowshelf';toneIn.frequency.value=250;toneOut=ctx.createBiquadFilter();toneOut.type='highshelf';toneOut.frequency.value=2200;toneIn.connect(toneOut);}
+ setTone();voBus.connect(toneIn);return toneOut;
+}
+function setTone(){
+ if(!toneIn)return;let [low,high]=({ro:[1.5,-6],barok:[-1,4]})[window.intonation?.now()]||[0,0];
+ toneIn.gain.setTargetAtTime(low,ctx.currentTime,.03);toneOut.gain.setTargetAtTime(high,ctx.currentTime,.03);
+}
 function goRoute(){
  ermBalanceApply();
  if(!voBus||!ctx)return;
@@ -1014,7 +1168,7 @@ function goRoute(){
   goOutput.connect(goMeter).connect(goLimiter).connect(goGuard).connect(analyser);
  }
  goOutput.gain.value=10**(Number($('goTrimDb').value)/20);
- voBus.connect(goOutput);
+ toneFilters().connect(goOutput);
 }
 function goUpdateLevel(){
  if(!goActive||!goMeter)return;
@@ -1600,7 +1754,7 @@ function goDefinition(file){
      },imageOff:sw?.imageoff?resolve(sw.imageoff):null,imageOn:sw?.imageon?resolve(sw.imageon):null});
    }
   }
-  // Tremulants that only modulate the level can be imitated; recorded ones cannot. The two main manuals have a tremulant circuit.
+  // Tremulants that only modulate the level can be imitated. A manual without one of these gets the app's own tremulant, see addControls.
   for(let m of manuals)for(let j=1;j<=goNum(m.x.numberoftremulants,0);j++){
    let x=sec.get('tremulant'+goIndex(goNum(m.x['tremulant'+goIndex(j)],-1))),from=manualChannels.get(m.id);
    if(!x||/wave/i.test(x.tremulanttype||'')||![1,2].includes(from))continue;
@@ -1681,8 +1835,9 @@ async function goSound(st,n){
 const goBalance=()=>Balance.calibrate('organ',goOrgan.stops,goSound);
 function goRefresh(){
  if(!goActive||!goOrgan||!ctx)return;
- let want=new Map();
- for(let key of goCoupledKeys(goHeld,goOrgan.couplers||[])){
+ let want=new Map(),couplers=goOrgan.couplers||[];
+ let bass=couplers.some(c=>c.autoBass&&c.on)?autoBassKey(goHeld):null;
+ for(let key of goCoupledKeys(bass?[...goHeld,bass]:goHeld,couplers)){
   let [ch,n]=key.split(':').map(Number);
   for(let st of goOrgan.stops)if(st.on&&st.ready&&st.ch===ch)for(let ref of st.refs){
    let offset=n-st.first-(ref.firstKey-1);
@@ -1722,8 +1877,10 @@ function goFreeMemory(){
  for(let st of goOrgan.stops)if(st.ready&&!st.on&&keys(st).some(k=>!goSounds.has(k)))st.ready=false;
 }
 function goTremulants(){
- for(let ch of [1,2])if(voLfo[ch]){let t=goActive&&(goOrgan.couplers||[]).find(c=>c.tremulant&&c.on&&c.from===ch);
-  voLfo[ch].rate.setTargetAtTime(t?1000/t.period:5.5,ctx.currentTime,.05);voLfo[ch].gain.setTargetAtTime(t?t.depth/200:0,ctx.currentTime,.15);}
+ if(!voBus)return;
+ let on=goActive?(goOrgan.couplers||[]).filter(c=>c.tremulant&&c.on):[];for(let t of on)tremulantLfo(t.from);
+ for(let ch of Object.keys(voLfo).map(Number)){let t=on.find(c=>c.from===ch);
+  voLfo[ch].rate.setTargetAtTime((t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ,ctx.currentTime,.05);voLfo[ch].gain.setTargetAtTime(t?t.depth/200:!goActive&&voEnabled&&voState(ch===1?75:ch===2?60:-1)?.15:0,ctx.currentTime,.15);}
 }
 // The loops are part of the prepared sounds, so a change loads the stops again.
 $('goSmooth').onchange=()=>{
@@ -1812,7 +1969,7 @@ function goDraw(){
  }
  if(goOrgan.couplers?.length){
   let group=document.createElement('div');group.className='stopGroup';
-  let title=document.createElement('h3');title.textContent=goOrgan.couplers.some(c=>c.tremulant)?'Couplers and tremulants':'Couplers';group.append(title);
+  let title=document.createElement('h3');title.textContent=goOrgan.couplers.some(c=>c.tremulant)?'Couplers, tremulants':'Couplers';group.append(title);
   let grid=document.createElement('div');grid.className='stopGrid';group.append(grid);
   for(let c of goOrgan.couplers){
    let b=document.createElement('button');b.className='stopTile';b.dataset.family='control';
@@ -1876,7 +2033,7 @@ $('goUse').onclick=async()=>{
 $('goBack').onclick=goReturn;
 $('goClear').onclick=()=>{goSilence();for(let b of $('goStops').querySelectorAll('button')){if(b.getAttribute('aria-pressed')==='true')b.click();}};
 
-function voReset(){window.aeClear?.();goSilence();voHeld.clear();for(let id of [...voSound.keys()])voRelease(id,true);if(voBus){voBus.gain.cancelScheduledValues(ctx.currentTime);voBus.gain.setValueAtTime(0,ctx.currentTime);voBus.gain.setTargetAtTime(+$('voGain').value/100,ctx.currentTime,.01);}voReport();}
+function voReset(){window.aeClear?.();goSilence();voHeld.clear();for(let id of [...voSound.keys()])voRelease(id,true);if(voBus){voBus.gain.cancelScheduledValues(ctx.currentTime);voBus.gain.setValueAtTime(0,ctx.currentTime);voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.01);}voReport();}
 function voReport(){$('voStatus').textContent=voHeld.size||voSound.size?voHeld.size+' keys · '+voSound.size+' pipes sounding':'Ready';}
 // Voice data, voicing point and options for one stop and key.
 function voVoice(st,n,base){
@@ -1885,13 +2042,13 @@ function voVoice(st,n,base){
  if(st.ch===4&&st.pedalRows>8)v=Math.max(1,Math.min(15,Math.floor((n-36)/2)+1));
  return {a,v,opt:{...base,dcs:true,legacy:false,limitMapping:st.ch===4?'pedal8':'manual'}};
 }
-function voReconcile(){if(!voEnabled)return;let target=new Set(voHeld);for(let k of voHeld){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}if(voState(40)&&![...voHeld].some(k=>k.startsWith('4:'))){let ns=[...voHeld].filter(k=>k.startsWith('2:')).map(k=>+k.split(':')[1]);if(ns.length){let n=Math.min(...ns);if(n<=65){target.add('4:'+n);if(voState(38))target.add('2:'+n);if(voState(39)||voState(38)&&voState(59))target.add('1:'+n);}}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=256)continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);voReport();}
+function voReconcile(){if(!voEnabled)return;let bass=voState(40)?autoBassKey(voHeld):null,target=new Set(voHeld);if(bass)target.add(bass);for(let k of [...target]){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=256)continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);voReport();}
 function voSet(st,on){st.on=on;st.check.checked=on;voReconcile();}
 // Listing the whole library in every stop is slow, so the lists are filled when the assignment panel is open.
 function voSelect(st,full=$('voStops').parentElement.open){let sel=st.select;sel.replaceChildren();if(!st.entry)sel.append(new Option('Unassigned',''));for(let x of full?library:library.filter(x=>x===st.entry)){let o=document.createElement('option');o.value=x.id;o.textContent=x.path;sel.append(o);}if(st.entry&&!library.includes(st.entry)){let o=document.createElement('option');o.value='custom';o.textContent=st.entry.path;sel.append(o);sel.value='custom';}else if(st.entry)sel.value=st.entry.id;if(document.body.dataset.studioMode==='virtual')nameTile(st);}
 for(let ch of [4,2,1]){let col=document.createElement('div');let h=document.createElement('h3');h.textContent={4:'Pedal',2:'Great',1:'Swell'}[ch];col.append(h);for(let st of voStops.filter(x=>x.ch===ch)){let row=document.createElement('div');row.style.marginBottom='9px';let label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';st.check=check;check.onchange=()=>voSet(st,check.checked);label.append(check,document.createTextNode(' '+st.name));row.append(label);if(st.file){let sel=document.createElement('select');sel.style.width='100%';st.select=sel;voSelect(st);sel.onfocus=()=>voSelect(st,true);sel.onchange=()=>{let x=library.find(x=>x.id===sel.value);if(x){st.entry=x;st.cached=null;nameTile(st);}};row.append(sel);let edit=document.createElement('button');edit.textContent='Edit';edit.onclick=()=>choose(st.entry);let apply=document.createElement('button');apply.textContent='Apply edited voice';apply.onclick=()=>{st.entry={path:'Custom / '+st.name,data:to64(encode(words))};st.cached=null;voSelect(st);};row.append(edit,apply);}col.append(row);} $('voStops').append(col);}
 $('voStops').parentElement.addEventListener('toggle',()=>{for(let st of voStops)if(st.select)voSelect(st);});
-$('voEnable').onclick=()=>{if(voEnabled){voReset();voEnabled=false;}else{hpStop();voInit();stopAll();voEnabled=true;} $('voEnable').textContent=voEnabled?'Disable virtual organ':'Enable virtual organ';voReport();};$('voPanic').onclick=()=>{voReset();panic();};$('voClear').onclick=()=>{for(let st of voStops){st.on=false;st.check.checked=false;}voReconcile();};$('voGain').oninput=()=>{let v=+$('voGain').value;$('voGainText').textContent=v+'%';if(voBus)voBus.gain.setTargetAtTime(v/100,ctx.currentTime,.02);};
+$('voEnable').onclick=()=>{if(voEnabled){voReset();voEnabled=false;}else{hpStop();voInit();stopAll();voEnabled=true;} $('voEnable').textContent=voEnabled?'Disable virtual organ':'Enable virtual organ';voReport();};$('voPanic').onclick=()=>{voReset();panic();};$('voClear').onclick=()=>{for(let st of voStops){st.on=false;st.check.checked=false;}voReconcile();};$('voGain').oninput=()=>{let v=+$('voGain').value;$('voGainText').textContent=v+'%';if(voBus)voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.02);};
 $('voSave').onclick=()=>download(JSON.stringify({format:'Eminent virtual organ v1',gain:+$('voGain').value,ermBalance:{swell:+$('ermSwellDb').value,pedal:+$('ermPedalDb').value,low:+$('ermLowDb').value},stops:voStops.map(st=>({cc:st.cc,on:st.on,entry:st.entry?{path:st.entry.path,data:st.entry.data}:null}))},null,2),'Organ-Studio-setup.json','application/json');$('voLoad').onclick=()=>$('voFile').click();$('voFile').onchange=async()=>{try{let p=JSON.parse(await $('voFile').files[0].text());if(p.format!=='Eminent virtual organ v1'||!Array.isArray(p.stops))throw Error('Invalid setup');let updates=voStops.map(st=>{let x=p.stops.find(x=>x.cc===st.cc);if(!x||typeof x.on!=='boolean'||(st.file&&!x.entry))throw Error('Incomplete setup');if(st.file)decode(from64(x.entry.data));return [st,x];});voReset();for(let [st,x] of updates){st.on=x.on;st.check.checked=x.on;if(st.file){st.entry=x.entry;st.cached=null;voSelect(st);}}$('voGain').value=Math.max(0,Math.min(800,Number(p.gain)||0));$('voGain').oninput();if(p.ermBalance){for(let [key,id,min,max] of [['swell','ermSwellDb',-24,24],['pedal','ermPedalDb',-24,24],['low','ermLowDb',0,18]]){let v=Number(p.ermBalance[key]);if(Number.isFinite(v))$(id).value=Math.max(min,Math.min(max,v));}ermBalanceApply();}voReconcile();paintStops();voReport();}catch(e){status(e.message,true);}finally{$('voFile').value='';}};
 function voMidi(bytes){if(!voEnabled)return false;if((bytes[0]&240)===144&&bytes[2]){audio();setTimeout(()=>window.explainSilence?.((bytes[0]&15)+1),60);}if($('virtualSource')?.value==='ae')return window.aeMidi?.(bytes)??true;if(goActive){if((bytes[0]&255)===180&&window.routeVirtualPhysical){window.routeVirtualPhysical(bytes[1],bytes[2]>0);return true;}return goMidi(bytes);}let cmd=bytes[0]&240,ch=(bytes[0]&15)+1,n=bytes[1],val=bytes[2];if(cmd===176&&ch===5){if(window.routeVirtualPhysical)window.routeVirtualPhysical(n,val>0);else {let st=voStops.find(x=>x.cc===n);if(st)voSet(st,val>0);}return true;}if([1,2,4].includes(ch)){if(cmd===144&&val)voHeld.add(ch+':'+n);else if(cmd===128||cmd===144)voHeld.delete(ch+':'+n);else if(cmd===176&&[120,123].includes(n)){for(let k of [...voHeld])if(k.startsWith(ch+':'))voHeld.delete(k);}else return true;voReconcile();}return true;}
 window.addEventListener('blur',()=>{if(voEnabled&&hpTimer===null)voReset();});
@@ -1991,6 +2148,7 @@ function loadHardwareMap(data){
  for(let x of parsed)learnedHardwareStops.set(x.cc,x);
 }
 function saveHardwareMap(){
+ forgetSniffNames();
  try{localStorage.setItem(learnStorage,JSON.stringify(hardwareMapData()));}catch(e){$('learnStatus').textContent='Browser storage unavailable. Export your learned stops.';}
 }
 function hardwareMapData(){return {format:'Eminent hardware stop map v1',stops:[...learnedHardwareStops.values()].filter(p=>p.on&&p.off&&p.on.join()!==p.off.join())};}
@@ -1999,6 +2157,7 @@ const wholePair=p=>!!(p&&p.on&&p.off&&p.on.join()!==p.off.join());
 // The stop that a message from the organ belongs to, as [number, on], or null. A learned message counts first. A learned
 // switch that now sends another value, or one of which only one direction was learned, is still recognised.
 function stopOfMessage(b){
+ if(isKeyMessage(b))return null; // A key is never a stop, even if it was taught as one by mistake.
  let key=b.join(),exact=[];
  for(let [cc,p] of learnedHardwareStops)if(wholePair(p)){if(key===p.on.join())exact.push([cc,true]);else if(key===p.off.join())exact.push([cc,false]);}
  if(exact.length)return exact.length===1?exact[0]:null;
@@ -2873,7 +3032,7 @@ function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1
 function processor(){
  class AeolusPipes extends AudioWorkletProcessor{
   constructor(){
-   super();this.voices=new Map();this.plans=new Map();
+   super();this.voices=new Map();this.plans=new Map();this.tremulants=new Map();
    this.air=Float32Array.from({length:65536},()=>Math.random()*2-1);this.y=new Float32Array(128);this.at=new Int32Array(128);this.part=new Float32Array(128);
    this.ahead=[];this.size=0;this.port.onmessage=e=>this.receive(e.data);
   }
@@ -2885,11 +3044,12 @@ function processor(){
      let gone=this.voices.keys().next().value;for(let [id,v] of this.voices)if(v.off){gone=id;break;}
      this.voices.delete(gone);
     }
-    this.voices.set(x.id,{off:false,level:x.level??plan.level,ranks:plan.ranks.map(p=>this.start(p))});
+    this.voices.set(x.id,{off:false,division:x.division,level:x.level??plan.level,ranks:plan.ranks.map(p=>this.start(p))});
    }}else if(m.type==='off'){for(let id of m.ids||[m.id]){let v=this.voices.get(id);if(v)v.off=true;}}
    else if(m.type==='plan')this.plans.set(m.key,m.plan);
    else if(m.type==='forget'){if(m.key===undefined)this.plans.clear();else this.plans.delete(m.key);}
    else if(m.type==='clear')this.voices.clear();
+   else if(m.type==='tremulant'){let t=this.tremulants.get(m.division);if(t){t.goal=m.depth;t.hz=m.hz;}else if(m.depth)this.tremulants.set(m.division,{goal:m.depth,hz:m.hz,depth:0,phase:0,ahead:null});}
   }
   start(p){
    let lag=Math.round(p.lag*sampleRate),period=sampleRate/p.freq,damping=1-Math.exp(-8*Math.PI/period);
@@ -2966,14 +3126,25 @@ function processor(){
   process(inputs,outputs){
    let [l,r]=outputs[0];if(!r)return true;
    let size=l.length;
-   if(this.size!==size){this.size=size;this.ahead=[0,1].map(()=>new Float32Array(size+256));if(this.y.length<size){this.y=new Float32Array(size);this.at=new Int32Array(size);this.part=new Float32Array(size);}}
+   if(this.size!==size){this.size=size;this.ahead=[0,1].map(()=>new Float32Array(size+256));for(let t of this.tremulants.values())t.ahead=null;if(this.y.length<size){this.y=new Float32Array(size);this.at=new Int32Array(size);this.part=new Float32Array(size);}}
+   for(let t of this.tremulants.values())t.ahead=t.ahead||[0,1].map(()=>new Float32Array(size+256));
    for(let [id,v] of this.voices){
+    let into=this.tremulants.get(v.division)?.ahead||this.ahead;
     let ranks=v.ranks,kept=0;
-    for(let i=0;i<ranks.length;i++)if(this.render(ranks[i],v.off,v.level,size,this.ahead))ranks[kept++]=ranks[i];
+    for(let i=0;i<ranks.length;i++)if(this.render(ranks[i],v.off,v.level,size,into))ranks[kept++]=ranks[i];
     ranks.length=kept;if(!kept)this.voices.delete(id);
    }
    // What arrives later than this block waits at the front for the next one.
-   [l,r].forEach((out,i)=>{let a=this.ahead[i];out.set(a.subarray(0,size));a.copyWithin(0,size);a.fill(0,Math.max(256,a.length-size));});
+   let shift=a=>{a.copyWithin(0,size);a.fill(0,Math.max(256,a.length-size));};
+   [l,r].forEach((out,i)=>{let a=this.ahead[i];out.set(a.subarray(0,size));shift(a);});
+   // A division with its tremulant on swings in level, usually 5.5 times a second. The swing grows and fades within a few tenths of a second.
+   let ease=1-Math.exp(-1/(.15*sampleRate));
+   for(let [division,t] of this.tremulants){
+    let [a,b]=t.ahead,turn=(t.hz||5.5)/sampleRate;
+    for(let i=0;i<size;i++){t.depth+=ease*(t.goal-t.depth);t.phase+=turn;if(t.phase>=1)t.phase-=1;let g=1+t.depth*Math.sin(2*Math.PI*t.phase);l[i]+=g*a[i];r[i]+=g*b[i];}
+    shift(a);shift(b);
+    if(!t.goal&&t.depth<1e-5){for(let i=0;i<256;i++){this.ahead[0][i]+=a[i];this.ahead[1][i]+=b[i];}this.tremulants.delete(division);}
+   }
    return true;
   }
  }
@@ -3221,6 +3392,22 @@ const OrganStops=(()=>{
   return own?items.flatMap((x,j)=>key(x)===own?[j]:[]):[i];
  }
  const wholeName=name=>/\d/.test(name)?String(name).replace(/\s*\b(bass?|dis[ck]?k?ant|desc\w*|treble)\b/i,'').trim():name;
+ // Organo pleno: a full, clear sound instead of every stop at once. Each division gets one stop per pitch from 8' to 2', principals
+ // first, with one mixture and a trumpet; the Great and the pedal also a 16', the pedal a 16' reed. Celestes, solo reeds, cornets,
+ // thirds and fifths, doubled stops and 32' stay out, because they blur or colour the chord.
+ describe.pleno=function(items){
+  let out=new Set(),facts=items.map((x,i)=>({i,ch:x.ch,d:describe(x.name)}));
+  let add=x=>{if(x)for(let i of halves(items,x.i))out.add(i);return !!x;};
+  for(let ch of new Set(items.map(x=>x.ch))){
+   let own=facts.filter(x=>x.ch===ch),pedal=ch===4;
+   let find=(group,foot,kinds)=>own.find(x=>x.d.group===group&&x.d.kind!=='celeste'&&(!kinds||kinds.includes(x.d.kind))&&(foot===null||x.d.foot===foot));
+   for(let foot of pedal?[16,8,4]:ch===2?[16,8,4,2]:[8,4,2])add(find('principal',foot)||find('flute',foot)||foot===8&&find('string',foot));
+   add(find('mixture',null,['mixture'])||find('mixture',null,['scharf']));
+   if(pedal)add(find('reed',16,['posaune','trumpet'])||find('reed',16,['fagotto'])||find('reed',8,['trumpet','posaune']));
+   else add(find('reed',8,['trumpet'])||find('reed',8,['posaune']));
+  }
+  return out;
+ };
  // MIDI channels for the divisions of an organ: main manual 2, swell 1, pedal 4, then the others.
  function channels(names){
   let out=names.map(n=>/ped[ai]/i.test(plain(n))?4:0),free=()=>out.map((c,i)=>c?-1:i).filter(i=>i>=0);
@@ -3292,8 +3479,31 @@ function measureErm(){
 }
 window.measureErm=measureErm;
 function voicesChanged(){measureErm();voReconcile();window.syncOrganView?.();}
+// RO and Barok, the intonation buttons. With Eminent voices each stop takes the best fitting voice from the Romantisch or Barok
+// folders of the library, and keeps its own if there is none. Neither button on: the stops have their own voices.
+let intoned=new Map(),intonationNow='';
+const ownEntry=s=>intoned.get(s)?.voice===s.entry?intoned.get(s).own:s.entry;
+window.intonation={
+ now:()=>intonationNow,
+ // Returns how many stops changed their voice, or null if the sound source has no voices to choose from.
+ set(kind){
+  let erm=source.value==='erm',picks=new Map(),targets=soundStops.filter(s=>!s.custom);
+  if(erm&&kind){
+   let pool=library.filter(x=>(kind==='ro'?/romant/i:/baro[ck]/i).test(x.path.split('/').slice(0,-1).join('/')));
+   OrganStops.chooseFiles(targets,pool.map(matchFile),'',.7).forEach((m,i)=>{if(m.pick)picks.set(targets[i],m.pick.f.entry);});
+   if(!picks.size)return 0;
+  }
+  let changed=intoned.size>0||picks.size>0;
+  for(let [s,{own,voice}] of intoned)if(s.entry===voice)setVoice(s,own);
+  intoned.clear();intonationNow=kind;
+  for(let [s,voice] of picks){intoned.set(s,{own:s.entry,voice});setVoice(s,voice);}
+  if(changed){for(let id of [...voSound.keys()])voRelease(id);voicesChanged();if(!$('ermReview').hidden)drawVoices();}
+  setTone();window.aeRevoice?.();
+  return erm?picks.size:null;
+ }
+};
 function keepVoices(){
- try{localStorage.setItem(voiceStore,JSON.stringify(soundStops.filter(s=>s.entry&&!s.custom).map(s=>[s.cc,s.entry.path,s.entry.data])));}
+ try{localStorage.setItem(voiceStore,JSON.stringify(soundStops.map(s=>[s,ownEntry(s)]).filter(([s,entry])=>entry&&!s.custom).map(([s,entry])=>[s.cc,entry.path,entry.data])));}
  catch(e){$('ermImportStatus').textContent+=' The browser could not keep them for the next start. Use Save organ setup.';}
 }
 function forgetVoices(){try{localStorage.removeItem(voiceStore);}catch(e){}}
@@ -3312,7 +3522,7 @@ function drawVoices(){
 }
 // A few hand-picked files must fit well; a whole folder also fills stops with the nearest thing it has.
 function matchVoices(collection='',least=.42){
- let targets=soundStops.filter(s=>!s.custom);
+ let targets=soundStops.filter(s=>!s.custom);window.intonation.set('');
  voiceUndo??=targets.map(s=>s.entry);
  voiceMatches=OrganStops.chooseFiles(targets,voicePool.map(matchFile),collection,least);
  let count=0,exact=0;voReset();
@@ -3328,6 +3538,7 @@ function startMatch(pool,least){
  $('ermCollection').parentElement.hidden=dirs.size<2;
  matchVoices('',least);
 }
+window.loadVoiceFiles=loadVoiceFiles;
 async function loadVoiceFiles(files,folder){
  let status=$('ermImportStatus'),pool=[],bad=0,unread=0,known=new Map(library.map(x=>[x.path,x]));
  files=[...files].filter(f=>/\.erm$/i.test(f.name)&&!f.name.startsWith('._'));
@@ -3354,8 +3565,8 @@ for(let [id,folder] of [['ermFolder',true],['ermFiles',false]])$(id).onchange=as
  try{await loadVoiceFiles($(id).files,folder);}catch(e){$('ermImportStatus').textContent=e.message;}finally{$(id).value='';}};
 $('ermMatchLibrary').hidden=!library.length;$('ermMatchLibrary').onclick=()=>startMatch(library.slice(),.42);
 $('ermCollection').onchange=()=>matchVoices($('ermCollection').value);
-$('ermUndo').onclick=()=>{if(!voiceUndo)return;voReset();soundStops.filter(s=>!s.custom).forEach((s,i)=>setVoice(s,voiceUndo[i]));voicesChanged();keepVoices();drawVoices();$('ermImportStatus').textContent='Your previous voices are back.';};
-$('ermStandard').onclick=()=>{voReset();for(let [s,entry] of standardVoices)setVoice(s,entry);voicesChanged();forgetVoices();drawVoices();$('ermImportStatus').textContent='The standard voices are back.';};
+$('ermUndo').onclick=()=>{if(!voiceUndo)return;window.intonation.set('');voReset();soundStops.filter(s=>!s.custom).forEach((s,i)=>setVoice(s,voiceUndo[i]));voicesChanged();keepVoices();drawVoices();$('ermImportStatus').textContent='Your previous voices are back.';};
+$('ermStandard').onclick=()=>{window.intonation.set('');voReset();for(let [s,entry] of standardVoices)setVoice(s,entry);voicesChanged();forgetVoices();drawVoices();$('ermImportStatus').textContent='The standard voices are back.';};
 try{ // Voices chosen last time.
  for(let [cc,path,data] of JSON.parse(localStorage.getItem(voiceStore))||[]){
   let s=soundStops.find(s=>s.cc===cc);if(!s)continue;decode(from64(data));
@@ -3500,15 +3711,19 @@ source.add(opt('Aeolus organ','ae'),2);
 const ae=el('section');ae.id='aeOrganPanel';ae.hidden=true;learn.after(ae);
 ae.innerHTML='<h3>Load an Aeolus organ</h3><p>Choose the unzipped folder, for example aeolus_plugin-master. The organ opens at once. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p><p><button id="aePickFolder" class="primary">Choose Aeolus folder…</button></p><details><summary>Choose separate files</summary><p>Select an organ_config.json together with its pipe files (.json or .ae0).</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeLoad">Load selected files</button></details><input id="aeFolder" type="file" webkitdirectory multiple hidden><p id="aeLoadStatus" role="status"></p><div id="aeVoicing"><h3>Aeolus voicing</h3><label>Brightness <input id="aeBright" type="range" min="-6" max="9" step="0.5" value="0"></label> <output id="aeBrightText"></output><p>Changes the overtones without making the stops louder. At zero they are as strong as in recordings of church organ pipes.</p><label>Natural variation <input id="aeVary" type="range" min="0" max="300" step="10" value="100"></label> <output id="aeVaryText"></output><p>Small differences in tuning and tone from pipe to pipe, and a slow drift in pitch. At zero every pipe is steady and even, as on an electronic organ.</p><label>Chiff <input id="aeChiff" type="range" min="0" max="400" step="10" value="100"></label> <output id="aeChiffText"></output><p>The short breath of air as a pipe starts to speak.</p><label>Attack <input id="aeOnset" type="range" min="50" max="400" step="10" value="100"></label> <output id="aeOnsetText"></output><p>How long a pipe takes to speak. 100% is quick, as on an organ with prompt speech. 400% is as slow as the measured pipes of a large church.</p><label>After key-off <input id="aeRelease" type="range" min="40" max="400" step="20" value="100"></label> <output id="aeReleaseText"></output><p>How long a pipe takes to fall silent. 100% is as long as a pipe itself needs, without the sound of the room.</p></div><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. The app has its own sound engine for the pipe models: overtones, speech, tuning, chiff and position of the pipes follow the files. Tremulants, swell expression and the plugin\'s reverb are not reproduced.</p>';
 const C=AeOrganCore;
-let organ=null,models=new Map(),on=new Set(),links=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,ready=new Map(),planCount=0,selected=[];
+let organ=null,models=new Map(),on=new Set(),links=new Set(),controls=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,ready=new Map(),planCount=0,selected=[];
 const stopKey=(d,i)=>d+':'+i;
+// A tremulant for each manual division and one Auto Bass in the pedal. Their keys are 'tremulant:division' and 'bass'.
+function controlsOf(di){return channels[di]!==4?[{key:'tremulant:'+di,name:'Tremulant',coupler:'trem:'+channels[di]}]:channels.indexOf(4)===di&&channels.includes(2)?[{key:'bass',name:'Auto Bass',coupler:'bass'}]:[];}
+function applyTremulants(){if(node&&organ)organ.divisions.forEach((d,di)=>node.port.postMessage({type:'tremulant',division:di,depth:channels[di]!==4&&controls.has('tremulant:'+di)?.15:0,hz:tremulantHz}));}
+window.aeTremulants=applyTremulants;
 function blank(){return {divisions:[{name:'Great',stops:[]},{name:'Swell',stops:[]},{name:'Pedal',stops:[]}]};}
 let built=null;
 function initState(x,m){
  built=x;x=fitAeolus(x);
  if(node)node.port.postMessage({type:'clear'});held.clear();sounding.clear();
- organ=x;models=m;on=new Set();links=new Set();physical=new Map();
- channels=OrganStops.channels(x.divisions.map(d=>d.name));autoAssign();restoreMap();render();refreshMapping();forgetPlans();measureAeolus();applySwitches(true);
+ organ=x;models=m;on=new Set();links=new Set();controls=new Set();physical=new Map();
+ channels=OrganStops.channels(x.divisions.map(d=>d.name));applyTremulants();autoAssign();restoreMap();render();refreshMapping();forgetPlans();measureAeolus();applySwitches(true);
 }
 function render(){
  let box=$('aeDivisions');box.replaceChildren();$('aeAddDiv').replaceChildren();
@@ -3516,7 +3731,7 @@ function render(){
  let sections=[];
  organ.divisions.forEach((d,di)=>{
   $('aeAddDiv').add(opt(d.name,di));let section=el('fieldset'),legend=el('legend',d.name);section.append(legend);
-  let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;autoAssign();restoreMap();refreshMapping();};label.append(sel);section.append(label);
+  let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;applyTremulants();autoAssign();restoreMap();refreshMapping();render();};label.append(sel);section.append(label);
   for(let [si,s] of stopOrder([...(d.stops||[]).entries()],([,s])=>s.tablet?.name||s.name.replace(/\n/g,' '))){
    let k=stopKey(di,si),needed=C.required({divisions:[{stops:[s]}]}),missing=needed.filter(p=>!models.has(p));
    let row=el('div'),b=el('button',s.name.replace(/\n/g,' '));row.className='aeStopRow';b.className='stopTile';stopFace(b,s.name);ownName(b,s);b.classList.toggle('active',on.has(k));b.setAttribute('aria-pressed',String(on.has(k)));
@@ -3526,6 +3741,10 @@ function render(){
    let l=el('label',' Physical stop '),m=el('select');m.add(opt('Unassigned',''));
    for(let st of soundStops)m.add(opt(stopLabel(st),st.cc));m.value=physical.get(k)||'';
    m.onchange=()=>{m.value?physical.set(k,+m.value):physical.delete(k);};l.append(m);l.hidden=true;row.append(l);section.append(row);
+  }
+  for(let {key,name} of controlsOf(di)){
+   let row=el('div'),b=el('button',name);row.className='aeStopRow';b.className='stopTile';b.dataset.family='control';b.classList.toggle('active',controls.has(key));b.setAttribute('aria-pressed',String(controls.has(key)));
+   b.onclick=()=>{controls.has(key)?controls.delete(key):controls.add(key);applyTremulants();reconcile();render();};row.append(b);section.append(row);
   }
   for(let name of d.link||[]){let j=organ.divisions.findIndex(v=>v.name===name);if(j<0)continue;
    let k=di+':'+j,l=el('label'),c=el('input');c.type='checkbox';c.checked=links.has(k);c.onchange=()=>{c.checked?links.add(k):links.delete(k);reconcile();};
@@ -3585,8 +3804,9 @@ function makePlan(refs,stop,n,ch){
  // The same model in two divisions stands for two sets of pipes, so each gets its own small differences.
  let pipe=[ch,stop.name||'',refs.join()].join('|'),sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
  let within=(v,most,none)=>Number.isFinite(+(v??NaN))?Math.max(0,Math.min(most,+v)):none;
- return AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100,
-  brightness:+$('aeBright').value,variation:$('aeVary').value/100,release:$('aeRelease').value/100,onset:$('aeOnset').value/100,pipe,kind:stopKind(stop,refs)});
+ let tone=({ro:{bright:-2.5,chiff:.4,onset:1.6},barok:{bright:2,chiff:1.6,onset:.8}})[window.intonation.now()]||{bright:0,chiff:1,onset:1};
+ return AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100*tone.chiff,
+  brightness:+$('aeBright').value+tone.bright,variation:$('aeVary').value/100,release:$('aeRelease').value/100,onset:$('aeOnset').value/100*tone.onset,pipe,kind:stopKind(stop,refs)});
 }
 // Calculates the voice of one key of a stop and moves it to the audio processor, where it stays. Returns its number and level.
 function getPlan(refs,stop,n,ch){
@@ -3624,10 +3844,11 @@ for(let [id,store,text] of [['aeBright','ae-brightness',v=>v?(v>0?'+':'−')+Mat
  let show=()=>{$(id+'Text').textContent=text(+slider.value);};show();
  slider.oninput=()=>{
   show();try{localStorage.setItem(store,slider.value);}catch(e){}
-  forgetPlans();strikeAgain();
+  window.aeRevoice();
  };
 }
 function strikeAgain(){if(!node||!sounding.size)return;node.port.postMessage({type:'off',ids:[...sounding.values()]});sounding.clear();reconcile();}
+window.aeRevoice=()=>{forgetPlans();strikeAgain();};
 window.aeBalance=()=>{if(source.value==='ae')strikeAgain();};
 function measureAeolus(){
  let stops=organ.divisions.flatMap((d,i)=>(d.stops||[]).map(s=>({name:s.name.replace(/\n/g,' '),ch:channels[i],s})));
@@ -3637,24 +3858,24 @@ function clear(){held.clear();sounding.clear();if(node)node.port.postMessage({ty
 window.aeClear=clear;
 window.aeDivisionInfo=()=>organ?organ.divisions.map((d,i)=>({name:d.name,ch:channels[i]})):[];
 window.aeRegistration={id:()=>organ?JSON.stringify(organ.divisions.map(d=>[d.name,(d.stops||[]).map(s=>s.name)])):'',
- get:()=>[...on,...[...links].map(k=>'link:'+k)],
- set:keys=>{on=new Set(keys.filter(k=>!k.startsWith('link:')));links=new Set(keys.filter(k=>k.startsWith('link:')).map(k=>k.slice(5)));reconcile();render();}};
+ get:()=>[...on,...[...links].map(k=>'link:'+k),...[...controls].map(k=>'control:'+k)],
+ set:keys=>{on=new Set(keys.filter(k=>!/^(link|control):/.test(k)));controls=new Set(keys.filter(k=>k.startsWith('control:')).map(k=>k.slice(8)));applyTremulants();links=new Set(keys.filter(k=>k.startsWith('link:')).map(k=>k.slice(5)));reconcile();render();}};
 function reconcile(){
  prepare();if(!node||!organ||!voEnabled)return;
- let wanted=new Map();
- for(let h of held){let [ch,n]=h.split(':').map(Number);
+ let wanted=new Map(),bass=controls.has('bass')?autoBassKey(held):null;
+ for(let h of bass?[...held,bass]:held){let [ch,n]=h.split(':').map(Number);
   channels.forEach((c,di)=>{if(c!==ch)return;
    for(let dst of C.targets(organ,di,links))for(let [si,s] of (organ.divisions[dst].stops||[]).entries()){
     let sk=stopKey(dst,si);if(!on.has(sk))continue;
-    let refs=C.refs(s,n).map(C.key).filter(k=>models.has(k));if(refs.length)wanted.set(sk+':'+n,{refs,s,n,ch:channels[dst]});
+    let refs=C.refs(s,n).map(C.key).filter(k=>models.has(k));if(refs.length)wanted.set(sk+':'+n,{refs,s,n,ch:channels[dst],dst});
    }
   });
  }
  let ended=[],notes=[];
  for(let [id,voice] of sounding)if(!wanted.has(id)){ended.push(voice);sounding.delete(id);}
  if(ended.length)node.port.postMessage({type:'off',ids:ended});
- for(let [id,{refs,s,n,ch}] of wanted)if(!sounding.has(id)){
-  try{let {key,level}=getPlan(refs,s,n,ch),voiceId=++strikeCounter;notes.push({id:voiceId,key,level:level*Balance.gain(ch)});sounding.set(id,voiceId);
+ for(let [id,{refs,s,n,ch,dst}] of wanted)if(!sounding.has(id)){
+  try{let {key,level}=getPlan(refs,s,n,ch),voiceId=++strikeCounter;notes.push({id:voiceId,key,division:dst,level:level*Balance.gain(ch)});sounding.set(id,voiceId);
   }catch(e){$('aeLoadStatus').textContent=e.message;}
  }
  // One message, so that all stops of a key start together.
@@ -3667,11 +3888,11 @@ window.aeMidi=bytes=>{
  else return true;
  reconcile();return true;
 };
-window.aePhysicalStop=(cc,value)=>{for(let [k,v] of physical)if(v===cc){let link=k.startsWith('link:'),set=link?links:on,id=link?k.slice(5):k;value?set.add(id):set.delete(id);}reconcile();render();};
-$('aeClearStops').onclick=()=>{on.clear();links.clear();reconcile();render();};
+window.aePhysicalStop=(cc,value)=>{for(let [k,v] of physical)if(v===cc){let [,kind,id]=k.match(/^(?:(link|control):)?(.*)$/),set=kind==='link'?links:kind?controls:on;value?set.add(id):set.delete(id);}applyTremulants();reconcile();render();};
+$('aeClearStops').onclick=()=>{on.clear();links.clear();controls.clear();applyTremulants();reconcile();render();};
 $('aeSaveMap').onclick=()=>{
  if(!organ)return;
- download(JSON.stringify({format:'Aeolus browser registration v1',names:organ.divisions.map(d=>[d.name,(d.stops||[]).map(s=>s.name)]),channels,on:[...on],links:[...links],physical:[...physical]},null,2),'Aeolus-registration.json','application/json');
+ download(JSON.stringify({format:'Aeolus browser registration v1',names:organ.divisions.map(d=>[d.name,(d.stops||[]).map(s=>s.name)]),channels,on:[...on],links:[...links],controls:[...controls],physical:[...physical]},null,2),'Aeolus-registration.json','application/json');
 };
 $('aeReadMap').onchange=async()=>{try{
  let f=$('aeReadMap').files[0];if(!f||!organ)throw Error('Load the organ first.');
@@ -3679,9 +3900,10 @@ $('aeReadMap').onchange=async()=>{try{
  if(x.format!=='Aeolus browser registration v1'||JSON.stringify(x.names)!==JSON.stringify(names)||
  !Array.isArray(x.channels)||x.channels.length!==names.length||x.channels.some(c=>!Number.isInteger(c)||c<1||c>16)||
  !Array.isArray(x.on)||!Array.isArray(x.links)||!Array.isArray(x.physical))throw Error('Registration does not match this organ.');
- let valid=new Set(organ.divisions.flatMap((d,i)=>[...(d.stops||[]).map((s,j)=>stopKey(i,j)),...(d.link||[]).map(n=>'link:'+i+':'+organ.divisions.findIndex(v=>v.name===n))]));
- if(x.on.some(k=>!valid.has(k)||k.startsWith('link:'))||x.physical.some(([k,v])=>!valid.has(k)||!baseStops.some(s=>s.cc===v)))throw Error('Invalid stop mapping.');
+ let valid=new Set(organ.divisions.flatMap((d,i)=>[...(d.stops||[]).map((s,j)=>stopKey(i,j)),...(d.link||[]).map(n=>'link:'+i+':'+organ.divisions.findIndex(v=>v.name===n)),'control:tremulant:'+i]).concat('control:bass'));
+ if(x.on.some(k=>!valid.has(k)||/^(link|control):/.test(k))||x.physical.some(([k,v])=>!valid.has(k)||!baseStops.some(s=>s.cc===v)))throw Error('Invalid stop mapping.');
  clear();channels=x.channels;on=new Set(x.on);links=new Set(x.links.filter(k=>{let [a,b]=String(k).split(':').map(Number);return organ.divisions[a]?.link?.includes(organ.divisions[b]?.name);}));
+ controls=new Set((Array.isArray(x.controls)?x.controls:[]).filter(k=>valid.has('control:'+k)));applyTremulants();
  physical=new Map(x.physical);render();refreshMapping();$('aeLoadStatus').textContent='Registration restored.';
  }catch(e){$('aeLoadStatus').textContent=e.message;}finally{$('aeReadMap').value='';}};
 function show(){
@@ -3693,12 +3915,12 @@ function show(){
 }
 let oldShow=source.onchange;
 // The original source selector updates the remaining panels and audio routing.
-source.onchange=()=>{oldShow();show();if(source.value==='ae'&&organ)measureAeolus();else if(source.value==='organ'&&goActive)goBalance();else measureErm();};
+source.onchange=()=>{window.intonation.set('');oldShow();show();if(source.value==='ae'&&organ)measureAeolus();else if(source.value==='organ'&&goActive)goBalance();else measureErm();};
 let oldClear=$('voClear').onclick;
 $('voClear').onclick=()=>{if(source.value==='ae')$('aeClearStops').click();else oldClear();};
 let style=el('style');style.textContent='body[data-studio-mode="virtual"][data-virtual-source="ae"] #visualStops{display:none} #aeDivisions fieldset{margin:10px 0} #aeDivisions fieldset>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0} #ermRows p{margin:5px 0}';document.head.append(style);
 
-const tablets=baseStops.filter(s=>s.file).map(s=>({cc:s.cc,ch:s.ch,name:s.name})),couplerTablets={'2:1':59,'4:2':38,'4:1':39,'trem:2':60,'trem:1':75};
+const tablets=baseStops.filter(s=>s.file).map(s=>({cc:s.cc,ch:s.ch,name:s.name})),couplerTablets={'2:1':59,'4:2':38,'4:1':39,'trem:2':60,'trem:1':75,bass:40};
 function autoMatch(name,ch){return OrganStops.pairStops([{name,ch}],tablets).get(0)?.cc??null;}
 // Give each physical stop its closest equivalent in the loaded organ. Couplers go by the divisions they join.
 function autoAssign(){
@@ -3710,7 +3932,7 @@ function autoAssign(){
 function mapKey(){return source.value==='organ'?goKey:organ?'ae-stop-map-v2:'+mappingSignature(mappingItems()):'';}
 function restoreMap(){
  let saved;try{saved=JSON.parse(localStorage.getItem(mapKey()));}catch(e){}
- if(Array.isArray(saved)){let m=new Map(saved);for(let x of mappingItems())x.set(baseStops.some(s=>s.cc===m.get(x.key))?m.get(x.key):null);}
+ if(Array.isArray(saved)){let m=new Map(saved);for(let x of mappingItems())if(m.has(x.key)||!x.added)x.set(baseStops.some(s=>s.cc===m.get(x.key))?m.get(x.key):null);}
 }
 let goMap=new Map(),goKey='';
 
@@ -3728,13 +3950,22 @@ function fit(kind,name,items){
  fitted[kind]={key,items,choices,picks};
  return tablets.flatMap(t=>picks.has(t.cc)?[{t,list:picks.get(t.cc).items}]:[]);
 }
+// Every manual has a tremulant and every organ with a pedal an Auto Bass, also if the loaded organ has none. They come last and
+// are marked as added, so that combinations and assignments saved without them stay valid.
+function addControls(o){
+ let chs=[...new Set(o.stops.map(s=>s.ch))],base={on:false,shift:0,first:0,count:0,subsequent:{},added:true},list=[];
+ for(let ch of chs)if(ch!==4&&!o.couplers.some(c=>c.tremulant&&c.from===ch))
+  list.push({...base,name:(o.stops.find(s=>s.ch===ch).division||divName[ch]||'Manual')+' Tremulant',tremulant:true,from:ch,to:ch,period:180,depth:30});
+ if(chs.includes(4)&&chs.includes(2))list.push({...base,name:'Auto Bass',autoBass:true,from:4,to:4});
+ return {...o,couplers:[...o.couplers,...list]};
+}
 window.fitSampled=o=>{
- let stops=fit('organ',o.name,o.stops);if(!ownView)return o;
+ let stops=fit('organ',o.name,o.stops);if(!ownView)return addControls(o);
  let coupler=(name,from,to)=>({name,from,to,on:false,shift:0,first:0,count:128,subsequent:{unison:true}});
- return {...o,stops:stops.map(({t,list})=>{let src=list.map(i=>o.stops[i]);
+ return addControls({...o,stops:stops.map(({t,list})=>{let src=list.map(i=>o.stops[i]);
    return {...src[0],name:list.length>1?OrganStops.wholeName(src[0].name):src[0].name,refs:src.flatMap(x=>x.refs),on:false,ready:false,loading:null,ch:t.ch,division:divName[t.ch],tablet:t};}),
   couplers:[coupler('Swell to Great',2,1),coupler('Great to Pedal',4,2),coupler('Swell to Pedal',4,1),
-   ...[2,1].map(ch=>({...(o.couplers.find(c=>c.tremulant&&c.from===ch)||{tremulant:true,from:ch,to:ch,shift:0,first:0,count:0,subsequent:{},period:180,depth:15}),name:divName[ch]+' Tremulant',on:false}))]};
+   ...[2,1].map(ch=>({...(o.couplers.find(c=>c.tremulant&&c.from===ch)||{tremulant:true,from:ch,to:ch,shift:0,first:0,count:0,subsequent:{},period:180,depth:30}),name:divName[ch]+' Tremulant',on:false}))]});
 };
 function fitAeolus(x){
  let chs=OrganStops.channels(x.divisions.map(d=>d.name)),items=x.divisions.flatMap((d,i)=>(d.stops||[]).map(s=>({name:s.name.replace(/\n/g,' '),ch:chs[i],division:d.name,s})));
@@ -3778,15 +4009,22 @@ window.organVoices={panel:voicePanel,paint:paintVoices,own:()=>ownView,count:()=
 
 const mapPanel=el('details');mapPanel.id='unifiedStopMapping';mapPanel.innerHTML='<summary>Physical stop assignments</summary><p>When you open an organ, each stop of your physical organ is given its closest equivalent by division, kind of pipe and pitch. Change any of them here. Changes are kept for this organ. Stops marked Unassigned still work on screen.</p><p id="mapSummary" role="status"></p><button id="mapAuto">Restore automatic assignments</button> <button id="mapExport">Save assignments</button> <button id="mapImport">Load assignments</button><input id="mapFile" type="file" accept=".json" hidden><div id="mapRows"></div><p id="mapStatus" role="status"></p>';learn.after(mapPanel);
 function mappingItems(){
- if(source.value==='organ')return goActive?[...goOrgan.stops,...(goOrgan.couplers||[])].map((s,i)=>({key:String(i),name:s.name,ch:s.ch??s.from,tablet:s.tablet,coupler:s.refs?null:s.tremulant?'trem:'+s.from:s.unisonOff||s.shift?'none':s.from+':'+s.to,get:()=>goMap.get(String(i))??null,set:v=>v===null?goMap.delete(String(i)):goMap.set(String(i),v)})):[];
+ if(source.value==='organ')return goActive?[...goOrgan.stops,...(goOrgan.couplers||[])].map((s,i)=>({key:String(i),name:s.name,ch:s.ch??s.from,tablet:s.tablet,added:s.added,coupler:s.refs?null:s.autoBass?'bass':s.tremulant?'trem:'+s.from:s.unisonOff||s.shift?'none':s.from+':'+s.to,get:()=>goMap.get(String(i))??null,set:v=>v===null?goMap.delete(String(i)):goMap.set(String(i),v)})):[];
  if(source.value==='ae')return organ?organ.divisions.flatMap((d,i)=>{
-  let item=(key,name,coupler=null,tablet=null)=>({key,name,ch:channels[i],coupler,tablet,get:()=>physical.get(key)??null,set:v=>v===null?physical.delete(key):physical.set(key,v)});
-  return [...(d.stops||[]).map((s,j)=>item(stopKey(i,j),s.name.replace(/\n/g,' '),null,s.tablet)),...(d.link||[]).flatMap(n=>{let j=organ.divisions.findIndex(v=>v.name===n);return j<0?[]:[item('link:'+i+':'+j,'Couple to '+n,channels[i]+':'+channels[j])];})];
+  let item=(key,name,coupler=null,tablet=null,added=false)=>({key,name,ch:channels[i],coupler,tablet,added,get:()=>physical.get(key)??null,set:v=>v===null?physical.delete(key):physical.set(key,v)});
+  return [...(d.stops||[]).map((s,j)=>item(stopKey(i,j),s.name.replace(/\n/g,' '),null,s.tablet)),...(d.link||[]).flatMap(n=>{let j=organ.divisions.findIndex(v=>v.name===n);return j<0?[]:[item('link:'+i+':'+j,'Couple to '+n,channels[i]+':'+channels[j])];}),...controlsOf(i).map(c=>item('control:'+c.key,c.name,c.coupler,null,true))];
  }):[];
  return voStops.map(s=>({key:String(s.cc),name:s.name,ch:s.ch,get:()=>s.physicalCC??null,set:v=>{s.physicalCC=v;if(s.mapSelect)s.mapSelect.value=v??'';},base:!s.custom,cc:s.cc}));
 }
-function mappingSignature(items){return JSON.stringify(items.map(x=>[x.key,x.name,x.ch]));}
-function persistGo(){let key=source.value==='erm'?'':mapKey();if(key)try{localStorage.setItem(key,JSON.stringify([...(source.value==='organ'?goMap:physical)]));}catch(e){$('mapStatus').textContent='Browser storage unavailable; export assignments.';}}
+// The stops and couplers of the Pleno button, as the combinations store them: the other manuals are coupled to the Great, and the Great to the pedal.
+window.plenoStops=()=>{
+ let items=mappingItems(),coupler=x=>x.coupler||Object.keys(couplerTablets).find(k=>source.value==='erm'&&couplerTablets[k]===x.cc);
+ let stops=items.filter(x=>!coupler(x)&&(source.value!=='erm'||voStops.some(s=>s.cc===x.cc&&s.entry))),chosen=OrganStops.describe.pleno(stops),keys=stops.filter((x,i)=>chosen.has(i)).map(x=>x.key);
+ if(keys.length)for(let x of items)if(/^(2:(?!2$|4$)\d+|4:2)$/.test(coupler(x)||''))keys.push(x.key);
+ return source.value==='ae'?keys:keys.map(Number);
+};
+function mappingSignature(items){return JSON.stringify(items.filter(x=>!x.added).map(x=>[x.key,x.name,x.ch]));}
+function persistGo(){let key=source.value==='erm'?'':mapKey();if(key)try{localStorage.setItem(key,JSON.stringify(mappingItems().filter(x=>x.added||x.get()!==null).map(x=>[x.key,x.get()])));}catch(e){$('mapStatus').textContent='Browser storage unavailable; export assignments.';}}
 function refreshMapping(){
  if(!document.getElementById('mapRows'))return;
  let items=mappingItems();
@@ -3804,7 +4042,7 @@ function refreshMapping(){
 window.initGoMapping=file=>{goMap=new Map();goKey='go-stop-map-v2:'+file.name+':'+mappingSignature(mappingItems());autoAssign();restoreMap();refreshMapping();applySwitches(true);};
 $('mapAuto').onclick=()=>{if(!confirm('Replace the current physical stop assignments?'))return;autoAssign();persistGo();refreshMapping();};
 $('mapExport').onclick=()=>{let items=mappingItems();download(JSON.stringify({format:'Organ Studio physical assignments v1',source:source.value,signature:mappingSignature(items),map:items.map(x=>[x.key,x.get()]),hardware:hardwareMapData()},null,2),'organ-stop-assignments.json','application/json');};
-$('mapImport').onclick=()=>$('mapFile').click();$('mapFile').onchange=async()=>{try{let x=JSON.parse(await $('mapFile').files[0].text()),items=mappingItems();if(x.format!=='Organ Studio physical assignments v1'||x.source!==source.value||x.signature!==mappingSignature(items)||!Array.isArray(x.map)||x.map.length!==items.length||new Set(x.map.map(a=>a[0])).size!==items.length||x.map.some(([k,v])=>!items.some(i=>i.key===k)||(v!==null&&!baseStops.some(s=>s.cc===v))))throw Error('Assignments do not match this organ.');if(x.hardware){loadHardwareMap(x.hardware);saveHardwareMap();}for(let [k,v] of x.map)items.find(i=>i.key===k).set(v);persistGo();refreshMapping();$('mapStatus').textContent='Assignments restored.';}catch(e){$('mapStatus').textContent=e.message;}finally{$('mapFile').value='';}};
+$('mapImport').onclick=()=>$('mapFile').click();$('mapFile').onchange=async()=>{try{let x=JSON.parse(await $('mapFile').files[0].text()),items=mappingItems();if(x.format!=='Organ Studio physical assignments v1'||x.source!==source.value||x.signature!==mappingSignature(items)||!Array.isArray(x.map)||items.some(i=>!i.added&&!x.map.some(a=>a[0]===i.key))||new Set(x.map.map(a=>a[0])).size!==x.map.length||x.map.some(([k,v])=>!items.some(i=>i.key===k)||(v!==null&&!baseStops.some(s=>s.cc===v))))throw Error('Assignments do not match this organ.');if(x.hardware){loadHardwareMap(x.hardware);saveHardwareMap();}for(let [k,v] of x.map)items.find(i=>i.key===k).set(v);persistGo();refreshMapping();$('mapStatus').textContent='Assignments restored.';}catch(e){$('mapStatus').textContent=e.message;}finally{$('mapFile').value='';}};
 function dispatchPhysical(cc,value){if(!voEnabled)return;switches.set(cc,value);if(source.value==='ae'){window.aePhysicalStop(cc,value);return;}if(goActive&&source.value==='organ'){[...goOrgan.stops,...(goOrgan.couplers||[])].forEach((s,i)=>{if(goMap.get(String(i))===cc&&s.on!==value)s.tile?.click();});return;}let targets=voStops.filter(s=>s.physicalCC===cc);for(let s of targets)voSet(s,value);paintStops();}
 window.routeVirtualPhysical=dispatchPhysical;
 function drawCustomTiles(){for(let g of $('visualStops').querySelectorAll('.stopFamilies')){g._layoutItems=(g._layoutItems||[]).filter(x=>!x.el.classList.contains('customVirtualTile'));}for(let st of customStops){let g=$('visualStops').querySelector('[data-division="'+({1:'swell',2:'great',4:'pedal'}[st.ch])+'"] .stopFamilies');let b=el('button',st.name);b.className='stopTile customVirtualTile';b.id='tile'+st.cc;stopFace(b,st.name);b.onclick=()=>{voInit();voEnabled=true;voSet(st,!st.on);paintStops();};g._layoutItems.push({name:st.name,el:b});}for(let g of $('visualStops').querySelectorAll('.stopFamilies'))layoutRefresh(g);paintStops();}
@@ -3841,17 +4079,36 @@ for(let box of types){
  input.onchange=()=>act('folder',{type,path:input.value});
  box.querySelector('.downloadFolder').append(label,input,button('Choose…',()=>act('choose',{type})));
 }
-// Read an installed file through the launcher only when the app needs it.
-async function remoteFiles(id){
- return (await api('files?id='+encodeURIComponent(id))).map(f=>{
+// Read a file through the launcher only when the app needs it.
+const remoteFiles=async id=>servedFiles(id,id,await api('files?id='+encodeURIComponent(id)));
+function servedFiles(id,folder,files){
+ return files.map(f=>{
   let get=async()=>{
    let r=await fetch('/files/'+id+'/'+f.path.split('/').map(encodeURIComponent).join('/'),{headers});
    if(!r.ok)throw Error('Could not read '+f.path);return r;
   };
-  return {name:f.path.split('/').pop(),webkitRelativePath:id+'/'+f.path,size:f.size,
+  return {name:f.path.split('/').pop(),webkitRelativePath:folder+'/'+f.path,size:f.size,
    text:async()=>(await get()).text(),arrayBuffer:async()=>(await get()).arrayBuffer()};
  });
 }
+// Organ folders and MIDI files open in a dialog of the launcher, which starts in the folder used last for that kind.
+// A browser does not let the page choose where its own dialog starts. It is used only if the launcher cannot show one.
+let browserDialog=false;
+window.openFromDisk=async(kind,input,pick,status,load)=>{
+ if(browserDialog){input.click();return;}
+ if(pick.disabled)return;
+ pick.disabled=true;
+ try{
+  let found=await api('open',{type:kind});
+  if(found.dialog===false){browserDialog=true;input.click();}
+  else if(!found.cancelled)await load(servedFiles(found.id,found.name,found.files));
+ }catch(e){$(status).textContent=e.message;}
+ finally{pick.disabled=false;}
+};
+const fromDisk=(kind,pick,input,status,load)=>{$(pick).onclick=()=>window.openFromDisk(kind,$(input),$(pick),status,load);};
+fromDisk('sampled','goBrowse','goFolder','goStatus',files=>{if(!files.length)throw Error('This folder is empty.');return goLoadFiles(files);});
+fromDisk('eminent','ermFolderPick','ermFolder','ermImportStatus',files=>window.loadVoiceFiles(files,true));
+fromDisk('aeolus','aePickFolder','aeFolder','aeLoadStatus',async files=>{$('aeLoadStatus').textContent='Loading…';if(await window.aeLoadFiles(files))window.showOrganView?.('console');});
 async function use(item){
  try{
   if(item.type==='eminent'){location.reload();return;}
@@ -4020,7 +4277,7 @@ details>summary{padding:8px 0}
 .viewTabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
 .viewTabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:9px 14px}.viewTabs button[aria-selected=true]{border-color:var(--accent);font-weight:650}
 #pistons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
-#pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}
+#pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}#pistons .lit,#pistons #consolePleno[aria-pressed=true],#pistons #consoleHand[aria-pressed=true],#pistons [id^=intonation-][aria-pressed=true]{background:#ffd672;color:#231a13;border-color:#a4916c}
 #pistonNote{color:var(--muted);margin-left:6px}
 #organView{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}#organView[hidden]{display:none}#organView span{color:var(--muted);margin:0 6px}#organView button{padding:6px 11px}#organView [aria-pressed=true]{background:#1f2a2f;color:#fff;border-color:#1f2a2f}
 #organVoices .voiceColumns,#ermReview .voiceColumns,#mapRows.voiceColumns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px 20px;align-items:start}.voiceColumns>div{display:grid;gap:8px;min-width:0}.voiceColumns h4{margin:0;padding-bottom:4px;border-bottom:1px solid var(--line);font-size:14px}#organVoices .voiceColumns label,#ermReview .voiceColumns label,#mapRows.voiceColumns label{display:block;font-size:13px}.voiceColumns select,#mapRows.voiceColumns select{display:block;width:100%;max-width:none;margin:3px 0 0}#mapRows.voiceColumns{margin-top:12px}.voiceColumns .match{margin-left:6px}
@@ -4036,7 +4293,10 @@ body:not([data-virtual-source=organ]) [data-for=organ],body:not([data-virtual-so
 body[data-studio-mode=settings] .layout{grid-template-columns:minmax(0,1fr)}
 #performancePanel #visualStops{margin:10px 0}
 /* MIDI sniffer */
-#sniffText{width:190px}
+#sniffText{width:190px}#sniffStops{margin:8px 0}#sniffStatus:empty,#sniffFound:empty{display:none}
+#sniffPairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:4px 20px}#sniffPairs label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-variant-numeric:tabular-nums}
+.sniffScroll td button{padding:1px 8px;font-size:12px}.sniffScroll table:not(.once) .times{display:none}
+.sniffScroll tr.fresh{animation:sniffFresh 1.5s ease-out}@keyframes sniffFresh{from{background:#ffe9a8}}@media(prefers-reduced-motion:reduce){.sniffScroll tr.fresh{animation:none}}
 .sniffScroll{max-height:min(60vh,560px);overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:6px}
 .sniffScroll table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .sniffScroll th{position:sticky;top:0;background:#eef2f3;text-align:left;white-space:nowrap}.sniffScroll th,.sniffScroll td{padding:4px 10px;border-bottom:1px solid var(--line)}
@@ -4071,7 +4331,7 @@ body[data-studio-mode=settings] .layout{grid-template-columns:minmax(0,1fr)}
 .manual.pedal .key.played{background:#ffcf33!important;box-shadow:inset 0 0 0 2px #8c5c16,0 0 10px 2px #ffcf33b0}
 #mixView #balancePanel label:has(>input[type=range]){grid-template-columns:170px minmax(0,320px) minmax(0,1fr)}
 #nowPlaying{color:#fff;display:inline-flex;align-items:center;gap:8px;font-size:12px;max-width:260px;margin-left:auto}#nowPlaying[hidden]{display:none}#nowPlaying span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nowPlaying+#midiPill{margin-left:0}
-#organMessage{margin:0 0 8px}.teachBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff3cd;color:#503800;border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:13px}.teachBar[hidden]{display:none}
+#organMessage{margin:0 0 6px}#organOutput{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:12px;color:var(--muted)}#organOutput select,#organOutput button{padding:4px 8px;font-size:12px}#organOutput.missing{background:#fff3cd;color:#503800;border-radius:8px;padding:8px 12px;font-size:13px}.teachBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff3cd;color:#503800;border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:13px}.teachBar[hidden]{display:none}
 #physicalTools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}#physicalTools h2{margin:0 8px 0 0;font-size:19px}#physicalTools label{margin-left:auto;font-size:13px}
 #performancePanel #visualStops{margin:0}#performancePanel #incomingKeyStatus{margin:6px 2px 0}
 @media(max-width:620px){#visualStops,#goStops,#aeDivisions{padding:8px}}
@@ -4107,7 +4367,7 @@ const pistons=make('div',{id:'pistons'},'Combinations'),note=make('span',{id:'pi
 let setting=false;
 function goItems(){return goActive?[...goOrgan.stops,...(goOrgan.couplers||[])]:[];}
 const registration={
- id(){let m=source.value;return 'organ-pistons-v1:'+(m==='organ'?'organ:'+(goActive?goOrgan.name+':'+goItems().map(s=>s.name).join('|'):''):m==='ae'?'ae:'+window.aeRegistration.id():'console');},
+ id(){let m=source.value;return 'organ-pistons-v1:'+(m==='organ'?'organ:'+(goActive?goOrgan.name+':'+goItems().filter(s=>!s.added).map(s=>s.name).join('|'):''):m==='ae'?'ae:'+window.aeRegistration.id():'console');},
  loaded(){return source.value==='organ'?goActive:source.value==='ae'?!!window.aeRegistration.id():true;},
  get(){return source.value==='organ'?goItems().flatMap((s,i)=>s.on?[i]:[]):source.value==='ae'?window.aeRegistration.get():voStops.filter(s=>s.on).map(s=>s.cc);},
  set(keys){
@@ -4124,10 +4384,44 @@ for(let i=1;i<=8;i++){let b=make('button',{textContent:i,onclick:()=>{
  if(!registration.loaded()){note.textContent='Load an organ first.';return;}
  let id=registration.id(),saved=store.get(id)||{};
  if(setting){saved[i]=registration.get();let ok=store.set(id,saved);arm(false);note.textContent=ok?'Saved to '+i+'.':'This browser does not allow saving.';paintPistons();}
- else if(Array.isArray(saved[i])){registration.set(saved[i]);note.textContent='';}
+ else if(Array.isArray(saved[i])){if(recalled?.id!==id)recalled={id,hand:registration.get()};recalled.piston=i;registration.set(saved[i]);note.textContent='';paintButtons();}
  else note.textContent='Combination '+i+' is empty.';
 }});b.dataset.piston=i;b.setAttribute('aria-label','Combination '+i);pistons.append(b);}
-pistons.append(make('button',{id:'consoleCancel',textContent:'Cancel all stops',onclick:()=>{if(source.value==='organ')$('goClear').click();else $('voClear').click();paintStops();say('');}}),note);
+// The buttons below the keys of an Eminent organ. HR (Handregistratur) goes back from a combination to the stops set by hand and,
+// pressed again, cancels them. RO (romantic) and Barok choose the intonation.
+let recalled=null;
+const intonationNames={ro:'Romantic',barok:'Baroque'};
+const cancelButton=make('button',{id:'consoleCancel',textContent:'Gen. Cancel',title:'General Cancel: all stops, couplers and tremulants off',onclick:()=>{if(source.value==='organ')$('goClear').click();else $('voClear').click();recalled=null;paintButtons();paintStops();say('');}});
+const handButton=make('button',{id:'consoleHand',textContent:'HR',title:'Hand registration: back from a combination to the stops you set by hand. Press again to cancel all stops.',onclick:()=>{
+ if(recalled?.id!==registration.id())return cancelButton.click();
+ registration.set(recalled.hand);recalled=null;paintButtons();say('');
+}});
+// Pleno works like a combination: HR, or pressing it again, goes back to the stops set by hand. Auto Bass stays as it is.
+const isBass=k=>source.value==='organ'?!!goItems()[k]?.autoBass:k===(source.value==='ae'?'control:bass':40);
+const plenoButton=make('button',{id:'consolePleno',textContent:'Pleno',title:'Organo pleno: a majestic full organ of principals, mixtures and trumpets, without the stops that blur it. Press again for your own stops.',onclick:()=>{
+ if(!registration.loaded()){note.textContent='Load an organ first.';return;}
+ let id=registration.id();if(recalled?.id===id&&recalled.piston==='pleno')return handButton.click();
+ let keys=window.plenoStops(),now=registration.get();
+ if(!keys.length)return say('This organ has no stops with a voice that suit a full organ.');
+ if(recalled?.id!==id)recalled={id,hand:now};
+ recalled.piston='pleno';registration.set([...keys,...now.filter(isBass)]);note.textContent='';say('');paintButtons();
+}});
+const intonationButtons=['ro','barok'].map(kind=>make('button',{id:'intonation-'+kind,textContent:{ro:'RO',barok:'Barok'}[kind],title:intonationNames[kind]+' intonation. Press again for the normal sound.',onclick:()=>{
+ let off=window.intonation.now()===kind,count=window.intonation.set(off?'':kind);paintButtons();
+ if(off)say('');
+ else if(count===0)say('No '+intonationNames[kind].toLowerCase()+' voices are loaded. Get the Eminent voices under Downloads: they have a folder for each intonation.');
+ else if(count)say(intonationNames[kind]+' intonation: '+count+' stops have a voice from the '+intonationNames[kind].toLowerCase()+' folders. The others keep their own.');
+ else say('');
+}}));
+function paintButtons(){
+ let here=recalled?.id===registration.id()?recalled.piston:0;
+ for(let b of pistons.querySelectorAll('[data-piston]'))b.classList.toggle('lit',+b.dataset.piston===here);
+ plenoButton.setAttribute('aria-pressed',String(here==='pleno'));
+ if(plenoOn!==(here==='pleno')){plenoOn=!plenoOn;if(voBus)voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.05);}
+ handButton.setAttribute('aria-pressed',String(!here));
+ for(let b of intonationButtons)b.setAttribute('aria-pressed',String(b.id==='intonation-'+window.intonation.now()));
+}
+pistons.append(plenoButton,cancelButton,handButton,...intonationButtons,note);paintButtons();
 
 // ---- stops
 const empty=(kind,text,...buttons)=>forSource(make('div',{className:'consoleEmpty'},make('p',{textContent:text}),...buttons),kind);
@@ -4156,7 +4450,7 @@ window.explainSilence=ch=>{
  if(studioMode!=='virtual'||!['erm','organ','ae'].includes(m)||!registration.loaded())return;
  if(ctx.state!=='running')return say('The browser is holding the sound back. Click anywhere on this page, then play again.');
  if(!name)return say('Your organ plays this keyboard on MIDI channel '+ch+', which this organ does not use.');
- let drawn=m==='erm'?voSound.size>0||!voHeld.size:m==='ae'?window.aeRegistration.get().length>0:goItems().some(s=>s.on&&(s.ch??s.from)===ch);
+ let drawn=m==='erm'?voSound.size>0||!voHeld.size:m==='ae'?window.aeRegistration.get().some(k=>!k.startsWith('control:')):goItems().some(s=>s.on&&!s.tremulant&&(s.autoBass?2:s.ch??s.from)===ch);
  if(drawn)return say('');
  if(m==='erm'&&voStops.some(s=>s.on&&s.ch===ch&&s.file&&!s.entry))return say('The stops that are on for the '+name+' have no voice. Load voices under Sounds.');
  say('No stop is on for the '+name+'. Press a stop below. If it is already on at your organ, switch it off and on once, because the organ reports a switch only when it moves.');
@@ -4214,7 +4508,7 @@ const box=(title,...kids)=>make('div',{},make('h3',{textContent:title}),...kids)
 $('goUse').textContent='Open this organ';$('goPanel').querySelectorAll(':scope>p.small').forEach(p=>{if(!p.id)p.remove();});
 const smooth=labelOf('goSmooth');
 const goMix=forSource(box('Sampled organ',rowOf('goTrimDb'),rowOf('goBassBoost'),make('p',{className:'small',textContent:'The bass boost applies to pedal notes only: full at 32.7 Hz and below, none from 130.8 Hz.'}),$('goPedalInfo'),$('goLevel'),$('goLatency'),smooth,make('p',{className:'small',textContent:'Smoothing applies to newly played notes.'})),'organ');
-$('goClear').style.display='none'; // Replaced by Cancel all stops.
+$('goClear').style.display='none'; // Replaced by Gen. Cancel.
 const assign=$('voStops').parentElement,learn=$('virtualStopLearn'),aePanel=$('aeOrganPanel');
 $('ermImportPanel').open=true;
 views.sounds.append($('sourceHelp'),$('goPanel'),$('ermImportPanel'),$('customErmPanel'),aePanel,window.organVoices.panel,$('samplePanel'),forSource(assign,'erm'),make('div',{id:'setupFiles'},$('voSave'),' ',$('voLoad'),$('voFile')));
@@ -4252,11 +4546,11 @@ setInterval(()=>{if(studioMode==='virtual'&&!views.mix.hidden)showDelay();},1000
 function sync(){
  goEmpty.hidden=goActive;aeEmpty.hidden=!!window.aeRegistration.id();ermEmpty.hidden=voStops.some(s=>s.entry);
  $('goStops').hidden=!goActive;$('aeDivisions').hidden=!window.aeRegistration.id();
- $('setupFiles').hidden=$('voSave').hidden;drawKeys();paintPistons();paintView();
+ $('setupFiles').hidden=$('voSave').hidden;drawKeys();paintPistons();paintButtons();paintView();
 }
 window.syncOrganView=sync;
 new MutationObserver(sync).observe($('goStops'),{childList:true});new MutationObserver(sync).observe($('aeDivisions'),{childList:true});
-source.addEventListener('change',()=>{arm(false);say('');sync();paintStops();});
+source.addEventListener('change',()=>{arm(false);say('');sync();paintButtons();paintStops();});
 const physicalTools=make('div',{id:'physicalTools'}),stops=$('visualStops'),stopsHome=make('span');stops.before(stopsHome);
 const baseMode=setMode;
 setMode=function(mode){
@@ -4284,6 +4578,12 @@ const files=make('div',{id:'playerFiles'},make('label',{},'MIDI file ',$('hpFile
 let destination=labelOf('playerDestination');destination.firstChild.nodeValue='Play on ';
 for(let p of player.querySelectorAll(':scope>p'))if(!p.id&&!p.querySelector('[id]'))p.remove();
 player.querySelector('h2').after(files,$('hpStatus'),transport,$('hpSeek'),destination);
+if(window.openFromDisk){ // With the launcher, a button whose dialog starts in the folder of the last MIDI file.
+ const input=$('hpFile'),name=make('span',{id:'hpFileName'}),pick=make('button',{id:'hpBrowse',textContent:'Choose MIDI file…'});
+ pick.onclick=()=>window.openFromDisk('midi',input,pick,'hpStatus',async([file])=>{hpLoad(await file.arrayBuffer(),file.name);name.textContent=file.name;$('hpStatus').textContent='';});
+ input.addEventListener('change',()=>{name.textContent=input.files[0]?.name||'';});
+ input.hidden=true;input.parentElement.replaceWith(make('div',{},pick,' ',name,input));
+}
 $('hpSeek').setAttribute('aria-label','Position');$('hpPlay').className='primary';$('hpStop').textContent='Stop';
 $('playerDestination').addEventListener('change',drawKeys);
 
@@ -4295,6 +4595,18 @@ const preview=$('previewControls').closest('section'),intro=preview.querySelecto
 const play=make('section',{},make('h2',{textContent:'Play the register'}));
 play.append($('keyboard').parentElement,$('octLabel').closest('.row.spread'),$('meter').parentElement,$('audioStatus'));
 $('vps').closest('section').after(play);
+
+// ---- tremulant speed, under MIDI settings
+{
+ const box=make('div',{id:'tremulantSettings'}),label=make('label'),slider=make('input',{id:'tremulantSpeed',type:'range',min:2,max:9,step:.1}),text=make('output'),reset=make('button',{textContent:'Standard speed'});
+ const paint=()=>{slider.value=tremulantHz;text.textContent=tremulantHz.toFixed(1)+' beats per second';reset.disabled=tremulantHz===TREMULANT_HZ;};
+ slider.oninput=()=>{setTremulantSpeed(+slider.value);paint();};reset.onclick=()=>{setTremulantSpeed(TREMULANT_HZ);paint();};
+ label.append('Speed ',slider,' ',text,' ');
+ box.append(make('h2',{textContent:'Tremulant'}),label,reset,make('p',{className:'small',textContent:'For all tremulants of the virtual organ, at once and remembered. A sampled organ with tremulants of its own keeps their speeds at the standard setting and follows in proportion. The tremulants inside your physical organ are set at the organ.'}));
+ box.style.cssText='border-top:1px solid var(--line);margin-top:14px;padding-top:12px';
+ label.style.cssText='display:inline-flex;align-items:center;gap:10px;margin:8px 12px 8px 0';slider.style.width='260px';
+ $('midiConnect').closest('section').append(box);paint();
+}
 
 // ---- physical organ
 {
@@ -4311,11 +4623,66 @@ $('vps').closest('section').after(play);
  const teach=make('div',{id:'teachStop',hidden:true}),text=make('span'),pick=make('select'),done=make('button',{textContent:'Teach'}),close=make('button',{textContent:'Not a stop'});
  teach.append(text,pick,done,close);
  const hint=make('div',{id:'inputHint',className:'teachBar',hidden:true}),hintText=make('span'),hintDo=make('button');hint.append(hintText,hintDo);teach.className='teachBar';
- physicalTools.after(teach,hint,last);
+ // The other direction. Without a clear output nothing can reach the organ, so the output is always shown, with a test.
+ const out=make('div',{id:'organOutput'}),outText=make('span'),outPick=make('select',{title:'MIDI output that goes to the organ'}),outTest=make('button',{textContent:'Play a test note'}),outFind=make('button',{textContent:'Try every output'}),outYes=make('button',{className:'primary',textContent:'I hear it: use this one',hidden:true}),outReport=make('button',{textContent:'Copy MIDI report',title:'Copies the names and states of your MIDI ports, to send when asking for help'});
+ outText.setAttribute('role','status');outPick.setAttribute('aria-label','MIDI output to the organ');out.append('To the organ:',outPick,outTest,outFind,outYes,outReport,outText);
+ let outSignature='',outPort='',outShut=0,finding=null;
+ function outputNow(){
+  let ports=midi?[...midi.outputs.values()].filter(p=>p.state!=='disconnected'):[],chosen=$('hpPort').value,signature=JSON.stringify(ports.map(p=>[p.id,p.name]));
+  if(signature!==outSignature){outSignature=signature;outPick.replaceChildren(new Option('Choose an output',''));for(let p of ports)outPick.add(new Option(p.name||p.id,p.id));outPort=null;}
+  if(document.activeElement!==outPick||outPort!==chosen)outPick.value=chosen;
+  if(outPort!==chosen){outPort=chosen;outText.textContent='';}
+  // A port that stays shut takes messages without an error and never passes them on.
+  let shut=chosen&&midi.outputs.get(chosen)?.connection!=='open';if(!shut){if(outShut&&/could not open/.test(outText.textContent))outText.textContent='';outShut=0;}else outShut=outShut||Date.now();
+  outFind.hidden=ports.length<2;outReport.hidden=!midi;
+  outPick.hidden=!ports.length;outTest.hidden=!chosen;out.classList.toggle('missing',!!midi&&!chosen);
+  if(!midi)outText.textContent='connect MIDI first.';
+  else if(!ports.length)outText.textContent='the browser lists no MIDI output, so the app cannot send.';
+  else if(!chosen)outText.textContent='The app does not know which output goes to your organ, so nothing is sent yet.'+(ports.length>1?' Press Try every output to find it.':'');
+  else if(shut&&Date.now()-outShut>2500)outText.textContent='The browser could not open this output, so nothing arrives. Close other music programs, quit the browser completely and start it again.';
+ }
+ window.organSent=t=>{if(finding)return;outputNow();if(midi&&$('hpPort').value)outText.textContent=t;};
+ // The result of a stop moved on screen is reported in the connection status further down. Repeat it here.
+ new MutationObserver(()=>{let t=$('hwConnectStatus').textContent;if(/^(Sent|Selected locally)/.test(t))window.organSent(t);}).observe($('hwConnectStatus'),{childList:true});
+ outPick.onchange=()=>{stopFinding();$('hwOutputOverride').value=outPick.value;$('hwOutputOverride').dispatchEvent(new Event('change'));outPick.blur();outputNow();};
+ outTest.onclick=()=>{
+  if(hpTimer!==null)return window.organSent('Stop the MIDI player first.');
+  let off=()=>{};
+  try{let to=hpOut();to.send([145,60,100]);off=()=>{try{to.send([129,60,64]);}catch(e){}};window.organSent('Sent middle C for the Great. If you hear nothing with a Great stop on, choose another output.');}
+  catch(e){window.organSent('Not sent: '+e.message);}
+  setTimeout(off,1000);
+ };
+ // Plays a note on one output after the other, with a stop, until the player hears the organ.
+ function stopFinding(){if(!finding)return;let f=finding;finding=null;clearTimeout(f.timer);f.off();outYes.hidden=true;outFind.textContent='Try every output';}
+ outFind.onclick=()=>{
+  if(finding){stopFinding();outText.textContent='';return;}
+  if(hpTimer!==null)return window.organSent('Stop the MIDI player first.');
+  let ports=[...midi.outputs.values()].filter(p=>p.state!=='disconnected'),i=0;
+  finding={off:()=>{}};outFind.textContent='Stop trying';
+  let next=()=>{
+   if(!finding)return;
+   finding.off();
+   if(i>=ports.length){stopFinding();outText.textContent='That was every output. If the organ stayed silent, press Copy MIDI report and send it.';return;}
+   let p=ports[i++],send=b=>{try{p.send(b);return '';}catch(e){return ' ('+e.message+')';}},had=$('hpS51').checked,stop=on=>hardwareStopBytes(51,on);
+   if(stop(true))send(stop(true));let error=send([145,60,100]);
+   finding.port=p;finding.off=()=>{send([129,60,64]);if(!had&&stop(false))send(stop(false));};
+   outYes.hidden=false;outText.textContent='Playing on '+(p.name||p.id)+', '+i+' of '+ports.length+error+'…';
+   finding.timer=setTimeout(next,3000);
+  };next();
+ };
+ outYes.onclick=()=>{let p=finding?.port;stopFinding();if(p){outPick.value=p.id;outPick.onchange();outText.textContent='Your organ is on '+(p.name||p.id)+'. The app remembers it.';}};
+ outReport.onclick=async()=>{
+  showMidiDiagnostics();
+  let text=['MIDI Organ Studio '+document.querySelector('#studioNav small').textContent,navigator.userAgent,$('midiDiagnostics').textContent,'Input in use: '+(port?.name||'none')+' · '+(port?.connection||''),'Output in use: '+(hpOut()?.name||'none')+' · '+(hpOut()?.connection||''),'Received: '+logs.length+' · Sent: '+txCount,'Last received: '+(logs.slice(-5).map(x=>x.hex).join(' | ')||'nothing'),'Status: '+$('hwConnectStatus').textContent].join('\n');
+  try{await navigator.clipboard.writeText(text);outText.textContent='Report copied. Paste it into your message.';}
+  catch(e){$('midiDiagnostics').textContent=text;$('midiDiagnostics').closest('details').open=true;outText.textContent='The report is under MIDI connection details below. Copy it from there.';}
+ };
+ document.querySelector('#studioNav').addEventListener('click',stopFinding);addEventListener('pagehide',stopFinding);
+ setInterval(()=>{if(studioMode==='hardware'&&!document.hidden&&!finding)outputNow();},1000);outputNow();
+ physicalTools.after(teach,hint,last,out);
  for(let st of voStops.filter(s=>!s.custom))pick.add(new Option(({1:'Swell',2:'Great',4:'Pedal'})[st.ch]+' · '+st.name,st.cc));
  const hex=b=>b.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
  let first=null,target=null,ignored=new Set();
- // Notes, expression and the like are not switches.
  let heard=null,seen={any:false,sw:false},hintFor='';
  const showHint=(id,t,button,run)=>{if(hintFor===id&&!hint.hidden)return;hintFor=id;hintText.textContent=t;hintDo.textContent=button;hintDo.onclick=run;hint.hidden=false;};
  // Says what has arrived so far, until the first switch message shows itself.
@@ -4344,7 +4711,7 @@ $('vps').closest('section').after(play);
    hint.hidden=true;seen={any:false,sw:false};heard=port;heardNow();
   });
  };
- const isSwitch=b=>b[0]===240||(b[0]&240)===192||(b[0]&240)===176&&![0,1,6,7,10,11,32,38,91,93,98,99,100,101,120,121,123].includes(b[1])||(b[0]&224)===128&&![1,2,4].includes((b[0]&15)+1);
+ const isSwitch=isSwitchMessage;
  window.showOrganMessage=(b,hit)=>{
   if(!hit&&!isSwitch(b))return;
   let st=hit&&voStops.find(s=>s.cc===hit[0]);
