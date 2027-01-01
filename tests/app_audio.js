@@ -63,6 +63,20 @@ for (const [bytes, type, channel, text] of [
   [[0xfe], 'clock', 0, 'Active sensing'],
 ]) assert.deepStrictEqual(describe(bytes), {type, channel, text});
 
+// Switches in a recording are paired, and a saved recording reads back.
+const [findSwitches, readRecording] = new Function(between('const hexBytes=', 'const sniffChannels')
+  + between('const isSwitchMessage=', '// Gives a stop') + between('function readRecording(', 'let sniffUnsaved')
+  + 'return [findSwitches, readRecording];')();
+const heard = (...list) => list.map(bytes => ({direction: 'in', bytes}));
+assert.deepStrictEqual(findSwitches([...heard([0xb4, 51, 0], [0xb4, 51, 64], [0x91, 60, 9], [0x91, 60, 0], // A stop and a key.
+  [0x95, 5, 127], [0x85, 5, 0], [0xb0, 20, 1], [0xb0, 20, 2], [0xb0, 20, 3], [0xc4, 7]), {direction: 'out', bytes: [0xb4, 9, 64]}]),
+  {pairs: [{on: [0xb4, 51, 64], off: [0xb4, 51, 0]}, {on: [0x95, 5, 127], off: [0x85, 5, 0]}], rest: 4});
+const recording = events => JSON.stringify({format: 'Eminent MIDI capture v1', events});
+assert.deepStrictEqual(readRecording(recording([{time: 't', elapsed_ms: 5, port: 'p', hex: 'x', bytes: [180, 5, 64]}])),
+  [{time: 't', elapsed_ms: 5, direction: 'in', port: 'p', hex: 'B4 05 40', bytes: [180, 5, 64]}]);
+for (const bad of ['x', '{}', 'null', recording([{bytes: [1, 2]}]), recording([null]), recording([{bytes: [180, '<b>', 1]}])])
+  assert.throws(() => readRecording(bad), /recording/);
+
 // Recordings: what is written as a MIDI file is read back, with its stops, and quantization moves the keys only.
 {
   const {MidiTake, parseSMF} = new Function(between('const MidiTake=', 'let txLines=') + 'return {MidiTake,parseSMF};')();
