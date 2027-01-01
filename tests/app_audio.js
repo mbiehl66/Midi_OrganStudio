@@ -237,6 +237,25 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
     assert(part(.15, .2) < part(0, .08) * .1, 'The breath must not blow on');
     assert(rms(jumps) < rms(breath) * .4, 'The breath must be dark, not a hiss');
   }
+  // A tremulant swings the level of its own division only, and stops when it is switched off.
+  {
+    const swing = (on, division) => {
+      send({type: 'tremulant', division: 0, depth: on ? .15 : 0});
+      send({type: 'on', id: 9, division, plan: context.AeImport.voice([slow], 60, RATE, {variation: 0})});
+      run(500);
+      const [x] = run(150), levels = Array.from({length: 15}, (_, i) => rms(x.slice(i * 1280, i * 1280 + 1280)));
+      send({type: 'clear'});
+      return (Math.max(...levels) - Math.min(...levels)) / (Math.max(...levels) + Math.min(...levels));
+    };
+    // The speed that is set: 4 beats a second cross the mean level 8 times.
+    send({type: 'tremulant', division: 0, depth: .15, hz: 4});
+    send({type: 'on', id: 9, division: 0, plan: context.AeImport.voice([slow], 60, RATE, {variation: 0})});
+    run(500);
+    const [y] = run(375), level = Array.from({length: 75}, (_, i) => rms(y.slice(i * 640, i * 640 + 640))), mean = level.reduce((a, b) => a + b) / 75;
+    assert(Math.abs(level.filter((v, i) => i && (v > mean) !== (level[i - 1] > mean)).length - 8) <= 1);
+    send({type: 'clear'});
+    assert(Math.abs(swing(true, 0) - .15) < .02 && swing(true, 1) < .02 && swing(false, 0) < .02);
+  }
   send({type: 'on', id: 1, plan: context.AeImport.voice([slow], 40, RATE, {chiff: 1, variation: 0})});
   run(400);
   const [l, r] = run(200), step = x => x.reduce((m, v, i) => i ? Math.max(m, Math.abs(v - x[i - 1])) : 0, 0);
@@ -263,6 +282,24 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   send({type: 'off', ids: Array.from({length: 600}, (_, i) => 100 + i)});
   run(100);
   assert.strictEqual(player.voices.size, 0);
+}
+
+// Pleno draws one clear stop per pitch and leaves out celestes, solo reeds, mutations and 32' stops.
+{
+  const {pleno} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops.describe;')();
+  const draw = (ch, ...names) => [...pleno(names.map(name => ({name, ch})))].map(i => names[i]).sort().join();
+  assert.strictEqual(draw(2, 'Bourdon 16', 'Principal 8', 'Flute 8', 'Octave 4', 'Flute 4', 'Fifteenth 2', 'Nazard 2 2/3', 'Cornet V', 'Mixture IV', 'Trumpet 8'), 'Bourdon 16,Fifteenth 2,Mixture IV,Octave 4,Principal 8,Trumpet 8');
+  assert.strictEqual(draw(3, 'Gedackt 8', 'Celeste 8', 'Cromorne 8', 'Flute 4', 'Tierce 1 3/5'), 'Flute 4,Gedackt 8');
+  assert.strictEqual(draw(4, 'Bombarde 32', 'Subbass 16', 'Octave 8', 'Trombone 16'), 'Octave 8,Subbass 16,Trombone 16');
+}
+
+// Auto Bass takes the lowest key of the Great, unless it is too high or a pedal is down.
+{
+  const key = new Function(between('function autoBassKey', 'function voInit') + ';return autoBassKey;')();
+  assert.strictEqual(key(['2:60', '2:48', '1:40']), '4:48');
+  assert.strictEqual(key(['2:48', '4:40']), null);
+  assert.strictEqual(key(['2:66']), null);
+  assert.strictEqual(key([]), null);
 }
 
 // Automatic balance: the K-weighted meter reads a known tone correctly and each division reaches its target.
