@@ -138,8 +138,14 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   const [rank] = context.AeImport.voice([slow], 60, RATE, {variation: 0}).ranks;
   const part = (table, h) => table.reduce((s, v, i) => s + v * Math.sin(2 * Math.PI * h * i / table.length), 0) * 2 / table.length;
   const gain = (h, i) => (rank.base[i] * part(rank.wave, h) + rank.layers.reduce((s, l) => s + l.curve[i] * part(l.wave, h), 0)) / part(rank.wave, h);
-  assert(Math.abs(gain(1, 16) - .125) < .02 && gain(2, 16) > 1.2, 'Overtones must rise separately');
+  assert(gain(1, 40) < .35 && gain(2, 40) > 1, 'Overtones must rise separately');
+  assert(Math.abs(gain(1, 2)) < .002 && Math.abs(gain(2, 2)) < .02, 'A note must start gently');
   assert(Math.abs(gain(1, 128) - 1) < 1e-4 && Math.abs(gain(2, 128) - 1) < 1e-4);
+
+  // A dull principal gets the overtones of a recorded pipe. A reed is left alone.
+  const overtone = (kind, h) => { const w = context.AeImport.voice([slow], 48, RATE, {variation: 0, kind}).ranks[0].wave; return 20 * Math.log10(Math.abs(part(w, h) / part(w, 1)) + 1e-9); };
+  assert(overtone('principal', 8) > -36 && overtone('principal', 8) < -28);
+  assert(overtone('reed', 8) < -100);
 
   // Pipes differ a little from each other, and a pipe is the same each time it plays.
   const tuned = (pipe, n = 60) => context.AeImport.voice([slow], n, RATE, {pipe}).ranks[0].freq;
@@ -162,7 +168,8 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   assert(Math.abs(Math.hypot(rms(l), rms(r)) - .1 * Math.sqrt((1 + 10 ** -1.2) / 2)) < 2e-3);
   assert(rms(l) > 1.3 * rms(r), 'An even key stands on the left');
   send({type: 'off', id: 1});
-  const [end] = run(100);
+  const [end] = run(100), quiet = Math.ceil(.041 * RATE);
+  assert(end.slice(quiet).every(v => Math.abs(v) < 1e-6), 'The sound must end with the key');
   assert(step(end) <= step(l) * 1.1, 'The release jumps');
   assert(Math.abs(end[end.length - 1]) < 1e-6);
   assert.strictEqual(player.voices.size, 0);
