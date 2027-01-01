@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 19</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 20</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -2621,12 +2621,15 @@ function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1
   {let k=Math.sqrt(before/(reed?heard(amps,f):sum(amps)));amps=amps.map(a=>a*k);}
   while(!amps[amps.length-1])amps.pop();
   let [half,growth,most,sharp,breath,airy,pace,over]=starts[kind]||starts.principal,own=x=>2**(variation*x*random());
+  // Stops that the organ gives an audible chiff get one: a stronger puff that reaches into the treble, and overtones
+  // that shoot up first. Recorded flutes show the same. Large pedal pipes already match without it.
+  let spit=kind==='reed'||kind==='string'?0:clamp((chiff-.56)/.11,0,1)*clamp((f-65)/130,0,1);
   // The pipes of the measured church speak slowly. Here they speak at least four times as fast, large ones within a wave
   // or two. The Attack control goes back to the measured times at 400%.
   let church=Math.min(most,half*(261.6/f)**(f>261.6?.35:growth)),quick=Math.min(church/4,Math.max(.015,1.5/f));
   let time=Math.max(.004,quick*(church/quick)**(Math.log(speed)/Math.log(4))*own(.25)),attack=Math.min(1.2,5*time);
   let times=amps.map((a,i)=>time*pace[Math.min(i,7)]*(i?own(.4):1));
-  let faint=Math.max(...amps)/400,{base,layers}=speech(amps.map(a=>a<faint?0:a),times.map((t,i)=>amps[i]>=faint?onset(t,over[Math.min(i,7)]*own(.5),attack,129):null));
+  let faint=Math.max(...amps)/400,{base,layers}=speech(amps.map(a=>a<faint?0:a),times.map((t,i)=>amps[i]>=faint?onset(t,over[Math.min(i,7)]*(1+1.5*spit)*own(.5),attack,129):null));
   let size=Math.max(512,Math.min(2048,2**Math.ceil(Math.log2(amps.length*64)))),[wave,...extra]=waves([amps,...layers.map(l=>l.amps)],size);
   // The tongue of a reed never beats quite evenly: two tables with a random sign for each overtone, moved slowly.
   let wander=reed&&variation?waves([0,1].map(()=>amps.map((a,i)=>a*Math.min(.1,.025+.006*i)*variation*(random()<0?-1:1))),size):[];
@@ -2634,7 +2637,7 @@ function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1
   ranks.push({freq:f,lead,wander,airy:Math.max(airy,2*f),gust:Math.min(.06,.6*church*Math.min(1,.4+.15*speed)),wave,base,layers:layers.map((l,i)=>({curve:l.curve,wave:extra[i]})),attack,
    glide:sharp*Math.min(1,(300/f)**2),glideTime:time*.8,
    release:release*clamp(.04*(261.6/f)**.35,.02,.085),
-   drift:variation*clamp(readCurve(j.n_ins,n,0),0,10),chiff:breath*chiff*Math.sqrt(sum(amps)/2)*Math.min(1,(450/f)**3),...place(n,ratio)});
+   drift:variation*clamp(readCurve(j.n_ins,n,0),0,10),chiff:breath*chiff*Math.sqrt(sum(amps)/2)*(1+2*spit)*Math.min(1,(450/f)**(3-1.5*spit)),...place(n,ratio)});
  });
  return {ranks,level:gain};
 }

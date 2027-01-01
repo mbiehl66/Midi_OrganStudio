@@ -179,6 +179,10 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   // A stop with an audible chiff sounds its breath at once and the tone just after it; others have no gap.
   const ahead = (chiff, kind) => context.AeImport.voice([slow], 60, RATE, {chiff, variation: 0, kind}).ranks[0].lead;
   assert(ahead(.7, 'flute') > .005 && ahead(.7, 'flute') < .02 && ahead(.5, 'flute') === 0 && ahead(1, 'reed') === 0);
+  // Chiff stops have a clearly stronger breath, also in the treble. The lowest pedal pipes and other stops do not.
+  const puffed = (chiff, n, kind = 'flute') => context.AeImport.voice([slow], n, RATE, {chiff, variation: 0, kind}).ranks[0].chiff / chiff;
+  assert(puffed(.68, 60) > 2.5 * puffed(.5, 60) && puffed(.68, 84) > 5 * puffed(.5, 84));
+  assert(Math.abs(puffed(.68, 24) / puffed(.5, 24) - 1) < .01 && Math.abs(puffed(.68, 60, 'reed') / puffed(.5, 60, 'reed') - 1) < .01);
   // The breath at the start is a short, soft puff: what it adds is dark and gone within about a tenth of a second.
   {
     const note = chiff => { send({type: 'on', id: 9, plan: context.AeImport.voice([slow], 60, RATE, {chiff, variation: 0, kind: 'flute'})}); const [x] = run(150); send({type: 'clear'}); return x; };
