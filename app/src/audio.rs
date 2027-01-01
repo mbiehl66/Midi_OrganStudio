@@ -1,6 +1,7 @@
 //! The sound output. One thread keeps a stream open on the default device, and opens it again when the device changes.
 
-use crate::player::{Command, Meter, Player, Sound};
+use crate::player::{Command, Done, Meter, Player, Sound};
+use crate::tones::Table;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
 use std::collections::HashMap;
@@ -14,8 +15,9 @@ const LONG: u32 = 1024;
 /// The side that gives the player its commands, and frees what it has finished with.
 pub struct Engine {
     commands: rtrb::Producer<Command>,
-    garbage: rtrb::Consumer<Arc<Sound>>,
+    garbage: rtrb::Consumer<Done>,
     pub sounds: HashMap<String, Arc<Sound>>,
+    pub tables: HashMap<u64, Arc<Table>>,
 }
 
 impl Engine {
@@ -66,7 +68,7 @@ impl Audio {
         let (reopen, wait) = mpsc::channel();
         let audio = Arc::new(Audio {
             rate,
-            engine: Mutex::new(Engine { commands, garbage, sounds: HashMap::new() }),
+            engine: Mutex::new(Engine { commands, garbage, sounds: HashMap::new(), tables: HashMap::new() }),
             player: Mutex::new(Player::new(rate as f32, receive, done, meter.clone())),
             meter,
             info: Mutex::default(),

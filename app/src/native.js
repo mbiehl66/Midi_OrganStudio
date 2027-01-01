@@ -53,15 +53,28 @@
  }
  Object.defineProperty(navigator,'requestMIDIAccess',{configurable:true,value:async options=>{await first;let a=new Access(!!options?.sysex);accesses.add(a);return a;}});
 
+ // A JSON text with lists of numbers after it, for the long messages.
+ function pack(head,...lists){
+  let text=new TextEncoder().encode(JSON.stringify(head)),at=4+Math.ceil(text.length/4)*4;
+  let all=new Uint8Array(at+lists.reduce((n,d)=>n+d.byteLength,0)).fill(32,4,at);
+  new DataView(all.buffer).setUint32(0,at-4,true);all.set(text,4);
+  for(let d of lists){all.set(new Uint8Array(d.buffer,d.byteOffset,d.byteLength),at);at+=d.byteLength;}
+  return all;
+ }
  const native={
   rate:RATE,status:null,
+  // Takes the messages of the player of the Eminent voices, for one division.
+  tone(out,m){
+   if(m.type==='table')play.send(pack({type:'table',table:m.table},m.a,m.b));
+   else if(m.type==='forget')tell({type:'forgetTable',table:m.table});
+   else if(m.type==='on')tell({...m,type:'tone',out});
+   else tell({type:'toneOff',id:m.id,hard:m.type==='kill'});
+  },
+  echo(buffer){play.send(pack({type:'echo'},buffer.getChannelData(0),buffer.getChannelData(1)));},
   // Takes the messages of the sample player. The promise for a recording is kept once it can be played.
   post(m){
    if(m.type==='sound'){
-    let {data,steps,...rest}=m.sound,head=JSON.stringify({...rest,key:m.key,steps:steps.length}),text=new TextEncoder().encode(head),n=Math.ceil(text.length/4)*4;
-    let all=new Uint8Array(4+n+steps.byteLength+data.byteLength).fill(32,4,4+n);
-    new DataView(all.buffer).setUint32(0,n,true);all.set(text,4);
-    all.set(new Uint8Array(steps.buffer,steps.byteOffset,steps.byteLength),4+n);all.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),4+n+steps.byteLength);
+    let {data,steps,...rest}=m.sound,all=pack({...rest,key:m.key,steps:steps.length},steps,data);
     return new Promise((resolve,reject)=>{stored.push({resolve,reject});bulk.send(all);});
    }
    if(m.type==='clear'||m.type==='forget')bulk.send(JSON.stringify(m));else tell(m);

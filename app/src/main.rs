@@ -5,6 +5,7 @@ mod audio;
 mod bridge;
 mod midi;
 mod player;
+mod tones;
 #[cfg(target_os = "macos")]
 mod window;
 

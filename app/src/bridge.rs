@@ -4,6 +4,7 @@
 use crate::audio::Audio;
 use crate::midi::Midi;
 use crate::player::{Command, Division, Mix, Sound, DIVISIONS};
+use crate::tones::{self, Room, Table, Tone, ToneMix};
 use serde_json::{json, Value};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
@@ -107,6 +108,9 @@ impl Bridge {
                         self.receive(&m);
                     }
                 }
+                Ok(Message::Binary(bytes)) => {
+                    self.numbers(&bytes);
+                }
                 Ok(_) => {}
                 Err(_) => {
                     // The page was closed or loaded again.
@@ -115,6 +119,26 @@ impl Bridge {
                 }
             }
         }
+    }
+
+    /// The waveforms of a voice or the echo of the room: a JSON text and two lists of numbers, of the same length.
+    fn numbers(&self, b: &[u8]) -> Option<()> {
+        let (head, rest) = split(b)?;
+        let all: Vec<f32> = rest.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        if !all.iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        let (a, b) = all.split_at(all.len() / 2);
+        if head["type"] == "echo" {
+            let room = Room::new(a, b, self.audio.rate as f32)?;
+            self.audio.engine.lock().unwrap().send(vec![Command::Echo(room)]);
+        } else {
+            let table = Table { a: a.to_vec(), b: b.to_vec() };
+            if table.valid() {
+                self.audio.engine.lock().unwrap().tables.insert(head["table"].as_u64()?, Arc::new(table));
+            }
+        }
+        None
     }
 
     fn receive(&self, m: &Value) -> Option<()> {
@@ -148,6 +172,24 @@ impl Bridge {
                 all
             }
             "level" => list("levels").iter().map(|n| Command::Level { id: hash(&n["id"]), level: number(&n["level"], 0.) }).collect(),
+            "tone" => {
+                let table = self.audio.engine.lock().unwrap().tables.get(&m["table"].as_u64()?)?.clone();
+                let tone = Tone {
+                    id: m["id"].as_u64()?, out: m["out"].as_u64()? as usize, table, freq: m["freq"].as_f64()?,
+                    attack: number(&m["attack"], 0.03), chiff: number(&m["chiff"], 0.03), release: number(&m["release"], 0.01),
+                    left: number(&m["left"], 1.) * number(&m["level"], 0.), right: number(&m["right"], 1.) * number(&m["level"], 0.),
+                    blevel: number(&m["blevel"], 0.), shape: tones::shape(m["shape"].as_str().unwrap_or("")),
+                };
+                if !tone.valid() {
+                    return None;
+                }
+                vec![Command::Tone(tone)]
+            }
+            "toneOff" => vec![Command::ToneOff { id: m["id"].as_u64()?, hard: m["hard"] == true }],
+            "forgetTable" => {
+                self.audio.engine.lock().unwrap().tables.remove(&m["table"].as_u64()?);
+                return None;
+            }
             "silence" => vec![Command::Silence],
             "room" => vec![Command::Room],
             "mix" => {
@@ -161,7 +203,18 @@ impl Bridge {
                 for (d, v) in mix.divisions.iter_mut().zip(list("divisions")).take(DIVISIONS) {
                     *d = Division { gain: number(&v["gain"], 1.).clamp(0., 16.), depth: number(&v["depth"], 0.).clamp(0., 1.), hz: number(&v["hz"], 5.5).clamp(0.1, 20.) };
                 }
-                vec![Command::Mix(mix)]
+                let t = &m["tones"];
+                let three = |key: &str, max: f32| std::array::from_fn(|i| number(&t[key][i], 0.).clamp(0., max));
+                let tones = ToneMix {
+                    gain: three("gain", 64.),
+                    depth: three("depth", 1.),
+                    hz: number(&t["hz"], 5.5).clamp(0.1, 20.),
+                    volume: number(&t["volume"], 0.).clamp(0., 64.),
+                    pedal_low_db: number(&t["low"], 0.).clamp(-24., 24.),
+                    cabinet: std::array::from_fn(|i| number(&t["cabinet"][i], if i == 0 { 1. } else { 0. }).clamp(-1., 1.)),
+                    room: number(&t["room"], 0.).clamp(0., 1.),
+                };
+                vec![Command::Mix(mix), Command::ToneMix(tones)]
             }
             _ => return None,
         };
@@ -231,11 +284,15 @@ fn hash(v: &Value) -> u64 {
     h.finish()
 }
 
+fn split(b: &[u8]) -> Option<(Value, &[u8])> {
+    let n = u32::from_le_bytes(b.get(..4)?.try_into().ok()?) as usize;
+    let head = serde_json::from_slice(b.get(4..4usize.checked_add(n)?)?).ok()?;
+    Some((head, b.get(4 + n..)?))
+}
+
 /// A recording: the length of a JSON text, the text, and then its numbers, all aligned to four bytes.
 fn read_sound(b: &[u8]) -> Option<(String, Sound)> {
-    let n = u32::from_le_bytes(b.get(..4)?.try_into().ok()?) as usize;
-    let head: Value = serde_json::from_slice(b.get(4..4usize.checked_add(n)?)?).ok()?;
-    let rest = b.get(4 + n..)?;
+    let (head, rest) = split(b)?;
     let cut = head["steps"].as_u64()?.checked_mul(4)? as usize;
     let (steps, data) = (rest.get(..cut)?, rest.get(cut..)?);
     let size = |key: &str| head[key].as_u64().map(|v| v as usize);

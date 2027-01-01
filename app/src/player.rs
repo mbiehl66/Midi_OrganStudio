@@ -1,11 +1,12 @@
 //! Plays the recorded pipes of a sampled organ. Everything here runs in the sound callback, so it takes no memory and no locks.
 //! The page prepares each recording (tuning, loop, release); see makeSampleSound in MIDI_Organ_Studio_v052.html.
 
+use crate::tones::{Room, Table, Tone, ToneMix, Tones};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Arc;
 
 pub const DIVISIONS: usize = 8;
-const BLOCK: usize = 64;
+pub const BLOCK: usize = 64;
 const VOICES: usize = 8192;
 
 /// 16-bit frames scaled to their own peak: first the pipe up to the end of its loop, then its recorded release.
@@ -65,8 +66,20 @@ pub enum Command {
     Level { id: u64, level: f32 },
     Silence,
     Mix(Mix),
+    Tone(Tone),
+    ToneOff { id: u64, hard: bool },
+    ToneMix(ToneMix),
+    Echo(Box<Room>),
     /// Forget how far the level was lowered for full chords.
     Room,
+}
+
+/// What the player has finished with. It goes back, so that its memory is not freed in the sound callback.
+#[allow(dead_code)]
+pub enum Done {
+    Sound(Arc<Sound>),
+    Table(Arc<Table>),
+    Echo(Box<Room>),
 }
 
 /// What the page shows.
@@ -159,14 +172,14 @@ impl Voice {
 
 /// A shelf filter with the formulas of the Web Audio API.
 #[derive(Default)]
-struct Shelf {
-    db: f32,
+pub struct Shelf {
+    pub db: f32,
     c: [f64; 5],
     z: [[f64; 2]; 2],
 }
 
 impl Shelf {
-    fn set(&mut self, high: bool, hz: f64, db: f32, rate: f32) {
+    pub fn set(&mut self, high: bool, hz: f64, db: f32, rate: f32) {
         self.db = db;
         let w = 2. * std::f64::consts::PI * hz / rate as f64;
         let (a, cos, sign) = (10f64.powf(db as f64 / 40.), w.cos(), if high { -1. } else { 1. });
@@ -182,7 +195,7 @@ impl Shelf {
         ];
     }
 
-    fn run(&mut self, block: &mut [[f32; 2]]) {
+    pub fn run(&mut self, block: &mut [[f32; 2]]) {
         let [b0, b1, b2, a1, a2] = self.c;
         for (ch, z) in self.z.iter_mut().enumerate() {
             for frame in block.iter_mut() {
@@ -205,8 +218,8 @@ impl Shelf {
 pub struct Player {
     rate: f32,
     commands: rtrb::Consumer<Command>,
-    /// Finished recordings go back, so that their memory is not freed here.
-    done: rtrb::Producer<Arc<Sound>>,
+    done: rtrb::Producer<Done>,
+    tones: Tones,
     voices: Vec<Voice>,
     mix: Mix,
     now: Mix,
@@ -221,12 +234,13 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(rate: f32, commands: rtrb::Consumer<Command>, done: rtrb::Producer<Arc<Sound>>, meter: Arc<Meter>) -> Self {
+    pub fn new(rate: f32, commands: rtrb::Consumer<Command>, done: rtrb::Producer<Done>, meter: Arc<Meter>) -> Self {
         let (mut low, mut high) = (Shelf::default(), Shelf::default());
         low.set(false, 250., 0., rate);
         high.set(true, 2200., 0., rate);
         Player {
             rate, commands, done, meter, low, high,
+            tones: Tones::new(rate),
             voices: Vec::with_capacity(VOICES),
             mix: Mix::default(),
             now: Mix::default(),
@@ -253,7 +267,7 @@ impl Player {
         if self.voices.len() < VOICES {
             self.voices.push(voice);
         } else {
-            let _ = self.done.push(voice.sound);
+            let _ = self.done.push(Done::Sound(voice.sound));
         }
     }
 
@@ -274,7 +288,7 @@ impl Player {
         let (sound, out) = (s.clone(), v.out);
         v.fade(0., 0.05 * rate, true);
         if from >= size {
-            let _ = self.done.push(sound);
+            let _ = self.done.push(Done::Sound(sound));
             return;
         }
         let mut tail = Voice { id, held: false, sound, out, pos: from, end: size, turn: None, gain: 0., goal: 0., step: 0., left: 0, last: false };
@@ -298,7 +312,20 @@ impl Player {
                         v.fade(goal, frames, false);
                     }
                 }
+                Command::Tone(tone) => {
+                    if let Some(table) = self.tones.start(tone) {
+                        let _ = self.done.push(Done::Table(table));
+                    }
+                }
+                Command::ToneOff { id, hard } => self.tones.stop(id, hard),
+                Command::ToneMix(mix) => self.tones.mix = mix,
+                Command::Echo(room) => {
+                    if let Some(old) = self.tones.set_room(room) {
+                        let _ = self.done.push(Done::Echo(old));
+                    }
+                }
                 Command::Silence => {
+                    self.tones.silence();
                     for v in &mut self.voices {
                         v.held = false;
                         v.fade(0., 0.005 * self.rate, true);
@@ -321,7 +348,7 @@ impl Player {
             if v.mix(&mut buses[v.out]) {
                 k += 1;
             } else {
-                let _ = self.done.push(self.voices.swap_remove(k).sound);
+                let _ = self.done.push(Done::Sound(self.voices.swap_remove(k).sound));
             }
         }
         // Settings glide to their new value.
@@ -359,14 +386,18 @@ impl Player {
         self.now.volume += (self.mix.volume - self.now.volume) * quick;
         self.now.trim += (self.mix.trim - self.now.trim) * quick;
         let step = (self.now.volume * self.now.trim - before) / BLOCK as f32;
-        let (mut g, mut peak) = (before, 0f32);
+        let mut g = before;
         for o in block.iter_mut() {
             g += step;
             for x in o {
                 *x *= g;
-                peak = peak.max(x.abs());
             }
         }
+        let done = &mut self.done;
+        self.tones.render(block, |table| {
+            let _ = done.push(Done::Table(table));
+        });
+        let peak = block.iter().flatten().fold(0f32, |a, x| a.max(x.abs()));
         // Room for the loudest chord so far. The level goes down once and stays, until the volume is changed.
         let need = (20. * peak.max(1e-6).log10() + 4.).min(40.);
         if need > self.room_db + 0.1 {
@@ -387,7 +418,7 @@ impl Player {
             self.meter.peak.store(peak.to_bits(), Relaxed);
         }
         self.meter.room.store(self.room_db.to_bits(), Relaxed);
-        self.meter.voices.store(self.voices.len() as u32, Relaxed);
+        self.meter.voices.store((self.voices.len() + self.tones.len()) as u32, Relaxed);
     }
 }
 
@@ -397,7 +428,7 @@ mod tests {
 
     const RATE: f32 = 48000.;
 
-    fn setup() -> (rtrb::Producer<Command>, rtrb::Consumer<Arc<Sound>>, Player) {
+    fn setup() -> (rtrb::Producer<Command>, rtrb::Consumer<Done>, Player) {
         let (commands, receive) = rtrb::RingBuffer::new(1024);
         let (done, garbage) = rtrb::RingBuffer::new(1024);
         (commands, garbage, Player::new(RATE, receive, done, Arc::default()))

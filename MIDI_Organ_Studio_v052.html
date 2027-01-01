@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 32</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 33</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -209,6 +209,8 @@ function speechDefaults(path,version='pipe'){let f=family(path),n=fileName(path)
 // Settings for playing, kept in this browser.
 function playSetting(id){try{return JSON.parse(localStorage.getItem('organ-play-settings-v1'))?.[id];}catch(e){return undefined;}}
 function keepPlaySetting(id,value){try{localStorage.setItem('organ-play-settings-v1',JSON.stringify({...JSON.parse(localStorage.getItem('organ-play-settings-v1')),[id]:value}));}catch(e){}}
+// In the application (folder app) the recordings and the Eminent voices are played by its own program, and the page only tells it the settings.
+const organNative=window.organNative||null;
 let ctx,master,limiter,analyser,dry,wet,normalPath,dcsPath,voices=new Map(),demoTimers=[];
 function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function impulse(c){let rate=c.sampleRate,len=Math.floor(rate*1.65),b=c.createBuffer(2,len,rate);for(let ch=0;ch<2;ch++){let r=seeded(1531+ch*1729),d=b.getChannelData(ch),sm=0;for(let i=Math.floor(rate*.023);i<len;i++){let t=i/rate;sm=.63*sm+.37*(r()*2-1);d[i]=sm*Math.exp(-4.6*t)*.13;}for(let [delay,level] of [[.027,.35],[.041,.25],[.059,.20],[.083,.15],[.119,.10]])d[Math.round(rate*(delay+ch*.004))]+=level;}return b;}
@@ -223,7 +225,7 @@ function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx
  wet.gain.setTargetAtTime(room/100*.8,ctx.currentTime,room?.05:.003);
  if(liveRoute.roomOn!==!!room){liveRoute.roomOn=!!room;if(room)liveRoute.cabOut.connect(liveRoute.conv);else liveRoute.cabOut.disconnect(liveRoute.conv);}
 }if(limiter){let d=$('engine').value==='dcs',l=$('engine').value==='legacy';normalPath.gain.value=d?0:1;dcsPath.gain.value=d?1:0;limiter.threshold.value=d?-1:l?-12:-4;limiter.knee.value=d?0:l?8:4;limiter.ratio.value=d?20:l?12:5;}}
-function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:playSetting('soundBuffer')==='safe'?'interactive':0});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
+function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:playSetting('soundBuffer')==='safe'?'interactive':organNative?.015:0});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
 function meter(now=0){if(document.hidden){meterFrame=0;return;}meterFrame=requestAnimationFrame(meter);if(now-meterTime<45)return;meterTime=now;goUpdateLevel();
  if(studioMode!=='edit')return; // The editor meters are not on screen.
  analyser.getFloatTimeDomainData(data);$('meter').style.width=Math.min(100,peakOf(data)*100)+'%';rt.preSafety.getFloatTimeDomainData(peakData);let pre=peakOf(peakData);if(pre>=.98)peakWarn=true;$('peakInfo').textContent=`Preview pre-safety peak: ${pre.toFixed(3)} FS${peakWarn?' · ≥0.98 FS observed; reduce preview volume (not an organ overload measurement).':''}`;}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!meterFrame)meter();});meter();}if(ctx.state==='suspended')ctx.resume().catch(e=>status(e.message,true));if(goActive&&goCtx?.state==='suspended')goCtx.resume().catch(()=>{});return ctx;}
@@ -437,6 +439,11 @@ function pageSoundEngine(name,source,outputs,context){
 function initDcsTables(){
  if(dcsTableStarting||dcsTableFailed||!ctx)return;
  dcsTableStarting=true;
+ if(organNative){ // The application plays them.
+  [1,2,4].forEach((ch,out)=>{dcsTableNodes[ch]={port:{postMessage:m=>organNative.tone(out,m)}};});
+  organNative.echo(impulse(new OfflineAudioContext(2,1,organNative.rate)));goNativeMix();
+  $('voStatus').textContent='Eminent table engine ready';if(voEnabled)voReconcile();return;
+ }
  Promise.all([1,2,4].map(async ch=>[ch,await startSoundEngine('eminent-dcs-table',DCS_PROCESSOR_SOURCE)])).then(list=>{
   for(let [ch,node] of list){node.connect(voDiv[ch]);dcsTableNodes[ch]=node;}
   $('voStatus').textContent='Eminent table engine ready';
@@ -1090,7 +1097,7 @@ function ermBalanceApply(){
  $('ermBalancePanel').hidden=!enabled;
  for(let ch of Object.keys(ermTrimNodes).map(Number)){
   let nodes=ermTrimNodes[ch];if(!nodes)continue;
-  nodes.g.gain.setTargetAtTime((enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch)),ctx.currentTime,.025);
+  nodes.goal=(enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch));nodes.g.gain.setTargetAtTime(nodes.goal,ctx.currentTime,.025);
   if(nodes.eq)nodes.eq.gain.setTargetAtTime(enabled?+$('ermLowDb').value:0,ctx.currentTime,.025);
  }
  for(let [ch,g] of goDivisions)g.gain.setTargetAtTime(Balance.gain(ch),goCtx.currentTime,.025);
@@ -1124,8 +1131,6 @@ let goBuilt=null,goFile=null;let goActive=false,goFiles=new Map(),goDefs=[],goOr
 let goPackageRoots=[],goImageURLs=new Map();
 // Sampled organs have an audio output of their own, because a browser fixes the length of the sound buffer when it opens one.
 // The Eminent voices need the shortest, for a quick response. A full organ of recordings needs a reserve, or it drops out.
-// In the application (folder app) the recordings are played by its own program instead, and the page only tells it the settings.
-const organNative=window.organNative||null;
 let goCtx=null,goBus=null,goOutput=null,goMeter=null,goRoom=null,goLimiter=null,goMeterData=null;
 const goDivisions=new Map(),goLfo=new Map();
 function goAudio(){
@@ -1146,11 +1151,16 @@ function goAudio(){
  return goCtx;
 }
 // The settings of the sampled organ for the application, as goAudio and its divisions have them for a browser.
+let goNativeSent='';
 function goNativeMix(){
  if(!organNative)return;
  let db=v=>10**(v/20),on=goActive?(goOrgan?.couplers||[]).filter(c=>c.tremulant&&c.on):[],[low,high]=goTone(),divisions=[];
  for(let [ch,i] of goOutputs){let t=on.find(c=>c.from===ch);divisions[i]??={gain:Balance.gain(ch),depth:t?t.depth/200:0,hz:(t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ};}
- organNative.post({type:'mix',volume:voLevel(),trim:db(Number($('goTrimDb').value)),low,high,divisions});
+ let opt=options(),depth=opt.dcs?opt.cabDepth||0:0,k=cabinetCoeffs(organNative.rate,depth,opt.cabCorner||1500);
+ let shake=!goActive&&voEnabled,tones={gain:[1,2,4].map(ch=>ermTrimNodes[ch]?.goal??1),depth:[shake&&voState(75)?.15:0,shake&&voState(60)?.15:0,0],hz:tremulantHz,
+  volume:voLevel()*settings.volume/100,low:goActive||sampleMode()?0:+$('ermLowDb').value,cabinet:depth>0?[...k.ff,k.fb[1]]:[1,0,0],room:$('voRoom').value/100*.8};
+ let mix={type:'mix',volume:voLevel(),trim:db(Number($('goTrimDb').value)),low,high,divisions,tones},text=JSON.stringify(mix);
+ if(text!==goNativeSent){goNativeSent=text;organNative.post(mix);}
 }
 // Recordings are decoded at the rate at which they will be played.
 let goNativeDecoder=null;
@@ -1226,6 +1236,7 @@ function goShowLevel(peak,room,text){
  $('goLevel').textContent='Sample peak · '+(peak>0.00001?(20*Math.log10(peak)).toFixed(1)+' dB':'no signal')+(room>.5?' · level lowered by '+room.toFixed(1)+' dB to leave room for full chords':'');
 }
 function goUpdateLevel(){
+ goNativeMix(); // Follows every control, and sends only what has changed.
  if(goActive&&organNative){
   let s=organNative.status;if(!s)return;
   goShowLevel(s.peak,s.room,s.error?'No sound output: '+s.error:s.device+' · sound buffer '+(s.buffer*1000).toFixed(1)+' ms · '+s.voices+' pipes · dropouts since this organ was opened: '+s.dropouts);return;
@@ -2125,7 +2136,7 @@ function voVoice(st,n,base){
  if(st.ch===4&&st.pedalRows>8)v=Math.max(1,Math.min(15,Math.floor((n-36)/2)+1));
  return {a,v,opt:{...base,dcs:true,legacy:false,limitMapping:st.ch===4?'pedal8':'manual'}};
 }
-function voReconcile(){if(!voEnabled)return;let bass=voState(40)?autoBassKey(voHeld):null,target=new Set(voHeld);if(bass)target.add(bass);for(let k of [...target]){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=256)continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);voReport();}
+function voReconcile(){if(!voEnabled)return;let bass=voState(40)?autoBassKey(voHeld):null,target=new Set(voHeld);if(bass)target.add(bass);for(let k of [...target]){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=(organNative?1024:256))continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);goNativeMix();voReport();}
 function voSet(st,on){st.on=on;st.check.checked=on;voReconcile();}
 // Listing the whole library in every stop is slow, so the lists are filled when the assignment panel is open.
 function voSelect(st,full=$('voStops').parentElement.open){let sel=st.select;sel.replaceChildren();if(!st.entry)sel.append(new Option('Unassigned',''));for(let x of full?library:library.filter(x=>x===st.entry)){let o=document.createElement('option');o.value=x.id;o.textContent=x.path;sel.append(o);}if(st.entry&&!library.includes(st.entry)){let o=document.createElement('option');o.value='custom';o.textContent=st.entry.path;sel.append(o);sel.value='custom';}else if(st.entry)sel.value=st.entry.id;if(document.body.dataset.studioMode==='virtual')nameTile(st);}
@@ -4765,9 +4776,12 @@ function showRoom(){$('voRoomText').textContent=+$('voRoom').value?$('voRoom').v
 $('voRoom').oninput=()=>{showRoom();updateRoom();};showRoom();
 let bufferAtStart=$('soundBuffer').value;
 function showDelay(){
- let c=goActive&&goCtx||ctx,ms=goActive&&organNative?Math.round((organNative.status?.buffer||0)*1000):c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0;
- organNative?.post({type:'buffer',long:$('soundBuffer').value==='safe'});
- delayInfo.textContent=(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+(!(goActive&&organNative)&&$('soundBuffer').value!==bufferAtStart?'Reload the page to use the new sound buffer.':'');
+ if(organNative){
+  organNative.post({type:'buffer',long:$('soundBuffer').value==='safe'});let n=organNative.status;
+  delayInfo.textContent=!n?'':n.error?'No sound output: '+n.error:'Sound on '+n.device+' with a buffer of '+(n.buffer*1000).toFixed(1)+' ms · '+n.dropouts+' dropouts so far. Bluetooth and TV sound add a delay.';return;
+ }
+ let c=goActive?goCtx:ctx,ms=c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0;
+ delayInfo.textContent=(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+($('soundBuffer').value!==bufferAtStart?'Reload the page to use the new sound buffer.':'');
 }
 setInterval(()=>{if(studioMode==='virtual'&&!views.mix.hidden)showDelay();},1000);
 

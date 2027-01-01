@@ -21,6 +21,13 @@ window.addEventListener('load',async()=>{
    await until('sound',()=>organNative.status.peak>.001);done.push('played on '+organNative.status.device+' with '+(organNative.status.buffer*1000).toFixed(1)+' ms');
    goEngine.port.postMessage({type:'play',on:[],off:['a']});await until('end of the sound',()=>!organNative.status.voices);
   }
+  // An Eminent voice, in a table as the page makes it.
+  if(!organNative.status.error){
+   let a=Float32Array.from({length:4096},(_,i)=>Math.sin(2*Math.PI*i/4096));
+   organNative.tone(1,{type:'table',table:1e6,a,b:new Float32Array(4096)});organNative.echo(impulse(new OfflineAudioContext(2,1,rate)));
+   goNativeMix();organNative.tone(1,{type:'on',id:1e6,table:1e6,freq:220,attack:.02,chiff:.02,release:.05,level:.01,blevel:0,shape:'speech10'});
+   await until('Eminent voice',()=>organNative.status.voices);organNative.tone(1,{type:'off',id:1e6});await until('end of the Eminent voice',()=>!organNative.status.voices);done.push('Eminent voice');
+  }
   // MIDI there and back. The page has connected by itself.
   await until('MIDI',()=>midi?.outputs.get('test-loop'));
   let got=null,port=(await navigator.requestMIDIAccess()).inputs.get('test-loop');port.onmidimessage=e=>got=[...e.data];
