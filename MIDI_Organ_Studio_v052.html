@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 33</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 34</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -2181,7 +2181,7 @@ window.addEventListener('blur',()=>{if(voEnabled&&hpTimer===null)voReset();});
 const MidiTake=(()=>{
  const PPQ=480,LEGATO=120;
  // The value is the length of the grid in quarter notes.
- const grids=[[0,'Off'],[1,'1/4'],[.5,'1/8'],[1/3,'1/8 triplets'],[.25,'1/16'],[1/6,'1/16 triplets'],[.125,'1/32']];
+ const grids=[[0,'Off'],[-1,'Automatic'],[1,'1/4'],[.5,'1/8'],[1/3,'1/8 triplets'],[.25,'1/16'],[1/6,'1/16 triplets'],[.125,'1/32']];
  // The tempo counts the beats of the time signature, which are eighths in 6/8.
  const quarterMs=take=>60000/take.bpm*take.unit/4;
  // What was played before bar 1, during the count-in, stays in as a pickup in whole bars of its own. A first note that came slightly early is on time.
@@ -2192,11 +2192,166 @@ const MidiTake=(()=>{
   return {...take,length:move(take.length),notes:take.notes.map(n=>({...n,start:move(n.start),end:Math.max(move(n.end),move(n.start)+10)})).sort((a,b)=>a.start-b.start),
    controls:take.controls.map(c=>({...c,t:move(c.t)})),stops:[...(begin?[begin]:[]),...stops.filter(s=>s.t>0)]};
  }
- function quantize(take,grid,releases=false){
-  if(!grid)return take;
-  let g=grid*quarterMs(take),snap=t=>Math.round(t/g)*g,pushes=take.notes.map(n=>({...n,from:n.start,start:snap(n.start)}));
+ // ---- the tempo of a recording, from the playing itself
+ // Every new key is a whole number of 24ths of a beat after the one before. The most likely reading of the whole recording is the one that
+ // needs the least tempo change, the simplest places in the beat and a usual tempo. Costs are squared standard deviations, or chosen to match.
+ const compound=take=>take.unit===8&&take.beats%3===0;
+ // The beat one counts: three eighths in 6/8 and the like.
+ const beatQuarters=take=>compound(take)?1.5:4/take.unit;
+ const PLACES={plain:{0:0,12:1.4,6:2.2,18:2.2,8:2.6,16:2.6,4:4.5,20:4.5,3:5,9:5,15:5,21:5},three:{0:0,8:1,16:1,4:2.2,12:2.2,20:2.2,6:4.5,18:4.5,2:5,10:5,14:5,22:5}};
+ const SPREAD=2*24**2,TETHER=1.5,STEP=.03,REACH=3,BEAM=12;
+ // The keys that go down together count as one. Chords, pedals and long notes mark the beat.
+ function strikes(notes){
+  let out=[];
+  for(let n of [...notes].sort((a,b)=>a.start-b.start)){
+   let s=out[out.length-1];if(!s||n.start-s.first>45)out.push(s={first:n.start,sum:0,notes:[],weight:0});
+   s.notes.push(n);s.sum+=n.start;s.weight+=(n.ch===4?1:.5)+Math.min(1,(n.end-n.start)/1000);
+  }
+  let mean=out.reduce((a,s)=>a+s.weight,0)/out.length;
+  out=out.map(s=>({t:s.sum/s.notes.length,notes:s.notes,weight:Math.max(.6,Math.min(1.6,.5+.5*s.weight/mean))}));
+  out.forEach((s,i)=>{s.near=Math.min(i?s.t-out[i-1].t:1e9,i<out.length-1?out[i+1].t-s.t:1e9);});
+  return out;
+ }
+ // The finest places occur only in runs: a key far from its neighbours is hardly ever meant to be there.
+ const lonely=(price,s,beat)=>price>4&&s.near>beat*.3?4:0;
+ // Returns the length of a beat, the place of every strike in beats, and a function from played to even time. A hint is a tempo to look near.
+ function follow(take,hint=0){
+  let list=strikes(take.notes),places=Object.entries(compound(take)?PLACES.three:PLACES.plain).map(([p,c])=>[+p,c]),P=places.length;
+  let metro=take.click&&!hint?quarterMs(take)*beatQuarters(take):0,near=hint?quarterMs({...take,bpm:hint})*beatQuarters(take):metro||(list.length<6?quarterMs(take)*beatQuarters(take):760);
+  // Beats of 40 to 215 a minute, and further if the metronome or the hint is there.
+  let slow=Math.max(1500,near*1.3),N=Math.ceil(Math.log(slow/Math.min(279,near/1.3))/STEP)+1,TEMPI=Array.from({length:N},(_,i)=>slow*Math.exp(-STEP*i));
+  let usual=TEMPI.map(T=>{let d=Math.log(T/near);return hint?Math.min(6,(d/.08)**2):metro?Math.min(2,.3*(d/.06)**2):1.5*(d/Math.LN2)**2;});
+  let cost=new Float64Array(N*P).fill(Infinity),from=[],begin=new Int32Array(N*P);
+  for(let i=0;i<N;i++)for(let j=0;j<P;j++){
+   let [p,c]=places[j],k=i*P+j;cost[k]=(c*list[0].weight+(p?1:0))+usual[i]*3;
+   // With a metronome the first key also has to agree with its beats.
+   if(metro){let T=TEMPI[i],b=Math.round(list[0].t/metro-p/24);begin[k]=b*24+p;cost[k]+=Math.min(8,((list[0].t-(b+p/24)*metro)/70)**2/2);}
+   else begin[k]=p;
+  }
+  // A last triplet without the middle one is more often a dotted note.
+  let long=!compound(take),place=places.map(x=>x[0]),price=places.map(x=>x[1]),triple=place.map(p=>p>0&&p%8===0),plain=place.map(p=>p>0&&p%6===0);
+  for(let s=1;s<list.length;s++){
+   let next=new Float64Array(N*P).fill(Infinity),back=new Float64Array(N*P),gap=list[s].t-list[s-1].t,w=list[s].weight,best=Infinity,sd2=2*(900+(.045*gap)**2);
+   for(let c of cost)if(c<best)best=c;
+   for(let i=0;i<N;i++)for(let j=0;j<P;j++){
+    let k=i*P+j,c0=cost[k],p0=place[j];if(!(c0<best+BEAM))continue;
+    // Faster than the finest place, or a chord that is not quite together: it belongs to the key before.
+    if(gap<95){let c=c0+4;if(c<next[k]){next[k]=c;back[k]=k*65536;}}
+    for(let i2=Math.max(0,i-REACH);i2<=Math.min(N-1,i+REACH);i2++){
+     let T=TEMPI[i2]/24,ideal=gap/T,turn=((i2-i)*STEP/.035)**2/2/Math.max(.25,Math.min(4,ideal/24)),c1=c0+turn+usual[i2];
+     if(c1>best+BEAM+8)continue;
+     for(let j2=0;j2<P;j2++){
+      let p=place[j2],q=p-p0+24*Math.round((ideal-p+p0)/24);if(q<=0)q+=24;
+      let e=gap-q*T,miss=e*e/sd2;if(miss>12){if(q>6)continue;miss=12;}
+      // Triplets and sixteenths rarely share a beat.
+      let total=c1+miss+price[j2]*w+lonely(price[j2],list[s],T*24)+(p0+q===p&&(triple[j]&&plain[j2]||plain[j]&&triple[j2])?2:0)+(long&&p===16&&!(p0===8&&q===8)?1.2:0)+1.1*Math.min(4,Math.floor((p0+q)/24)),k2=i2*P+j2;
+      if(total<next[k2]){next[k2]=total;back[k2]=k*65536+Math.min(65535,q);}
+     }
+    }
+   }
+   from.push(back);cost=next;
+  }
+  let k=cost.indexOf(Math.min(...cost)),steps=[],speeds=[];
+  for(let s=list.length-1;s>0;s--){let b=from[s-1][k];speeds[s]=TEMPI[Math.floor(k/P)];steps[s]=b%65536;k=Math.floor(b/65536);}
+  speeds[0]=TEMPI[Math.floor(k/P)];
+  let at=begin[k];list.forEach((s,i)=>{at+=i?steps[i]:0;s.place=at/24;s.own=!!i&&!steps[i];});
+  list.forEach((s,i)=>{s.speed=speeds[i];});
+  for(let i=0;i<4;i++)refine(list,places);
+  return {list,speeds,...beatsOf(list,speeds)};
+ }
+ // The line of best fit through the strikes around one place: the time there and the length of a beat.
+ function around(list,i){
+  let m=list[i],W=0,X=0,Y=0,XX=0,XY=0;
+  for(let d of [-1,1])for(let j=d<0?i-1:i+1;j>=0&&j<list.length;j+=d){let x=list[j].place-m.place;if(Math.abs(x)>4)break;let w=list[j].own?0:Math.exp(-x*x/3),y=list[j].t-m.t;W+=w;X+=w*x;Y+=w*y;XX+=w*x*x;XY+=w*x*y;}
+  if(W<1e-6)return null;
+  // Few or close neighbours say little about the tempo, so the one found before counts too.
+  let x=X/W,y=Y/W,beat=(XY-X*y+TETHER*m.speed)/(XX-X*x+TETHER);return {t:m.t+y-beat*x,beat};
+ }
+ // With the beats known, each strike is measured against all its neighbours instead of only the one before.
+ // On a grid that the player chose, keys that are played faster than the grid may share a place.
+ function refine(list,places,grid=false){
+  let paths=[{cost:0,p:-1e9,up:null}],long=places.length>1&&places.find(x=>x[0]===16)?.[1]>2;
+  list.forEach((s,i)=>{
+   let fit=around(list,i),near=[];
+   if(!fit||!(fit.beat>150&&fit.beat<3000))near=[[Math.round(s.place*24),0]];
+   else{
+    let x=s.place+(s.t-fit.t)/fit.beat;
+    for(let b=Math.floor(x)-1;b<=x+1;b++)for(let [p,c] of places){let e=(x-b-p/24)*fit.beat,miss=e*e/SPREAD;if(grid)near.push([b*24+p,miss]);else if(Math.abs(e)<fit.beat*.35)near.push([b*24+p,Math.min(12,miss)+c*s.weight+lonely(c,s,fit.beat)]);}
+   }
+   let close=i&&s.t-list[i-1].t<95,next=[];
+   for(let [p,c] of near){
+    let best=null;
+    for(let q of paths){
+     let same=p===q.p;if(p<q.p||same&&!close&&!grid)continue;
+     let a=p%24,b=q.p%24,mixed=!same&&a&&b&&Math.floor(p/24)===Math.floor(q.p/24)&&(a%8===0&&b%8!==0&&b%6===0||b%8===0&&a%8!==0&&a%6===0)?2:0,lone=long&&a===16&&!(b===8&&p-q.p===8)?1.2:0,cost=q.cost+c+(grid?0:lone)+(grid?same&&!close?1:0:mixed);
+     if(!best||cost<best.cost)best={cost,p,up:q};
+    }
+    if(best)next.push(best);
+   }
+   if(!next.length){let q=paths.reduce((a,b)=>a.cost<b.cost?a:b);next=[{cost:q.cost+12,p:Math.max(q.p+(close?0:1),Math.round(s.place*24)),up:q}];}
+   paths=next;
+  });
+  let at=paths.reduce((a,b)=>a.cost<b.cost?a:b);
+  for(let i=list.length-1;i>=0;i--){list[i].place=at.p/24;list[i].own=!!i&&at.up.p===at.p;at=at.up;}
+ }
+ // Smooth times of the places, because single keys are early or late, and the even time of any moment between them.
+ function beatsOf(list,speeds){
+  let marks=list.filter(s=>!s.own),line=marks.map((m,i)=>{
+   let W=0,X=0,Y=0,XX=0,XY=0;
+   for(let d of [-1,1])for(let j=d<0?i:i+1;j>=0&&j<marks.length;j+=d){let x=marks[j].place-m.place;if(Math.abs(x)>3)break;let w=Math.exp(-x*x/1.5),y=marks[j].t-m.t;W+=w;X+=w*x;Y+=w*y;XX+=w*x*x;XY+=w*x*y;}
+   let det=W*XX-X*X;return {place:m.place,t:m.t+(det>1e-6?Math.max(-60,Math.min(60,(Y*XX-X*XY)/det)):0)};
+  });
+  for(let i=1;i<line.length;i++)line[i].t=Math.max(line[i].t,line[i-1].t+5);
+  let sorted=[...speeds].sort((a,b)=>a-b),middle=sorted[sorted.length>>1];
+  // The usual length of a beat: the median over the recording, each stretch counted by its beats.
+  let spans=line.slice(1).map((m,i)=>[(m.t-line[i].t)/(m.place-line[i].place),m.place-line[i].place]).sort((a,b)=>a[0]-b[0]),half=spans.reduce((a,s)=>a+s[1],0)/2,beat=middle;
+  if(spans.length>3){let low=0,sum=0,n=0;for(let [T,b] of spans){let mid=low+b/2;low+=b;if(Math.abs(mid-half)<=half*.5){sum+=T*b;n+=b;}}if(n)beat=sum/n;}
+  let first=line[0],last=line[line.length-1],place=t=>{
+   if(t<=first.t)return first.place+(t-first.t)/speeds[0];
+   if(t>=last.t)return last.place+(t-last.t)/speeds[speeds.length-1];
+   let a=0,b=line.length-1;while(b-a>1){let m=(a+b)>>1;if(line[m].t<=t)a=m;else b=m;}
+   return line[a].place+(t-line[a].t)/(line[b].t-line[a].t)*(line[b].place-line[a].place);
+  };
+  return {beat,line,place};
+ }
+ // How long each beat lasted.
+ function beatLengths(line){
+  let first=line[0],last=line[line.length-1],out=[],i=0;
+  let when=x=>{while(i<line.length-2&&line[i+1].place<=x)i++;let a=line[i],b=line[i+1];return a.t+(x-a.place)*(b.t-a.t)/(b.place-a.place);};
+  for(let b=Math.ceil(first.place-1e-6);b+1<=last.place+1e-6;b++){let t=when(b);out.push({beat:b,ms:when(b+1)-t});}
+  return out.length?out:[{beat:Math.floor(first.place),ms:line.length>1?(last.t-first.t)/(last.place-first.place):600}];
+ }
+ // The same recording is asked for again with every change of a setting.
+ let latest={};
+ function reading(take,hint){
+  if(latest.notes!==take.notes||latest.hint!==hint)latest={notes:take.notes,hint,found:follow(take,hint)};
+  return latest.found;
+ }
+ // Puts the keys on the beats that follow() found, at an even tempo or with the tempo changes of the player. The grid is a length in quarter
+ // notes, 0 for none or AUTO for the note values that were most likely meant. Times become even ones: a beat always has the same length.
+ const AUTO=-1;
+ function quantize(take,grid,releases=false,{hint=0,rubato=false}={}){
+  if(!grid||!take.notes.length)return take;
+  let {list,line,beat,place}=reading(take,hint),inBeat=beatQuarters(take),metro=quarterMs(take)*inBeat;
+  if(take.click&&!hint&&Math.abs(beat/metro-1)<.05)beat=metro;
+  let bpm=Math.round(600000/beat*inBeat*take.unit/4)/10;beat=quarterMs({...take,bpm})*inBeat;
+  let base=take.click?Math.min(0,Math.floor(list[0].place)):Math.floor(list[0].place),even=t=>Math.max(0,(place(t)-base)*beat);
+  // A recorded place that lies halfway between two lines of the grid goes to the side it was played on.
+  let step=grid/inBeat,ticks=step*24;
+  if(ticks>0&&Math.abs(24/Math.round(ticks)%1)<1e-9&&Math.abs(ticks-Math.round(ticks))<1e-9){ticks=Math.round(ticks);list=list.map(s=>({...s}));refine(list,Array.from({length:24/ticks},(_,i)=>[i*ticks,0]),true);}
+  let snap=x=>Math.round(x/step)*step,g=(grid===AUTO?compound(take)?1/6:.25:step)*beat,starts=new Map(),before=null;
+  for(let s of list){
+   // Fast ornaments keep their own rhythm. A chord that was not quite together is put together.
+   let own=before&&s.own&&s.notes.every(n=>{let same=before.notes.filter(o=>o.ch===n.ch);return same.length&&same.every(o=>o.end<n.start+60);});
+   if(own)s.out=before.out+s.t-before.t;
+   else{let x=s.place-base;s.out=Math.max(0,grid===AUTO?x:snap(x+Math.max(-.02,Math.min(.02,place(s.t)-s.place))))*beat;}
+   if(before&&s.out<before.out)s.out=before.out;
+   for(let n of s.notes)starts.set(n,s.out);
+   before=s;
+  }
+  let pushes=take.notes.map(n=>({...n,from:even(n.start),start:starts.get(n),end:even(n.end)})),moved=pushes.map(n=>Math.abs(n.start-n.from));
   for(let n of pushes){
-   if(releases){n.end=Math.max(n.start+g,snap(n.end));continue;}
+   if(releases){n.end=Math.max(n.start+g,Math.round(n.end/g)*g);continue;}
    // A key released as the next one goes down moves along with that one, so that legato stays legato. Any other note keeps its length.
    let next=null,gap=p=>Math.abs(p.from-n.end);
    for(let p of pushes){if(p.from>n.end+LEGATO)break;if(p.ch===n.ch&&p.from>n.from&&gap(p)<=LEGATO&&(!next||gap(p)<gap(next)))next=p;}
@@ -2212,12 +2367,16 @@ const MidiTake=(()=>{
   }
   // A stop change stays between the same keys.
   let stops=take.stops.map(s=>{
-   let t=s.t;if(!t)return s;
-   for(let n of pushes)if(n.from<s.t)t=Math.max(t,n.start);
-   for(let n of pushes)if(n.from>=s.t)t=Math.min(t,n.start);
+   if(!s.t)return s;
+   let t=even(s.t),played=t;
+   for(let n of pushes)if(n.from<played)t=Math.max(t,n.start);
+   for(let n of pushes)if(n.from>=played)t=Math.min(t,n.start);
    return {...s,t};
   });
-  return {...take,notes:notes.map(({from,...n})=>n),stops};
+  let tempi=beatLengths(line),sorted=tempi.map(x=>x.ms).sort((a,b)=>a-b),speed=ms=>Math.round(bpm*beat/ms),at=x=>speed(sorted[Math.floor((sorted.length-1)*x)]);
+  return {...take,bpm,length:Math.max(even(take.length),...notes.map(n=>n.end)),notes:notes.map(({from,...n})=>n),stops,controls:take.controls.map(c=>({...c,t:even(c.t)})),
+   tempi:rubato?tempi.map(x=>({t:Math.max(0,x.beat-base)*beat,stretch:Math.max(.25,Math.min(4,x.ms/beat))})):[],
+   found:{bpm:Math.round(bpm),low:at(.9),high:at(.1),average:moved.reduce((a,b)=>a+b,0)/moved.length,most:moved.reduce((a,b)=>Math.max(a,b),0)}};
  }
  const number=v=>{let b=[v&127];while(v>>=7)b.unshift(v&127|128);return b;};
  const meta=(type,data)=>[255,type,...number(data.length),...data];
@@ -2232,6 +2391,7 @@ const MidiTake=(()=>{
  function write(take){
   let tempo=Math.round(quarterMs(take)*1000),tick=ms=>Math.max(0,Math.round(ms*1000*PPQ/tempo)),end=tick(take.length);
   let setup=[[0,0,meta(81,[tempo>>16,tempo>>8&255,tempo&255])],[0,0,meta(88,[take.beats,Math.log2(take.unit),24*4/take.unit,8])]];
+  for(let x of take.tempi||[]){let us=Math.min(16777215,Math.round(tempo*x.stretch));setup.push([tick(x.t),0,meta(81,[us>>16,us>>8&255,us&255])]);}
   let organ=null,before=null;
   for(let s of take.stops){
    let on=new Set(s.stops),data={format:'organ-studio-stops-v1',keys:s.keys,stops:s.stops};
@@ -2264,7 +2424,7 @@ const MidiTake=(()=>{
   if(!Object.values(map).includes(4))for(let p of parts)if(p.tr===3&&(!map[p.key]||parts.some(q=>q.tr!==3&&q.ch===p.ch)))map[p.key]=4;
   return map;
  }
- return {grids,quarterMs,finish,quantize,write,readStops,keyboards};
+ return {AUTO,grids,quarterMs,finish,quantize,write,readStops,keyboards};
 })();
 function parseSMF(buf){const a=new Uint8Array(buf),d=new DataView(buf);let p=0;const str=()=>String.fromCharCode(...a.slice(p,p+=4)),u16=()=>{let x=d.getUint16(p);p+=2;return x},u32=()=>{let x=d.getUint32(p);p+=4;return x},vl=()=>{let x=0;for(let i=0;i<4;i++){let b=a[p++];if(b===undefined)throw Error('Truncated MIDI');x=x*128+(b&127);if(!(b&128))return x;}throw Error('Invalid VLQ')};if(str()!=='MThd')throw Error('Not a MIDI file');let len=u32(),fmt=u16(),nt=u16(),ppq=u16();if(fmt>1||!ppq||ppq&32768||len<6)throw Error('Only PPQ format 0/1 supported');p=8+len;let events=[],tracks=new Set(),trackNames=[],stopTrack=-1,organ=null;for(let tr=0;tr<nt;tr++){if(str()!=='MTrk')throw Error('Missing track');let size=u32(),end=p+size,t=0,run=0;if(end>a.length)throw Error('Truncated track');while(p<end){t+=vl();let s=a[p++];if(s<128){p--;s=run;if(!s)throw Error('Missing running status');}if(s===255){let type=a[p++],n=vl();if(type===3&&!trackNames[tr])trackNames[tr]=new TextDecoder().decode(a.slice(p,p+n));if(type===127){let stops=MidiTake.readStops(a.slice(p,p+n));if(stops){stopTrack=tr;organ=stops.organ??=organ;events.push({t,key:'stops',stops});}}if(type===81&&n===3)events.push({t,tempo:a[p]*65536+a[p+1]*256+a[p+2]});p+=n;run=0;}else if(s===240||s===247){let n=vl();p+=n;run=0;}else if(s>=128&&s<240){run=s;let cmd=s&240,ch=(s&15)+1,n=a[p++],v=cmd===192||cmd===208?0:a[p++];let key=tr+':'+ch;if(tr===stopTrack&&ch===5)continue;tracks.add(key);if(cmd===128||cmd===144){events.push({t,key,n,on:cmd===144&&v>0});}else{events.push({t,key,msg:cmd===192||cmd===208?[cmd,n]:[cmd,n,v]});}}else throw Error('Unsupported MIDI event');if(p>end)throw Error('Invalid track length');}}events.sort((x,y)=>x.t-y.t);let tick=0,ms=0,tempo=500000;for(let e of events){ms+=(e.t-tick)*tempo/ppq/1000;tick=e.t;e.ms=ms;if(e.tempo)tempo=e.tempo;}return {events:events.filter(e=>e.key),tracks:[...tracks],names:trackNames,stops:stopTrack>=0,duration:ms};}
 let txLines=[],txTimer=null,hpSeekPainted=0;let hpData=null,hpRaw=null,hpName='',hpTimer=null,hpIndex=0,hpPos=0,hpStart=0,hpSpeed=1,hpPort=null,hpRoute='',hpHeld=new Map();const hpMap={};let hpRun=0;const hpOut=() => midi?.outputs.get($('hpPort').value);function hpSend(b){renderKeys();if(playToVirtual()){voMidi(b);return;}let o=hpPort||hpOut();if(!o)throw Error('Select MIDI output');o.send(b);txCount++;txLines.push(b.map(x=>x.toString(16).padStart(2,'0')).join(' '));if(txLines.length>12)txLines.shift();if(txTimer===null)txTimer=setTimeout(()=>{txTimer=null;$('txLog').textContent=txLines.join('\n');$('txStatus').textContent=txCount+' messages sent · '+o.name;},100);}function hpSilence(){
@@ -4861,7 +5021,8 @@ $('playerDestination').addEventListener('change',drawKeys);
 {
  const field=(id,text,el)=>make('label',{},text+' ',Object.assign(el,{id})),choice=(...list)=>make('select',{},...list.map(([v,t])=>new Option(t,v)));
  const record=make('button',{id:'recStart',className:'primary'}),hear=make('button',{id:'recPlay',textContent:'Play recording'}),save=make('button',{id:'recSave',textContent:'Save MIDI file'});
- const beat=make('span',{id:'recBeat'}),state=make('span',{id:'recState'}),stopsNow=make('p',{id:'recStops',className:'small'}),effect=make('span',{id:'recEffect',className:'small'});
+ const beat=make('span',{id:'recBeat'}),state=make('span',{id:'recState'}),stopsNow=make('p',{id:'recStops',className:'small'}),effect=make('span',{id:'recEffect',className:'small'}),
+  tempoRow=make('div',{id:'recTempoRow',className:'recRow'});
  state.setAttribute('role','status');
  const tryOut=make('button',{id:'recTry',textContent:'Try metronome'});tryOut.setAttribute('aria-pressed','false');
  const list=make('select',{id:'recTakes'}),name=make('input',{id:'recName',type:'text'});
@@ -4875,15 +5036,18 @@ $('playerDestination').addEventListener('change',drawKeys);
    field('recVolume','Volume',make('input',{type:'range',min:0,max:100,value:50})),tryOut),
   make('div',{className:'recRow'},field('recGrid','Quantize keys to',choice(...MidiTake.grids)),
    make('label',{},Object.assign(make('input',{type:'checkbox'}),{id:'recReleases'}),' Key releases too'),effect),
+  tempoRow,
   taken,stopsNow);
+ const half=make('button',{id:'recHalf',textContent:'÷2',title:'Count half as many beats'}),twice=make('button',{id:'recTwice',textContent:'×2',title:'Count twice as many beats'}),again=make('button',{id:'recAgain',textContent:'Find it again'}),range=make('span',{className:'small'});
+ tempoRow.append(field('recFound','Tempo of this recording',make('input',{type:'number',min:20,max:300})),half,twice,again,make('label',{},Object.assign(make('input',{type:'checkbox'}),{id:'recRubato'}),' Keep my tempo changes'),range);
  player.querySelector('h2').textContent='MIDI';
  // The sound source or organ serves both the player and the recorder. The player comes first, then the recorder, then the keys.
  destination.firstChild.nodeValue='Play and record on ';
  player.querySelector('h2').after(destination,$('playerPhysical'),$('playerStatus'),make('h3',{textContent:'MIDI player'}));
  player.append(box);
- $('recTime').value='4/4';$('recCount').value='1';
+ $('recTime').value='4/4';$('recCount').value='1';$('recGrid').value=MidiTake.AUTO;
  for(let id of ['recTempo','recTime','recCount','recVolume','recGrid'])if(playSetting(id)!==undefined){let old=$(id).value;$(id).value=playSetting(id);if(!$(id).value)$(id).value=old;}
- for(let id of ['recClick','recReleases'])if(playSetting(id)!==undefined)$(id).checked=playSetting(id);
+ for(let id of ['recClick','recReleases','recRubato'])if(playSetting(id)!==undefined)$(id).checked=playSetting(id);
 
  const tempo=()=>{let bpm=Math.max(20,Math.min(300,+$('recTempo').value||80)),[beats,unit]=$('recTime').value.split('/').map(Number);return {bpm,beats,unit};};
 
@@ -4983,7 +5147,7 @@ $('playerDestination').addEventListener('change',drawKeys);
   if(count||click)await wake();
   let names={};for(let m of keys.querySelectorAll('.manual'))names[m.querySelector('[data-ch]').dataset.ch]=m.firstChild.textContent;
   let d=new Date(),two=x=>String(x).padStart(2,'0');
-  now={...t,kind,count,names,switches,name:'Recording '+d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+'.'+two(d.getMinutes())+'.'+two(d.getSeconds()),
+  now={...t,kind,count,click:!!(count||click),names,switches,name:'Recording '+d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+'.'+two(d.getMinutes())+'.'+two(d.getSeconds()),
    origin:null,notes:[],controls:[],stops:[],held:new Map(),same:''};
   checkStops();
   if(count||click){
@@ -5016,7 +5180,7 @@ $('playerDestination').addEventListener('change',drawKeys);
 
  // ---- recordings
  const chosen=()=>takes[+list.value];
- const result=()=>MidiTake.quantize(chosen(),+$('recGrid').value,$('recReleases').checked);
+ const result=()=>MidiTake.quantize(chosen(),+$('recGrid').value,$('recReleases').checked,{hint:chosen().hint||0,rubato:$('recRubato').checked});
  // The last recording survives a reload of the page.
  function keepTake(take){if(!store.set('organ-last-recording-v1',take))state.textContent='This browser cannot keep the recording. Save it before you close the page.';}
  function listTakes(i){
@@ -5025,10 +5189,16 @@ $('playerDestination').addEventListener('change',drawKeys);
  }
  const clockText=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
  function showEffect(){
-  let t=chosen(),g=+$('recGrid').value;if(!t||!g){effect.textContent=t&&g===0?'Keys stay as you played them.':'';return;}
-  let step=g*MidiTake.quarterMs(t),off=t.notes.map(n=>Math.abs(n.start-Math.round(n.start/step)*step));
-  effect.textContent='Moves the keys by '+Math.round(off.reduce((a,b)=>a+b,0)/off.length)+' ms on average, '+Math.round(off.reduce((a,b)=>Math.max(a,b),0))+' ms at most.';
+  let t=chosen(),g=+$('recGrid').value;tempoRow.hidden=!t||!g;
+  if(!t||!g){effect.textContent=t?'Keys stay as you played them.':'';return;}
+  let f=result().found,span=f.high-f.low>2?' You played between '+f.low+' and '+f.high+'.':'';
+  $('recFound').value=f.bpm;again.hidden=!t.hint;range.textContent=(t.hint?'Near the tempo you gave.':'Found in your playing.')+span;
+  effect.textContent='Moves the keys by '+Math.round(f.average)+' ms on average, '+Math.round(f.most)+' ms at most.';
  }
+ // A tempo that was read wrongly can be corrected. The recording is then read again near that tempo.
+ function near(bpm){let t=chosen();if(!t)return;t.hint=bpm?Math.max(20,Math.min(300,bpm)):0;if(t===takes[takes.length-1])keepTake(t);stopOld();showEffect();}
+ $('recFound').onchange=()=>near(+$('recFound').value||0);half.onclick=()=>near($('recFound').value/2);twice.onclick=()=>near($('recFound').value*2);again.onclick=()=>near(0);
+ const stopOld=()=>{if(hpTimer!==null&&!now&&chosen()&&hpName===chosen().name+'.mid')hpStop();};
  list.onchange=()=>{name.value=chosen().name;showEffect();};
  name.onchange=()=>{let t=chosen();t.name=name.value.trim()||t.name;name.value=t.name;if(t===takes[takes.length-1])keepTake(t);};
  hear.onclick=()=>{
@@ -5037,14 +5207,14 @@ $('playerDestination').addEventListener('change',drawKeys);
  };
  save.onclick=()=>{let t=result();download(MidiTake.write(t),t.name.replace(/[\\/:*?"<>|]/g,'-')+'.mid','audio/midi');};
  for(let id of ['recTempo','recTime','recCount','recVolume','recGrid'])$(id).addEventListener('change',()=>keepPlaySetting(id,$(id).value));
- for(let id of ['recClick','recReleases'])$(id).addEventListener('change',()=>keepPlaySetting(id,$(id).checked));
- for(let id of ['recGrid','recReleases'])$(id).addEventListener('change',()=>{if(hpTimer!==null&&!now&&chosen()&&hpName===chosen().name+'.mid')hpStop();showEffect();});
+ for(let id of ['recClick','recReleases','recRubato'])$(id).addEventListener('change',()=>keepPlaySetting(id,$(id).checked));
+ for(let id of ['recGrid','recReleases','recRubato'])$(id).addEventListener('change',()=>{stopOld();showEffect();});
 
  // ---- what is going on, also in the navigation bar while another screen is open
  const bar=make('span',{id:'recNow',hidden:true}),barText=make('span');bar.append(barText,' ',make('button',{textContent:'Stop recording',onclick:()=>{if(now)end();}}));$('midiPill').before(bar);
  function paint(){
   let on=!!now;record.textContent=on?'Stop':'Record';record.classList.toggle('on',on);
-  for(let id of ['recTempo','recTime','recCount','recClick','recTry','recPlay','recSave','recTakes','hpPlay','hpFile','hpBrowse','hpProject','playerDestination'])if($(id))$(id).disabled=on; // hpBrowse is there only with the launcher.
+  for(let id of ['recTempo','recTime','recCount','recClick','recTry','recFound','recHalf','recTwice','recAgain','recPlay','recSave','recTakes','hpPlay','hpFile','hpBrowse','hpProject','playerDestination'])if($(id))$(id).disabled=on; // hpBrowse is there only with the launcher.
   bar.hidden=!on||studioMode==='player';
   if(!on){beat.textContent='';state.textContent='';}
   else if(now.origin===null)beat.textContent='Ready',state.textContent='Bar 1 begins with your first key.';
@@ -5063,10 +5233,10 @@ $('playerDestination').addEventListener('change',drawKeys);
  setInterval(()=>{paintStopsNow();if(now)paint();},250);
  // The organ is live on this screen too.
  const live=()=>{if(studioMode==='player'&&playToVirtual()&&!voEnabled){voInit();voEnabled=true;window.applySwitches();}paintStopsNow();};
- const before=setMode;setMode=function(mode){if(mode!=='player')endTry();before(mode);live();if(now)paint();};
+ const before=setMode;setMode=function(mode){if(mode!=='player')endTry();before(mode);live();if(now)paint();else if(mode==='player')showEffect();};
  $('playerDestination').addEventListener('change',live);
  {let t=store.get('organ-last-recording-v1');if(Array.isArray(t?.notes)&&t.notes.length&&Array.isArray(t.stops)&&Array.isArray(t.controls))takes.push(t);}
- listTakes(takes.length-1);paint();showEffect();
+ listTakes(takes.length-1);paint();
 }
 
 // ---- Sound editor: keyboard near the top, long notes folded
