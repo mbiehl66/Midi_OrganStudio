@@ -74,6 +74,10 @@ Drop one or more folders on the page, and the app makes lossless FLAC copies of 
 - **Volume and voicing**: balance, tone and response. **Balance** gives every instrument the same volume: on loading, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, or the nearest stop, and sets each division to match. Its three sliders are your own balance and apply to all instruments. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
 - **Physical stop control**: let the real organ's stops operate the virtual ones.
 
+### Where the dialogs open
+
+When you choose an organ folder, the app remembers the folder above it, so the next dialog shows all your organs of that kind. Sampled organs, Eminent voices and Aeolus each have their own. For MIDI files it remembers the folder that holds the file. Until you have chosen something, the organ dialogs start in the download folder of that kind. The folders are kept in `settings.json`. This needs the launcher; without it, or if no system dialog is available (on Linux it needs `zenity`), the browser shows its own dialog and decides where it starts.
+
 ### Automatic stop assignment
 
 - **Eminent voices**: under **Sounds**, press **Choose voice folder…** and pick the top folder of your .erm collection, subfolders included. Each stop of your organ gets the voice that fits best by name, pitch and division. **Prefer voices from** gives one subfolder priority, and the other folders fill the gaps. The list below lets you change any voice. The choices stay in this browser and return at the next start.

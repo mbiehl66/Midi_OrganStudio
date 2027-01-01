@@ -163,6 +163,9 @@ def make_handler(studio):
                 if not isinstance(data, dict):
                     raise ValueError('Invalid request.')
                 key = str(data.get('id', ''))
+                if self.path == '/api/open':
+                    self.send_json(downloads.open(data.get('type')))
+                    return
                 action = {'/api/download': lambda: downloads.start(key),
                           '/api/cancel': lambda: downloads.cancel(key),
                           '/api/folder': lambda: downloads.set_folder(data.get('type'), data.get('path', '')),
