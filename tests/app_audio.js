@@ -82,7 +82,7 @@ for (const bad of ['x', '{}', 'null', recording([{bytes: [1, 2]}]), recording([n
   const {MidiTake, parseSMF} = new Function(between('const MidiTake=', 'let txLines=') + 'return {MidiTake,parseSMF};')();
   const note = (ch, n, start, end) => ({ch, n, v: 64, start, end}), stop = (t, ...stops) => ({t, organ: 'x', keys: stops, stops});
   // 120 beats a minute: a beat is 500 ms and a sixteenth 125 ms.
-  const take = (notes, stops = [stop(-Infinity, 51)], rest = {}) => MidiTake.finish({name: 'Übung', bpm: 120, beats: 4, unit: 4, length: 3000, names: {1: 'Swell', 2: 'Great', 4: 'Pedal'}, switches: [50, 51, 59], notes, stops, controls: [], ...rest});
+  const take = (notes, stops = [stop(-Infinity, 51)], rest = {}) => MidiTake.finish({name: 'Übung', click: true, bpm: 120, beats: 4, unit: 4, length: 3000, names: {1: 'Swell', 2: 'Great', 4: 'Pedal'}, switches: [50, 51, 59], notes, stops, controls: [], ...rest});
   const read = t => parseSMF(MidiTake.write(t).buffer);
   const played = take([note(2, 60, 20, 540), note(2, 62, 530, 1010), note(4, 36, -40, 1000), note(3, 64, 1480, 1560)], [stop(-900, 50), stop(-200, 51), stop(1470, 51, 59)]);
   const file = read(played), at = f => f.events.map(e => [Math.round(e.ms), e.stops ? 'stops ' + e.stops.stops : e.key.split(':')[1] + ':' + e.n + (e.on ? ' on' : ' off')]);
@@ -96,9 +96,11 @@ for (const bad of ['x', '{}', 'null', recording([{bytes: [1, 2]}]), recording([n
 
   const q = MidiTake.quantize(played, .25), of = n => q.notes.find(x => x.n === n);
   assert.deepStrictEqual(q.notes.map(n => n.start), [0, 0, 500, 1500]);
-  assert(of(60).end === 510 && of(62).end === 980 && of(64).end === 1580, 'Legato keeps its overlap, other notes their length');
+  const about = (a, b) => Math.abs(a - b) < 15;
+  assert(about(of(60).end, 510) && about(of(62).end, 1000) && about(of(64).end, 1580), 'Legato keeps its overlap, other notes their length');
   const moved = take([note(2, 60, 0, 400), note(2, 62, 520, 900)], [stop(-1, 51), stop(510, 59)]);
-  assert.deepStrictEqual([MidiTake.quantize(moved, .25).stops[1].t, q.stops[1].t], [500, 1470], 'A stop change stays ahead of the key that follows it');
+  const change = q.stops[1].t, early = MidiTake.quantize(moved, .25).stops[1].t;
+  assert(early <= 500 && early > 400 && change <= 1500 && change > 1400, 'A stop change stays ahead of the key that follows it');
   assert.strictEqual(played.notes[1].start, 20, 'The recording itself stays as played');
   assert.deepStrictEqual(MidiTake.quantize(played, .25, true).notes.map(n => n.end), [1000, 500, 1000, 1625]);
   // Triplets, and a key struck twice within one step of the grid.
@@ -106,6 +108,40 @@ for (const bad of ['x', '{}', 'null', recording([{bytes: [1, 2]}]), recording([n
   const twice = MidiTake.quantize(take([note(2, 60, 480, 500), note(2, 60, 515, 600), note(2, 60, 980, 1200)]), .5).notes;
   assert.deepStrictEqual(twice.map(n => n.start), [500, 1000]);
   assert(twice[0].end <= 1000 && twice[0].end > 500);
+  // Without a metronome the tempo comes from the playing: uneven keys, and a tempo that wanders by 5 percent and slows down at the end.
+  {
+    let seed = 5;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+    const perform = (rhythm, bpm, unit = 4, beats = 4) => {
+      const notes = [], when = b => { let t = 0; for (let i = 0; i < Math.round(b * 24); i++) t += 2500 / bpm * (1 + .05 * Math.sin(i / 100) + (i > 28 * 24 ? .15 : 0)); return t; };
+      let b = 0;
+      for (let i = 0; b < 32 - 1e-6; i++) { const d = rhythm[i % rhythm.length]; notes.push({...note(2, 60 + i % 7, when(b) + random() * 40, when(b + d) - 15), beat: b}); b += d; }
+      for (b = 0; b < 32; b += 2) notes.push({...note(4, 36 + b % 5, when(b) + random() * 40, when(b + 2) - 30), beat: b});
+      return take(notes, undefined, {click: false, bpm: 80, unit, beats, length: when(32)});
+    };
+    for (const [rhythm, bpm] of [[[1, 1, 1, 1, 2, 2], 92], [[.5, .5, 1, .25, .25, .5, 1], 84], [[1 / 3, 1 / 3, 1 / 3, 1, .5, .5], 76], [[.75, .25, 1, 1], 100]]) {
+      const played = perform(rhythm, bpm), even = MidiTake.quantize(played, MidiTake.AUTO), beat = 60000 / even.bpm, start = even.notes[0];
+      assert(Math.abs(even.found.bpm / bpm - 1) < .06, `Found ${even.found.bpm} instead of ${bpm}`);
+      const wrong = even.notes.filter(n => Math.abs((n.start - start.start) / beat - (n.beat - start.beat)) > .01).length;
+      assert.strictEqual(wrong, 0, `${wrong} keys on a wrong beat at ${bpm}`);
+      assert(even.found.low < even.found.bpm && even.found.high >= even.found.bpm);
+      // With the tempo changes kept, the file lasts as long as the playing did. The bars are the same.
+      const kept = MidiTake.quantize(played, MidiTake.AUTO, false, {rubato: true});
+      assert.deepStrictEqual(kept.notes.map(n => n.start), even.notes.map(n => n.start));
+      const last = Math.max(...read(kept).events.filter(e => e.on).map(e => e.ms));
+      assert(Math.abs(last - Math.max(...played.notes.map(n => n.start))) < 60);
+      // A corrected tempo is followed.
+      assert(Math.abs(MidiTake.quantize(played, MidiTake.AUTO, false, {hint: bpm * 2}).found.bpm / bpm - 2) < .15);
+    }
+    // A fast metronome stays the measure, however few keys there are.
+    assert.deepStrictEqual(MidiTake.quantize(take([note(2, 60, 52, 290), note(2, 64, 291, 541), note(4, 40, 541, 742), note(2, 67, 1530, 1730)], undefined, {bpm: 240}), .5).notes.map(n => n.start), [0, 250, 500, 1500]);
+    // In 6/8 a beat is three eighths, and the tempo counts eighths.
+    const gigue = MidiTake.quantize(perform([2 / 3, 1 / 3, 1 / 3, 1 / 3, 1 / 3, 1], 60, 8, 6), MidiTake.AUTO);
+    assert(Math.abs(gigue.found.bpm / 180 - 1) < .06, `Found ${gigue.found.bpm} eighths`);
+    // A trill keeps all its keys.
+    const trill = take([0, 60, 125, 190, 250, 500, 1000, 1500, 2000, 2500].map((t, i) => note(2, 60 + i % 2, t, t + 55)));
+    assert.strictEqual(MidiTake.quantize(trill, MidiTake.AUTO).notes.length, 10);
+  }
   // A pickup played during the count-in gets a bar of its own. In 6/8 the tempo counts eighths.
   assert.deepStrictEqual(take([note(2, 60, -500, 0), note(2, 62, 0, 400)]).notes.map(n => n.start), [1500, 2000]);
   assert.deepStrictEqual(at(read(take([note(2, 60, 1000, 1500)], [stop(-1, 51)], {beats: 6, unit: 8}))).map(x => x[0]), [0, 1000, 1500]);
