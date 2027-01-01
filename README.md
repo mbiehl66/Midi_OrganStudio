@@ -54,6 +54,7 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
 
 - **Console**: stops by division, numbered combinations and one on-screen keyboard per division. To store a combination press **Set**, then a number. Each organ keeps its own combinations. With Eminent voices each stop shows the loaded voice, with the name of the physical switch below it.
   - A stop must be on before a key sounds. The console says so when a key stays silent. The organ reports a switch only when it moves, so a stop that was already on when you connected must be switched off and on once.
+  - The keyboards light every key that is down, whether you play it at the organ, on the screen or from a MIDI file. **MIDI player** and **Physical organ** show the same keyboards.
   - The computer keys A to K play the keyboard you clicked last, at first the Great.
 - **Sounds**: load or assign voices and organs.
 - **Volume and voicing**: balance, tone and response. **Balance** gives every instrument the same volume: on loading, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, or the nearest stop, and sets each division to match. Its three sliders are your own balance and apply to all instruments. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
