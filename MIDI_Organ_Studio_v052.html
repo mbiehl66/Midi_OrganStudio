@@ -5058,7 +5058,7 @@ $('vps').closest('section').after(play);
   if(!midi)outText.textContent='connect MIDI first.';
   else if(!ports.length)outText.textContent='the browser lists no MIDI output, so the app cannot send.';
   else if(!chosen)outText.textContent='The app does not know which output goes to your organ, so nothing is sent yet.'+(ports.length>1?' Press Try every output to find it.':'');
-  else if(odd&&!outText.textContent)outText.textContent='This output was chosen by hand. It is not the one that belongs to your input.';
+  else if(odd&&!outText.textContent)outText.textContent='This output was chosen by hand and has another number than your input. That is fine if the organ reacts.';
   else if(shut&&Date.now()-outShut>2500)outText.textContent='The browser could not open this output, so nothing arrives. Close other music programs, quit the browser completely and start it again.';
  }
  window.organSent=t=>{if(finding)return;outputNow();if(midi&&$('hpPort').value)outText.textContent=t;};
