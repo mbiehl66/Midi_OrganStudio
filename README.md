@@ -20,7 +20,7 @@ Switch the organ or MIDI interface on **before** you start the browser. When the
 
 Firefox needs extra care:
 
-- It asks only if it finds a MIDI device. It looks once per run, so after connecting a device, quit Firefox completely and open it again. Without a device it refuses after 3 to 13 seconds and never asks.
+- It asks only if it finds a MIDI device. It looks once per run, so after connecting a device, quit Firefox completely and open it again. On a Mac use **⌘Q**: closing the windows leaves Firefox running, and reloading the page does not help ([Mozilla bug 1802149](https://bugzilla.mozilla.org/show_bug.cgi?id=1802149)). Without a device it refuses after 3 to 13 seconds and never asks.
 - Tick **Remember this decision** before you choose Allow. The box starts unticked, and without it Firefox asks again later. The app then connects by itself at every start.
 - The answer applies to one address. Keep the default port and open `http://127.0.0.1:8765/`, not `localhost`.
 - Start the app with its launcher. If you double-click the HTML file, Firefox has no MIDI on that page; the address bar must show `http://127.0.0.1:8765/`, not `file://`.

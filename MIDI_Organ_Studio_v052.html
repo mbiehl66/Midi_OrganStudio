@@ -760,27 +760,31 @@ const isFirefox=/Firefox\//.test(navigator.userAgent);
 async function midiPermission(sysex){
  try{return (await navigator.permissions.query({name:'midi',sysex})).state;}catch(e){return '';}
 }
-function midiHelp(title,steps=[],retry=true){
+function midiHelp(title,steps=[],retry=true,details=''){
  let list=document.createElement('ol');
  for(let text of steps){let li=document.createElement('li');li.textContent=text;list.append(li);}
  let strong=document.createElement('strong');strong.textContent=title;
- $('midiHelpText').replaceChildren(strong,...(steps.length?[list]:[]));
+ let small=document.createElement('small');small.textContent=details;
+ $('midiHelpText').replaceChildren(strong,...(steps.length?[list]:[]),...(details?[small]:[]));
  $('midiRetry').hidden=!retry;$('midiHelp').hidden=!title;
 }
 $('studioNav').after($('midiHelp')); // Visible on every screen.
 $('midiHelpClose').onclick=()=>midiHelp('');
 $('midiRetry').onclick=()=>connectMidi(true).catch(()=>{}); // connectMidi shows the reason itself.
-const restartFirefox=['Connect the organ or MIDI interface and switch it on.','Quit Firefox completely (all windows) and open it again.','Open this page, press Connect MIDI, tick "Remember this decision", then choose Allow.'];
+// On a Mac, Firefox keeps running without windows, and it does not see new devices even after a reload (Mozilla bug 1802149).
+const isMac=/Mac/.test(navigator.platform||navigator.userAgent);
+const restartFirefox=['Connect the organ or MIDI interface and switch it on.',isMac?'Quit Firefox with ⌘Q. Closing its windows or reloading this page is not enough. Then open Firefox again.':'Quit Firefox completely (all windows) and open it again.','Open this page, press Connect MIDI, tick "Remember this decision", then choose Allow.'];
 async function requestMidi(sysex){
- let waiting=setTimeout(()=>midiHelp('Waiting for the browser. If it asks about MIDI, '+(isFirefox?'tick "Remember this decision", then choose Allow.':'choose Allow.'),[],false),500);
+ let began=performance.now(),waiting=setTimeout(()=>midiHelp('Waiting for the browser. If it asks about MIDI, '+(isFirefox?'tick "Remember this decision", then choose Allow.':'choose Allow.'),[],false),500);
  try{
   let access=await navigator.requestMIDIAccess(sysex?{sysex:true}:undefined);
   midiHelp('');return access;
  }catch(e){
-  let blocked=await midiPermission(sysex)==='denied';
-  if(blocked)midiHelp('MIDI is blocked for this page.',['Click the icon at the left of the address bar.','Remove the block on MIDI, or set it to Allow.','Reload this page and press Connect MIDI.']);
-  else if(isFirefox)midiHelp('Firefox did not allow MIDI. If it never asked, it found no MIDI device when it first looked:',[...restartFirefox,'If you chose Block, reload the page and press Connect MIDI again.']);
-  else midiHelp('The browser did not allow MIDI: '+e.message,['Press Connect MIDI and choose Allow.']);
+  let state=await midiPermission(sysex),blocked=state==='denied';
+  let details='Details: '+(navigator.userAgent.match(/(?:Firefox|Edg|Chrome)\/[\d.]+/)?.[0]||'browser')+(isMac?' on Mac':'')+' · '+location.origin+' · '+(sysex?'SysEx':'standard MIDI')+' · permission: '+(state||'unknown')+' · refused after '+((performance.now()-began)/1000).toFixed(1)+' s · '+e.name;
+  if(blocked)midiHelp('MIDI is blocked for this page.',['Click the icon at the left of the address bar.','Remove the block on MIDI, or set it to Allow.','Reload this page and press Connect MIDI.'],true,details);
+  else if(isFirefox)midiHelp('Firefox did not allow MIDI. If it never asked, it found no MIDI device when it first looked:',[...restartFirefox,'If you chose Block, reload the page and press Connect MIDI again.'],true,details);
+  else midiHelp('The browser did not allow MIDI: '+e.message,['Press Connect MIDI and choose Allow.'],true,details);
   midiPermissionMessage='Browser message: '+e.name+' · '+e.message;
   throw Error('MIDI was not allowed. See the note at the top of the page.');
  }finally{clearTimeout(waiting);}
