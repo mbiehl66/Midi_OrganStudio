@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 27</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 29</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -32,7 +32,7 @@
 <p id="goLatency" class="small">Audio latency estimates appear after playback starts.</p>
 <p id="goLevel" class="small" role="status">Sample peak · no signal</p>
 <p class="small">Sampled organs use a dedicated output path. Organ gain and sample output trim control their level. Peak protection is active.</p>
-<label><input id="goSmooth" type="checkbox" checked> Smooth sample loops</label><p class="small">Toggle and re-strike notes to compare. Smoothing is applied to newly played notes.</p><div id="goStops"></div>
+<label><input id="goSmooth" type="checkbox" checked> Smooth sample loops</label><p class="small">A change loads the stops that are on again.</p><div id="goStops"></div>
 </section><p>Enable audio, connect MIDI below, then cancel all physical stops and select your registration. Initial assignments are candidate ERMs, not verified installed voices. Use the system audio output (Scarlett 2i2). Start at low volume.</p><button id="voEnable">Enable virtual organ</button> <button id="voPanic">All notes off</button> <button id="voClear">Clear registration</button> <button id="voSave">Save organ setup</button> <button id="voLoad">Load organ setup</button><input id="voFile" type="file" accept=".json" hidden><p id="voStatus">Disabled · editor preview remains available</p><label>Organ gain <input id="voGain" type="range" min="0" max="800" value="100"> <span id="voGainText">100%</span></label><details id="ermBalancePanel" open><summary>ERM division balance</summary>
 <p class="small">Starting trims estimated from the Great Diapason and Swell and Pedal Gedackt 8′ chromatic recordings. Great is the reference. Adjust by ear for other stops.</p>
 <div class="row"><label>Swell trim <input id="ermSwellDb" type="range" min="-24" max="24" step="1" value="-2"> <span id="ermSwellText">−2 dB</span></label></div>
@@ -81,7 +81,7 @@
 <p id="learnStatus" role="status">No stop being learned.</p>
 <pre id="hwRx">No incoming MIDI messages yet. Play an upper-manual key or switch a stop to test the selected input.</pre>
 <button id="saveLearn">Export learned stops</button> <button id="loadLearn">Import learned stops</button><input id="learnFile" type="file" accept=".json" hidden>
-</details><h3>Registration</h3><label>Stop arrangement <select id="stopLayout"><option value="size">Pipe size</option><option value="source">Original definition order</option></select></label><div id="hpStops" hidden></div><div id="visualStops"></div><div id="hardwareTools"><button id="clearHardware">Clear stops</button> </div><div id="playKeys"><label>Keyboard division <select id="playDivision"><option value="2">Great</option><option value="1">Swell</option><option value="4">Pedal</option></select></label><div class="keyboardscroll"><div class="keyboard" id="performanceKeys"></div></div><p id="incomingKeyStatus" class="small" role="status">Incoming keys: none</p></div><button id="hpApply">Send registration</button></section><section id="midiPlayerPanel" class="playPanel" hidden><h2>MIDI player</h2>
+</details><h3>Registration</h3><label>Stop arrangement <select id="stopLayout"><option value="size">Pipe size</option><option value="source">Original definition order</option></select></label><div id="hpStops" hidden></div><div id="visualStops"></div><div id="hardwareTools"><button id="clearHardware">Clear stops</button> </div><div id="playKeys"><label>Keyboard division <select id="playDivision"><option value="2">Great</option><option value="1">Swell</option><option value="4">Pedal</option></select></label><div class="keyboardscroll"><div class="keyboard" id="performanceKeys"></div></div><p id="incomingKeyStatus" class="small" role="status">Incoming keys: none</p></div><button id="hpApply">Send registration</button></section><section id="midiPlayerPanel" class="playPanel" hidden><h2>MIDI</h2>
 <label>Playback destination <select id="playerDestination"><option value="virtual">Virtual organ</option><option value="physical">Physical / external MIDI output</option></select></label>
 <div id="playerPhysical" hidden><button id="playerConnect">Connect / refresh MIDI</button> <label>Output <select id="playerPort"><option value="">Select MIDI output</option></select></label></div>
 <p id="playerStatus" role="status"></p>
@@ -113,12 +113,12 @@
 <dt><a href="https://kokkinizita.linuxaudio.org/linuxaudio/aeolus/" target="_blank" rel="noopener">Aeolus</a></dt><dd>© 2003–2013 Fons Adriaensen · GNU GPL</dd></dl>
 <p class="small siteLink">Organ files: <a href="https://github.com/Archie3d/aeolus_plugin/archive/refs/heads/master.zip">Aeolus plugin ZIP</a>. Unzip it, then in Virtual organ choose Aeolus, open Sounds, select the unzipped folder and press Load selected files. <a href="https://github.com/Archie3d/aeolus_plugin" target="_blank" rel="noopener">Project page</a></p></div></div>
 <div id="flacView" role="tabpanel" aria-labelledby="utilityTab-flac" hidden>
-<p>Makes FLAC copies of WAV recordings. They take less space and sound exactly the same. Your originals are not changed.</p>
-<div id="flacDrop"><strong>Drop folders here</strong><span class="small">Conversion starts by itself. Subfolders are included.</span><button id="flacChoose">Choose folder…</button></div>
+<p>Drop a whole organ folder. Every recording in it, subfolders included, is replaced by the other format. All other files stay, so the folder remains a complete organ.</p>
 <p id="flacStatus" role="status"></p>
-<div class="downloadType" data-type="flac"><h3>Where the FLAC copies go</h3><div class="downloadFolder"></div></div>
+<div id="flacZones"><div class="flacDrop" data-to="flac"><strong>WAV to FLAC</strong><span class="small">Smaller files, the same sound. Drop folders here.</span><button>Choose folder…</button></div>
+<div class="flacDrop" data-to="wav"><strong>FLAC to WAV</strong><span class="small">Back to the original WAV files. Drop folders here.</span><button>Choose folder…</button></div></div>
 <div id="flacJobs"></div>
-<p class="small">Each folder becomes a complete copy with "FLAC" after its name. Other files are copied as they are, and loop and release markers are kept for this app. Every FLAC file is compared with its original. A recording that FLAC cannot hold without loss stays WAV. The first conversion downloads ffmpeg (20 to 70 MB, <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noopener">GPL licence</a>) unless this computer already has it.</p></div>
+<p class="small">A file is deleted only after its replacement has been converted back and matches it exactly. Loops, release markers and everything else in a WAV file are kept inside the FLAC file. A recording that cannot be converted without loss stays as it is and is listed. This app plays an organ from either format. Other organ programs may need the WAV files. The first conversion downloads ffmpeg (20 to 70 MB, <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noopener">GPL licence</a>) unless this computer already has it.</p></div>
 <div id="snifferView" role="tabpanel" aria-labelledby="utilityTab-sniffer" hidden><h3>MIDI sniffer</h3><p class="small">Shows every message that arrives on any connected MIDI input and every message the app sends. The newest is always on top, and the list goes back to the top when one arrives. To read older ones, press Pause display. Recording goes on, also while you use the other screens.</p>
 <div class="row"><label class="small">Show <select id="sniffView"><option value="all">Every message</option><option value="once">Each different message once</option></select></label>
 <label class="small">Direction <select id="sniffDir"><option value="">In and out</option><option value="in">From the organ (in)</option><option value="out">From the app (out)</option></select></label>
@@ -139,7 +139,7 @@
 <section><div class="row spread"><h2 style="margin:0">Audio preview</h2><div class="row"><button id="audition" class="active">Edited</button><button id="original">Original A/B</button><button id="panic">All notes off</button></div></div><p class="small">DCS reconstruction: one synthesis law for every register; no stop-name gain, rank weighting, static detuning, noise or normalization. v0.13 adds an optional common attack-rate / release model estimated from the ten physical DCS-200 recordings. The v0.12 reference remains the startup configuration; new presets below let you isolate speech, stationary oscillators and the direct AUX comparison. The actual installed ERM definitions and recording-chain response are unknown; this is provisional calibration, not a decoded hardware law. No changes to the ERM data or stop-specific corrections. Phase and fluctuation are experimental, not decoded Eminent hardware settings. Calibration is retained when changing library stops. Original/Edited compares ERM data; Engine compares versions. Preview settings are saved in projects only. Re-strike notes after changes.</p><div class="controls" id="previewControls"></div><div class="row" style="margin:10px 0"><label class="small">Key mapping <select id="mapping"><option value="manual">Manual 61 keys / 15 VP</option><option value="pedal8">Pedal 32 / 8 VP</option><option value="pedal15">Pedal 32 / 15 VP</option><option value="fixed">Use selected VP</option></select></label><label class="small">Amplitude model <select id="curve"><option value="linear">Linear</option><option value="p125">Power 1.25</option><option value="p150">Power 1.50 (v0.07)</option><option value="log30cal">Log 30 dB (v0.08 candidate)</option><option value="log55cal">Log 55.19 dB (earlier fitted)</option><option value="log40cal">Log 40 dB (v0.12 moderate)</option><option value="log60cal">Log 60 dB (v0.12 best tested fit)</option><option value="p175">Power 1.75</option><option value="power">Squared</option><option value="db30">30 dB curve</option><option value="db">60 dB curve (legacy)</option></select></label><label class="small"><input type="checkbox" id="reed"> Composite waveform (experimental; off by default)</label><label class="small">Composite model <select id="compositeModel"><option value="legacy">Earlier approximation (63/64)</option><option value="trial64">Coherent 8′ trial (64 only)</option></select></label><label class="small"><input type="checkbox" id="compositeSolo"> Solo composite (preview only)</label><label class="small">Engine <select id="engine"><option value="dcs">DCS calibration v0.14</option><option value="pipe">Balanced chorus v0.5</option><option value="v04">Previous v0.4</option><option value="v03">Previous v0.3</option><option value="legacy">Original v0.2</option></select></label><button id="speechReset">Reset preview model</button><button id="demo">Play test phrase</button><button id="wav">Export test WAV</button><button id="speechDemo">Play speech test</button><button id="speechWav">Export speech WAV</button></div><div id="dcsPanel" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:6px"><div class="row"><label class="small">Timing hypothesis <select id="timingModel"><option value="footer">Footer Y = attack, Z = release (unverified)</option><option value="swap">Footer Z = attack, Y = release (unverified)</option><option value="rate">Y = attack rate, Z = release rate (experimental)</option><option value="rateSwap">Z = attack rate, Y = release rate (experimental)</option><option value="fixed">Fixed common times</option><option value="empirical13">v0.13 fitted attack rate + common release</option></select></label><label class="small">Phase model <select id="phaseModel"><option value="aligned">Aligned sine waves</option><option value="shared">Common fixed phase table</option><option value="perNote">Fixed phase table per note</option></select></label><label class="small">Envelope shape <select id="envModel"><option value="linear">Linear</option><option value="smooth">Smooth (v0.09)</option><option value="speech10">Pipe speech v0.10</option></select></label></div><div class="row" style="margin:8px 0"><button id="composite14" class="primary">v0.14 · Reed trial (dry)</button><button id="candidate13">v0.13 · Speech fit</button><button id="direct13">v0.13 · Direct AUX</button><button id="stationary13">Stationary only</button><button id="dry13">Dry only</button><button id="candidate11">Reference v0.12 · Log 30</button><button id="candidate12m">v0.12 · Log 40</button><button id="pooled17" class="primary">v0.17 · Pooled AUX fit</button><button id="measured16">v0.16 · Measured Octave/Bourdon</button><button id="candidate12">v0.12 · Log 60</button><button id="phase11">Phase only</button><button id="drift11">Fluctuation only</button><button id="rate11">v0.11 · Rate hypothesis</button><button id="candidate10">Reference v0.10</button><button id="rate10">v0.10 · Rate hypothesis</button><button id="candidate09">Reference v0.09</button><button id="candidate08">v0.08 · Log 30 dB</button><button id="fit08">Fitted log 55.19 dB</button><button id="candidate07">Reference v0.07</button><button id="baseline06">Baseline v0.06</button><button id="ampOnly">Only amplitude curve</button><button id="filterOnly">Only output response</button><button id="speechOnly">Only speech / phase</button><button id="roomOnly">Only ambience</button></div><div class="small"><b>v0.17 pooled AUX spectral fit:</b> Shared response fit to five sustained pitches each from Octave 4 G, Bourdon 16 G, Gamba 8 S and Mixture IV G, using their closest matching ERM candidates. The fit compares reliable partials at least 24 dB below each recording peak when the candidate ERM has a nonzero value; each pitch and stop is weighted equally. The pooled profile is Log 30, tone 68 (about 7.7 kHz), with a common software shelf of 6 dB at 1.5 kHz. Pooled normalized spectral RMSE is 3.70 dB, versus 3.75 dB for Log 30 / tone 60 / 6 dB shelf and 4.13 dB for v0.16. Residual medians are within about 0.5 dB across the measured frequency bands. Candidate-file identity is not confirmed against the organ's installed definitions. The recordings are AUX captures, so room and microphone coloration are absent; AUX-output and recording-input response remains in the target. The shelf is an empirical software setting, not a measured cabinet response. This remains a selectable calibration hypothesis, not a decoded hardware law.</div><div class="small"><b>v0.16 measured spectral fit:</b> Fit from sustained spectra of the Octave 4 G and Bourdon 16 G recordings against their closest full-range ERM candidates. The fitted curve was approximately a 40–50 dB log mapping with a flatter high-frequency response. This selectable first-pass profile uses Log 40, tone 80 and the shared shelf bypassed. It changes spectral balance only; overall gain, attack, release and chiff remain as set. The recordings were captured from the organ AUX output, so room and microphone coloration are excluded. The fit targets the direct electrical output; any AUX-output and recording-input response remains in the measurement.</div><div class="small"><b>v0.14 experiment:</b> The composite waveform cannot be uniquely recovered from the two available 8′ reeds and unknown installed ERM definitions. The new trial uses a phase-coherent, fundamental-heavy 64 waveform; slot 63 is silent in that mode. The trial is optional and the original preview remains the default. Solo composite suppresses the ordinary oscillators without changing ERM data. <br><b>v0.13 experiment:</b> Speech fit changes timing only (Log 30 reference); Direct AUX also disables ambience and simulated drift; Stationary only and Dry only isolate those changes from the Log 30 reference. Attack-rate fit uses candidate ERM Y; release is a common pitch-scaled duration. Fit is approximate; actual ERM and capture-chain response are unknown. No timing codes are written. <br>v0.08 and fitted-log presets change only the transfer law plus a single library-wide gain; v0.07 speech, phase, frequency response and ambience are retained. Master volume is retained. Re-strike notes to hear the change. No stop-name adjustments.</div><div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><h3>Common electroacoustic output stage</h3><p class="small">Experimental cabinet response, not measured on an Eminent. Applies after all voices are summed, equally to every register. Does not change ERM values. v0.08 bypasses this stage.</p><div class="row"><button id="cabBypass">Bypass</button><button id="cabMild">Mild −3 dB</button><button id="cabModerate">Moderate −6 dB</button><button id="cabStrong">Strong −12 dB</button></div><div class="controls" style="margin-top:10px"><div class="ctrl"><label for="cabDepth">High-frequency shelf attenuation <b id="cabDepthValue"></b></label><input id="cabDepth" type="range" min="0" max="18" step="0.5"></div><div class="ctrl"><label for="cabCorner">Shelf pole <b id="cabCornerValue"></b></label><input id="cabCorner" type="range" min="500" max="4000" step="100"></div></div><svg id="cabGraph" viewBox="0 0 600 145" role="img" aria-label="Common output response in decibels" style="width:100%;max-height:145px;margin-top:6px"></svg><div class="small">Dashed: existing v0.08 roll-off. Solid: combined response. Room ambience is separate. Shelf 0 dB restores v0.08 exactly with otherwise identical settings.</div></div><div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><h3>Common pipe-speech model (experimental)</h3><p class="small">Sound A builds up; Sound B peaks early and decays as the pipe stabilizes. The new release smoothly falls from the actual level at key-up; a short note cannot extend the chiff beyond its original end. The two v0.10 presets differ only in their interpretation of the timing codes. Neither changes ERM metadata. The rate hypothesis uses an exponential inverse mapping, anchored at Y=24 and Z=42; 25 code increments halve the time. These constants are provisional, not measured.</p><div class="controls"><div class="ctrl"><label for="chiffRatio">Chiff duration relative to attack <b id="chiffRatioValue"></b></label><input id="chiffRatio" type="range" min="25" max="200" step="5"></div></div><svg id="speechGraph" viewBox="0 0 600 170" role="img" aria-label="Sustained and transient envelopes at middle C" style="width:100%;max-height:170px"></svg><div class="small">Blue: Sound A; brown: Sound B (relative gain, not acoustic amplitude). Dashed: key release. Both curves use the selected timing model, not a pipe-family setting. Speech test includes short notes, close re-articulation, legato overlap and held notes.</div></div><div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><h3>Phase and sustained fluctuation (experimental)</h3><p class="small">A common time-phase shift per key strike preserves the relative harmonic phases within a note. A and B share that shift and the same smooth bounded, zero-mean control signals. No independent harmonic or mixture-rank detuning; no extra noise. The model preserves the stored spectral amplitudes and nominal tuning. Depths are peak limits, not measured hardware parameters. Re-strike after changing settings.</p><div class="row"><label class="small"><input id="strikePhase" type="checkbox"> Vary initial phase per strike</label><button id="lifeDemo">Play phase / sustain test</button><button id="lifeWav">Export phase / sustain WAV</button></div><div class="controls" style="margin-top:8px"><div class="ctrl"><label for="driftAmp">Amplitude drift (peak) <b id="driftAmpValue"></b></label><input id="driftAmp" type="range" min="0" max="3" step="0.1"></div><div class="ctrl"><label for="driftPitch">Pitch drift (peak) <b id="driftPitchValue"></b></label><input id="driftPitch" type="range" min="0" max="1" step="0.05"></div></div><div class="small">Reference v0.10 = both depths zero, strike phase off. Phase only and Fluctuation only isolate each change. Smooth pseudo-random control curves repeat after 12 seconds, with different curves for each note/strike. This is not a tremulant model.</div></div><div class="small" id="dcsTiming" style="margin-top:7px"></div><div class="small" id="dcsLevel" style="margin-top:4px"></div><div class="small">Flat output = 100%; 60% is a common response with approximately 6 kHz cutoff. Timing-code units and direction are unverified; the duration hypothesis treats them as milliseconds, and the rate hypothesis uses a common inverse mapping. Slots 63/64 are omitted unless experimental composite is enabled. All calibration applies to every register, not to pipe families. Master output is linear up to a common safety ceiling; no compression in DCS mode.</div></div><div class="keyboardscroll"><div id="keyboard" class="keyboard" aria-label="Playable 61-key organ keyboard"></div></div><div class="row spread"><span class="small">Click/hold keys, or use A W S E D F T G Y H U J K (C–C). Keyboard shortcut octave:</span><div class="row"><button id="octDown">−</button><b id="octLabel">C4</b><button id="octUp">+</button></div></div><div class="meter" style="margin-top:8px"><div id="meter"></div></div><div class="small" id="audioStatus">Audio starts with your first note.</div></section>
 <section><details><summary>Raw ERM metadata & format notes</summary><pre id="meta"></pre><p class="small">Unknown metadata is deliberately read-only. ERM file layout: 4-byte identifier, two 16×64 little-endian uint32 blocks (special row + 15 editable rows), 8-byte footer. The A/B assignments and reversed indexing were inferred and compared against the supplied library. No hardware compatibility claim.</p></details></section></main></div><footer>Sources: supplied Register.zip and Eminent PES manual; <a href="https://www.eminent-orgeln.de/upload/downloads/schellkopf_anleitung_engl_neuerinde.pdf">Maestro Tonalis v1.22a manual</a>. Independent experimental software; not affiliated with Eminent.</footer>
 <style>.credits{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:6px 16px;max-width:900px;margin:0 0 18px}.credits dd{margin:0}.downloadType h4{margin:12px 0 6px;font-size:13px}.downloadType .credits{margin-bottom:12px;font-size:12px}#credits summary{cursor:pointer}#credits h3{margin:10px 0 6px}#credits .credits{margin:8px 0 0}
-@media(max-width:620px){.credits{grid-template-columns:1fr;gap:0}.credits dd{margin-bottom:8px}}</style><footer><details id="credits"><summary>Credits</summary>
+@media(max-width:620px){.credits{grid-template-columns:1fr;gap:0}.credits dd{margin-bottom:8px}}</style><footer><details id="credits"><summary>© 2026–2027 Markus Biehl · Credits</summary>
 <dl class="credits"><dt><a href="https://github.com/mbiehl66/midi_organstudio" target="_blank" rel="noopener">MIDI Organ Studio</a></dt><dd>© 2026–2027 Markus Biehl</dd></dl>
 <h3>Aeolus sound modelled on</h3>
 <dl class="credits"><dt><a href="https://kokkinizita.linuxaudio.org/linuxaudio/aeolus/" target="_blank" rel="noopener">Aeolus</a></dt><dd>© 2003–2013 Fons Adriaensen · GNU GPL</dd>
@@ -405,7 +405,7 @@ function makeDcsTables(A,B,f,phaseSeed){
 // "The user aborted a request". Then a second way of loading is tried, and finally the engine runs on the page itself.
 let soundEngineNote='';
 const soundEngines=new Map();
-async function startSoundEngine(name,source){
+async function startSoundEngine(name,source,outputs=1){
  if(!soundEngines.has(name))soundEngines.set(name,(async()=>{
   if(ctx.audioWorklet&&typeof AudioWorkletNode!=='undefined'){
    let blob=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
@@ -413,24 +413,26 @@ async function startSoundEngine(name,source){
     for(let url of [blob,'data:text/javascript;charset=utf-8,'+encodeURIComponent(source)]){
      try{
       await ctx.audioWorklet.addModule(url);
-      let options={numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]},first=new AudioWorkletNode(ctx,name,options);
+      let options={numberOfInputs:0,numberOfOutputs:outputs,outputChannelCount:Array(outputs).fill(2)},first=new AudioWorkletNode(ctx,name,options);
       return ()=>{let node=first||new AudioWorkletNode(ctx,name,options);first=null;return node;};
      }catch(e){console.warn('Sound engine '+name+' not loaded: '+e.message);}
     }
    }finally{URL.revokeObjectURL(blob);}
   }
   soundEngineNote=' This browser refused the fast sound engine, so the response is a little slower.';
-  return ()=>pageSoundEngine(name,source);
+  return ()=>pageSoundEngine(name,source,outputs);
  })());
  return (await soundEngines.get(name))();
 }
-function pageSoundEngine(name,source){
- let Engine,node=ctx.createScriptProcessor(512,0,2);
+function pageSoundEngine(name,source,outputs){
+ let Engine,node=ctx.createScriptProcessor(outputs>1?1024:512,0,2*outputs),split=null;
  new Function('AudioWorkletProcessor','registerProcessor','sampleRate',source)(class{constructor(){this.port={postMessage(){}};}},(n,c)=>{if(n===name)Engine=c;},ctx.sampleRate);
  let engine=new Engine();
- node.onaudioprocess=e=>engine.process([],[[e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1)]]);
+ if(outputs>1){split=ctx.createChannelSplitter(2*outputs);node.connect(split);}
+ node.onaudioprocess=e=>engine.process([],Array.from({length:outputs},(_,i)=>[e.outputBuffer.getChannelData(2*i),e.outputBuffer.getChannelData(2*i+1)]));
  // A plain object, because a script node has no message port of its own.
- return {port:{postMessage:data=>engine.port.onmessage({data})},connect:to=>node.connect(to),disconnect:()=>node.disconnect(),page:node};
+ return {port:{postMessage:data=>engine.port.onmessage({data})},disconnect:()=>node.disconnect(),page:node,
+  connect:(to,output=0)=>{if(!split)return node.connect(to);let pair=ctx.createChannelMerger(2);split.connect(pair,2*output,0);split.connect(pair,2*output+1,1);return pair.connect(to);}};
 }
 function initDcsTables(){
  if(dcsTableStarting||dcsTableFailed||!ctx)return;
@@ -604,7 +606,7 @@ function stopAll(){demoTimers.forEach(clearTimeout);demoTimers=[];for(let id of 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];let wcount=36,white=0;for(let n=36;n<=96;n++){let black=[1,3,6,8,10].includes(n%12),b=document.createElement('button');b.id='key'+n;b.className='key '+(black?'black':'white');let name=names[n%12]+(Math.floor(n/12)-1);b.title=name+' · MIDI '+n;b.setAttribute('aria-label',name);b.style.width=(black?.61:1)*100/wcount+'%';b.style.left=(white-(black?.305:0))*100/wcount+'%';if(!black){if(n%12===0)b.textContent=name;white++;}b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);noteOn(n,'ptr'+e.pointerId);};b.onpointerup=e=>noteOff('ptr'+e.pointerId);b.onpointercancel=b.onpointerup;b.onlostpointercapture=b.onpointerup;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOn(n,'button'+n);}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOff('button'+n);}};$('keyboard').append(b);}
 const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k'];window.addEventListener('keydown',e=>{if(studioMode!=='edit'||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;let i=keys.indexOf(e.key.toLowerCase());if(i>=0){e.preventDefault();if(!e.repeat)noteOn(octave+i,'pc'+e.code);}});window.addEventListener('keyup',e=>noteOff('pc'+e.code));window.addEventListener('blur',stopAll);function oct(d){octave=Math.max(36,Math.min(84,octave+d));$('octLabel').textContent='C'+(Math.floor(octave/12)-1);}$('octDown').onclick=()=>oct(-12);$('octUp').onclick=()=>oct(12);
 $('demo').onclick=()=>{stopAll();audio();let melody=[[60,0,290],[62,310,290],[64,620,290],[65,930,290],[67,1240,430],[64,1700,300],[62,2020,280],[60,2320,700],[48,3200,1100],[55,3200,1100],[60,3200,1100],[64,3200,1100]];melody.forEach(([n,start,len],i)=>{demoTimers.push(setTimeout(()=>noteOn(n,'demo'+i),start),setTimeout(()=>noteOff('demo'+i),start+len));});};
-let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);if(studioMode==='hardware'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(studioMode==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;playIncoming(bytes);}
+let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);let live=liveOrgan();if(live==='physical'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(live==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;playIncoming(bytes);}
 // A note or controller from the organ, for the virtual organ or the sound editor.
 function playIncoming(bytes){if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
 // ---- MIDI sniffer: records what arrives on every input and what the app sends, and shows it under Utilities.
@@ -613,6 +615,7 @@ const sniffChannels={1:'Swell',2:'Great',4:'Pedal',5:'Stops'};
 // The same message repeated is one entry here, with the number of times it came.
 let logVersion=0,sniffOnce=new Map();
 function recordMidi(direction,device,bytes){
+ if(direction==='in')window.takeMidi?.(bytes);
  let entry={time:new Date().toISOString(),elapsed_ms:Math.round((performance.now()-startTime)*1000)/1000,direction,port:device?.name||device?.id||'',hex:hexBytes(bytes),bytes};
  keepMidi(entry);if(bytes[0]<0xf8)sniffUnsaved=true;
 }
@@ -814,7 +817,7 @@ $('midiInput').onchange=selectMidi;
 // Keys of the Swell, Great and Pedal, and the message that releases them all.
 function isKeyMessage(b){let kind=b[0]&240;return [1,2,4].includes((b[0]&15)+1)&&(kind===128||kind===144||kind===176&&[120,123].includes(b[1]));}
 function watchOtherInputs(){
- if(midi)for(let p of midi.inputs.values())if(p!==port&&p.state!=='disconnected'&&!p.onmidimessage)p.onmidimessage=e=>{if(p===port)return;let bytes=Array.from(e.data);recordMidi('in',p,bytes);window.otherInputRx?.(p,bytes);if(isKeyMessage(bytes)){trackIncomingKeyboard(bytes);if(studioMode!=='hardware')playIncoming(bytes);}};
+ if(midi)for(let p of midi.inputs.values())if(p!==port&&p.state!=='disconnected'&&!p.onmidimessage)p.onmidimessage=e=>{if(p===port)return;let bytes=Array.from(e.data);recordMidi('in',p,bytes);window.otherInputRx?.(p,bytes);if(isKeyMessage(bytes)){trackIncomingKeyboard(bytes);if(liveOrgan()!=='physical')playIncoming(bytes);}};
 }
 function refreshMidi(force=false){
  if(!midi)return;
@@ -1132,10 +1135,8 @@ function goBassDb(hz,maxDb){
 function goUpdateBass(){
  let max=Number($('goBassBoost').value);
  $('goBassText').textContent='+'+max+' dB';
- for(let voices of goPlaying.values())for(let v of voices)if(v.pedalHz){
-  v.level=v.baseLevel*10**(goBassDb(v.pedalHz,max)/20);
-  v.g.gain.setTargetAtTime(v.level,ctx.currentTime,.02);
- }
+ let levels=[];for(let [id,v] of goPlaying)if(v.pedalHz)levels.push({id,level:v.baseLevel*10**(goBassDb(v.pedalHz,max)/20)});
+ if(levels.length)goEngine?.port.postMessage({type:'level',levels});
 }
 $('goBassBoost').oninput=goUpdateBass;
 
@@ -1208,7 +1209,7 @@ function goImage(path){
  if(!goImageURLs.has(path))goImageURLs.set(path,URL.createObjectURL(f));
  return goImageURLs.get(path);
 }
-const goHeld=new Set(),goPlaying=new Map(),goCache=new Map();
+const goHeld=new Set(),goPlaying=new Map();
 function goPath(s){
  let out=[];for(let p of s.replace(/\\/g,'/').split('/')){
   if(!p||p==='.')continue;
@@ -1227,41 +1228,131 @@ function goParse(text){
 }
 function goNum(v,def){return v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):def;}
 function goIndex(n){return String(n).padStart(3,'0');}
-// Start the recorded release in step with the sounding wave, so that the crossfade does not cancel it.
-function goReleaseStart(v,t){
- let from=v.tail.from,b=v.tail.buffer,rate=b.sampleRate,src=v.o.buffer,held=(t-v.begin)*v.o.playbackRate.value;
- if(held<=0||src.sampleRate!==rate)return from;
- if(v.o.loop&&held>v.o.loopEnd)held=v.o.loopStart+(held-v.o.loopStart)%(v.o.loopEnd-v.o.loopStart);
- let a=src.getChannelData(0),c=b.getChannelData(0),p=Math.floor(held*rate),q=Math.floor(from*rate),period=Math.min(1600,Math.ceil(rate/Math.max(28,v.hz)*1.1));
- const N=600,step=4;if(p+N>=a.length||q+period+N>=c.length)return from;
- let best=0,top=-Infinity;
- for(let k=0;k<period;k+=4){let xy=0,yy=1e-9;for(let j=0;j<N;j+=step){let y=c[q+k+j];xy+=a[p+j]*y;yy+=y*y;}let score=xy/Math.sqrt(yy);if(score>top){top=score;best=k;}}
- return (q+best)/rate;
-}
-function goReleaseKey(key,hard=false){
- let voices=goPlaying.get(key);if(!voices)return;goPlaying.delete(key);
- let t=ctx.currentTime;
- for(let v of voices){
-  let {o,g,release,level}=v;
-  try{
-   if(hard){o.stop();g.disconnect();o.disconnect();continue;}
-   // Anchor the ramp at key-up; otherwise it starts at key-down and the level jumps.
-   let tail=v.tail,fade=tail?.05:release;
-   g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(level,t);
-   g.gain.linearRampToValueAtTime(0,t+fade);
-   o.stop(t+fade+.01);
-   o.onended=()=>{o.disconnect();g.disconnect();};
-   if(tail){
-    let r=ctx.createBufferSource(),rg=ctx.createGain(),at=goReleaseStart(v,t);
-    r.buffer=tail.buffer;r.playbackRate.value=o.playbackRate.value;
-    rg.gain.setValueAtTime(0,t);rg.gain.linearRampToValueAtTime(level,t+fade);
-    r.connect(rg).connect(voBus);r.start(t,at);
-    r.onended=()=>{r.disconnect();rg.disconnect();};
+// Sampled organs have one player for all pipes. It runs in the audio thread. A browser node for each pipe costs far more,
+// above all for a retuned pipe, and with many stops and recorded releases both Chrome and Firefox ran out of time.
+// So each recording is tuned once, while its stop loads. Playing it is then a plain copy, and a key press one short message.
+function sampleOrganProcessor(){
+ // A sound holds 16-bit frames scaled to its own peak: first the pipe up to the end of its loop, then its recorded release.
+ class SampleOrgan extends AudioWorkletProcessor{
+  constructor(){super();this.sounds=new Map();this.keys=new Map();this.voices=[];this.port.onmessage=e=>this.receive(e.data);}
+  receive(m){
+   if(m.type==='sound')this.sounds.set(m.key,m.sound);
+   else if(m.type==='forget')for(let k of m.keys)this.sounds.delete(k);
+   else if(m.type==='clear'){this.sounds.clear();this.keys.clear();this.voices=[];}
+   else if(m.type==='silence'){for(let v of this.voices)this.fade(v,0,.005,true);this.keys.clear();}
+   else if(m.type==='level')for(let {id,level} of m.levels){let v=this.keys.get(id);if(v)this.fade(v,level*v.sound.scale,.02);}
+   else if(m.type==='play'){for(let id of m.off)this.release(id);for(let n of m.on)this.start(n);}
+  }
+  start({id,key,out,level}){
+   let sound=this.sounds.get(key);if(!sound)return;
+   this.release(id);
+   let v={sound,out,pos:0,end:sound.body,loop:sound.loop,g:level*sound.scale,goal:0,step:0,left:0,last:false};
+   this.keys.set(id,v);this.voices.push(v);
+  }
+  release(id){
+   let v=this.keys.get(id);if(!v)return;this.keys.delete(id);
+   let {sound}=v,level=v.left?v.goal:v.g,size=sound.data.length/sound.channels,at=v.pos;
+   if(size===sound.body){this.fade(v,0,.1,true);return;}
+   // The recorded release starts in step with the sounding wave, so that the crossfade does not cancel it.
+   let k=Math.min(sound.steps.length-1,Math.floor(at/sound.grid)),from=sound.body+(k<0?0:sound.steps[k]+at-k*sound.grid);
+   this.fade(v,0,.05,true);
+   if(from>=size)return;
+   let tail={sound,out:v.out,pos:from,end:size,loop:-1,g:0,goal:0,step:0,left:0,last:false};
+   this.fade(tail,level,.05);this.voices.push(tail);
+  }
+  fade(v,goal,time,last=false){v.left=Math.max(1,Math.round(time*sampleRate));v.goal=goal;v.step=(goal-v.g)/v.left;v.last=last;}
+  // Add one voice to the output. False when it has ended.
+  mix(v,L,R){
+   let d=v.sound.data,two=v.sound.channels===2,n=L.length,i=0;
+   while(i<n){
+    let m=Math.min(n-i,v.end-v.pos);if(v.left)m=Math.min(m,v.left);
+    let stop=i+m,g=v.g;
+    if(v.left){
+     let s=v.step;
+     if(two)for(let q=2*v.pos;i<stop;i++,q+=2){g+=s;L[i]+=d[q]*g;R[i]+=d[q+1]*g;}
+     else for(let q=v.pos;i<stop;i++,q++){g+=s;let x=d[q]*g;L[i]+=x;R[i]+=x;}
+     v.g=g;v.left-=m;
+     if(!v.left){v.g=v.goal;if(v.last)return false;}
+    }else if(two)for(let q=2*v.pos;i<stop;i++,q+=2){L[i]+=d[q]*g;R[i]+=d[q+1]*g;}
+    else for(let q=v.pos;i<stop;i++,q++){let x=d[q]*g;L[i]+=x;R[i]+=x;}
+    v.pos+=m;
+    if(v.pos>=v.end){if(v.loop<0)return false;v.pos=v.loop;}
    }
-  }catch(e){}
+   return true;
+  }
+  process(inputs,outputs){
+   let list=this.voices,kept=0;
+   for(let k=0;k<list.length;k++){let v=list[k],o=outputs[v.out];if(this.mix(v,o[0],o[1]))list[kept++]=v;}
+   list.length=kept;return true;
+  }
  }
+ registerProcessor('sample-organ',SampleOrgan);
 }
-function goSilence(){goHeld.clear();for(let k of [...goPlaying.keys()])goReleaseKey(k,true);}
+// Turn a decoded recording into a sound for the player. This runs on background threads, so it must be self-contained.
+// rate: frames a second. loop and mark (where the release starts) are in seconds. tail: a separate release recording.
+function makeSampleSound({channels,rate,loop,mark,tail,cents,smooth,hz}){
+ let step=2**(cents/1200);
+ // Play the recording step times as fast, by a windowed sine interpolation.
+ function retune(d){
+  if(Math.abs(cents)<.01)return d;
+  const SUB=512,cut=Math.min(1,1/step),half=Math.ceil(8/cut),width=2*half,table=new Float32Array((SUB+1)*width);
+  for(let s=0;s<=SUB;s++){
+   let sum=0,row=s*width;
+   for(let j=0;j<width;j++){let x=j-half+1-s/SUB,w=Math.abs(x)<half?.5+.5*Math.cos(Math.PI*x/half):0,y=Math.PI*x*cut;sum+=table[row+j]=w*(y?Math.sin(y)/y:1);}
+   for(let j=0;j<width;j++)table[row+j]/=sum;
+  }
+  let out=new Float32Array(Math.floor(d.length/step));
+  for(let i=0;i<out.length;i++){
+   let x=i*step,p=Math.floor(x),row=Math.round((x-p)*SUB)*width,a=p-half+1,y=0,j=0,to=width;
+   if(a<0)j=-a;else if(a+width>d.length)to=d.length-a;
+   for(;j<to;j++)y+=d[a+j]*table[row+j];
+   out[i]=y;
+  }
+  return out;
+ }
+ let body=channels.map(retune),length=body[0].length,turn=null;
+ if(loop)loop={start:loop.start/step,end:Math.min(loop.end/step,length/rate)};
+ if(smooth)turn=goSmoothLoop({sampleRate:rate,length,numberOfChannels:body.length,getChannelData:i=>body[i]},loop).loop;
+ else turn=loop||(length>.08*rate?{start:length/rate*.65,end:length/rate}:null);
+ let end=turn?Math.min(length,Math.round(turn.end*rate)):length,start=turn?Math.round(turn.start*rate):-1;
+ if(start>=end)start=-1;
+ let after=tail?tail.channels.map(retune):mark!==null?body:null,from=after?Math.round((tail?tail.from:mark)/step*rate):0;
+ if(after&&from>=after[0].length)after=null;
+ // For a grid of moments in the note, find where the release continues its wave best. Between them both run on together.
+ const grid=1024,steps=[];
+ let peak=1e-6;for(let d of body)for(let i=0;i<end;i++)peak=Math.max(peak,Math.abs(d[i]));
+ let stop=0;
+ if(after){
+  for(let d of after)for(let i=from;i<d.length;i++)peak=Math.max(peak,Math.abs(d[i]));
+  // Leave out what has faded below the last bit.
+  for(let d of after){let i=d.length;while(i>from&&Math.abs(d[i-1])<peak/32767)i--;stop=Math.max(stop,i);}
+  let a=body[0],c=after[0],period=Math.min(1600,Math.ceil(rate/Math.max(28,hz)*1.1));const N=600;
+  for(let p=0;p<end;p+=grid){
+   let best=0,top=-Infinity;
+   if(p+N<a.length&&from+period+N<c.length)for(let k=0;k<period;k+=4){
+    let xy=0,yy=1e-9;for(let j=0;j<N;j+=4){let y=c[from+k+j];xy+=a[p+j]*y;yy+=y*y;}
+    let score=xy/Math.sqrt(yy);if(score>top){top=score;best=k;}
+   }
+   steps.push(best);
+  }
+ }
+ let n=body.length,size=end+Math.max(0,stop-from),data=new Int16Array(size*n),f=32767/peak;
+ for(let c=0;c<n;c++){
+  let d=body[c];for(let i=0;i<end;i++)data[i*n+c]=Math.round(d[i]*f);
+  if(after){d=after[c]||after[0];for(let i=from;i<stop;i++)data[(end+i-from)*n+c]=Math.round(d[i]*f);}
+ }
+ return {data,channels:n,body:end,loop:start,grid,steps:Int32Array.from(steps),scale:peak/32767};
+}
+let goEngine=null,goEngineStarting=null;
+const goOutputs=new Map(),GO_OUTPUTS=8; // Each division has its own output, for its balance and tremulant.
+function goStartEngine(){
+ return goEngineStarting||=startSoundEngine('sample-organ','('+sampleOrganProcessor+')();',GO_OUTPUTS).then(node=>goEngine=node);
+}
+function goOutputOf(ch){
+ if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(divisionBus(ch),i);}
+ return goOutputs.get(ch);
+}
+function goSilence(){goHeld.clear();goPlaying.clear();goEngine?.port.postMessage({type:'silence'});}
 function goMidi(bytes){
  let cmd=bytes[0]&240,ch=(bytes[0]&15)+1,n=bytes[1],v=bytes[2];
  if(cmd===144&&v)goHeld.add(ch+':'+n);
@@ -1269,6 +1360,20 @@ function goMidi(bytes){
  else if(cmd===176&&[120,123].includes(n)){for(let k of [...goHeld])if(k.startsWith(ch+':'))goHeld.delete(k);}
  else return true;
  goRefresh();return true;
+}
+// A FLAC file made by the converter holds the chunks of its WAV file, without the sound. Returns them as a WAV file.
+function goFlacHead(buf){
+ let d=new DataView(buf),parts=[];
+ if(buf.byteLength<8||d.getUint32(0)!==0x664c6143)return null;
+ for(let i=4,last=false;!last&&i+4<=buf.byteLength;){
+  let size=d.getUint32(i)&0xffffff,a=i+4;last=d.getUint8(i)>127;
+  if((d.getUint8(i)&127)===2&&size>=12&&a+size<=buf.byteLength&&d.getUint32(a)===0x72696666)parts.push(new Uint8Array(buf.slice(a+4,a+size))); // riff
+  i=a+size;
+ }
+ if(!parts.length)return null;
+ let out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0)),at=0;
+ for(let p of parts){if(p.length===8&&p[0]===0x64&&p[1]===0x61&&p[2]===0x74&&p[3]===0x61)p.fill(0,4);out.set(p,at);at+=p.length;} // data
+ return out.buffer;
 }
 // RIFF smpl loop positions are in frames at the source sample rate.
 function goLoopInfo(buf){
@@ -1300,7 +1405,7 @@ function goReleaseMark(buf,after){
  return rate&&mark!==null&&mark/rate>=after?mark/rate:null;
 }
 // Crossfade loop boundaries while preserving the recorded attack.
-// The samples are changed in place, because a second copy of every recording would double the memory. undo keeps the original end of the loop.
+// The samples are changed in place.
 function goSmoothLoop(buffer,marker){
  let rate=buffer.sampleRate,len=buffer.length;
  if(len<rate*.08)return {loop:marker};
@@ -1329,19 +1434,16 @@ function goSmoothLoop(buffer,marker){
  }
  // A marked loop already repeats in step: what leads into its start matches what leads into its end.
  // Mixing in anything else would shift the wave and make a held note dip at every turn of the loop.
- let from=marker?start-fade:start,turn=marker?start:start+fade,undo=[];
+ let from=marker?start-fade:start,turn=marker?start:start+fade;
  if(from<0)return {loop:marker};
  for(let ch=0;ch<buffer.numberOfChannels;ch++){
-  let d=buffer.getChannelData(ch),old=d.slice(end-fade,end);undo.push(old);
+  let d=buffer.getChannelData(ch),old=d.slice(end-fade,end);
   for(let j=0;j<fade;j++){
    let w=j/(fade-1);w=w*w*(3-2*w);
    d[end-fade+j]=old[j]*(1-w)+d[from+j]*w;
   }
  }
- return {loop:{start:turn/rate,end:end/rate},undo,at:end-fade};
-}
-function goUnsmooth(decoded){
- decoded.smooth?.undo?.forEach((old,ch)=>decoded.buffer.getChannelData(ch).set(old,decoded.smooth.at));decoded.smooth=null;
+ return {loop:{start:turn/rate,end:end/rate}};
 }
 /* WavPack (lossless) to WAV. GrandOrgue packages store their samples this way and browsers cannot decode it.
    Self-contained, because it is also run as the source of a Web Worker. */
@@ -1490,41 +1592,65 @@ function wavPackToWav(raw){
  wav.set(header);wav.set(pcm,header.length);if(trailer)wav.set(trailer,header.length+pcm.length);
  return wav.buffer;
 }
-// Run the decoder on background threads so that keys and MIDI stay responsive while a stop loads.
-const wavPackWorkers=[];
-let wavPackJob=0;
-function unpackWavPack(raw){
- if(!wavPackWorkers.length){
-  let url=URL.createObjectURL(new Blob([wavPackToWav+';onmessage=e=>{let {id,raw}=e.data;try{let wav=wavPackToWav(raw);postMessage({id,wav},[wav]);}catch(x){postMessage({id,error:x.message});}};'],{type:'text/javascript'}));
+// Unpack and prepare recordings on background threads, so that keys and MIDI stay responsive while a stop loads.
+const sampleWorkers=[];
+let sampleJob=0;
+function sampleWork(task,input,transfer=[]){
+ if(!sampleWorkers.length){
+  let url=URL.createObjectURL(new Blob([wavPackToWav+';'+goSmoothLoop+';'+makeSampleSound+`;onmessage=e=>{let {id,task,input}=e.data;try{
+   let out=task==='unpack'?wavPackToWav(input):makeSampleSound(input);postMessage({id,out},task==='unpack'?[out]:[out.data.buffer]);}catch(x){postMessage({id,error:x.message});}};`],{type:'text/javascript'}));
   for(let i=Math.max(1,Math.min(6,(navigator.hardwareConcurrency||4)-1));i;i--){
    let worker=new Worker(url),jobs=new Map();
-   worker.onmessage=e=>{let job=jobs.get(e.data.id);jobs.delete(e.data.id);e.data.wav?job.resolve(e.data.wav):job.reject(Error(e.data.error));};
+   worker.onmessage=e=>{let job=jobs.get(e.data.id);jobs.delete(e.data.id);e.data.out?job.resolve(e.data.out):job.reject(Error(e.data.error));};
    worker.onerror=()=>{for(let job of jobs.values())job.reject(Error('The sample decoder could not start.'));jobs.clear();};
-   wavPackWorkers.push({worker,jobs});
+   sampleWorkers.push({worker,jobs});
   }
  }
- let id=++wavPackJob,{worker,jobs}=wavPackWorkers[id%wavPackWorkers.length];
- return new Promise((resolve,reject)=>{jobs.set(id,{resolve,reject});worker.postMessage({id,raw},[raw]);});
+ let id=++sampleJob,{worker,jobs}=sampleWorkers.reduce((a,b)=>b.jobs.size<a.jobs.size?b:a);
+ return new Promise((resolve,reject)=>{jobs.set(id,{resolve,reject});worker.postMessage({id,task,input},transfer);});
 }
 async function goDecode(path){
- if(!path||path.toUpperCase()==='SILENT')return null;
  let key=goPath(path),actual=goAudioKey(key),file=goFiles.get(actual);
  if(!file)throw Error('Missing WAV or FLAC: '+path);
- if(!goCache.has(key)){
-  let promise=(async()=>{
-   let raw=await file.arrayBuffer();
-   if(raw.byteLength>4&&new DataView(raw).getUint32(0)===0x7776706b)raw=await unpackWavPack(raw);
-   let loop=goLoopInfo(raw)||goFlacLoops.get(actual)||null;
-   let mark=goReleaseMark(raw,loop?.end||0)??goFlacReleases.get(actual)??null;
-   if(mark<(loop?.end||0))mark=null;
-   let buffer=await ctx.decodeAudioData(raw);
-   if(mark!==null&&mark>buffer.duration-.05)mark=null;
-   if(loop&&(loop.end>buffer.duration||loop.start>=loop.end))loop=null;
-   let result={buffer,loop,mark};goDecoded.set(key,result);return result;
+ let raw=await file.arrayBuffer();
+ if(raw.byteLength>4&&new DataView(raw).getUint32(0)===0x7776706b)raw=await sampleWork('unpack',raw,[raw]);
+ let head=goFlacHead(raw)||raw,loop=goLoopInfo(head)||goFlacLoops.get(actual)||null;
+ let mark=goReleaseMark(head,loop?.end||0)??goFlacReleases.get(actual)??null;
+ if(mark<(loop?.end||0))mark=null;
+ let buffer=await ctx.decodeAudioData(raw);
+ if(mark!==null&&mark>buffer.duration-.05)mark=null;
+ if(loop&&(loop.end>buffer.duration||loop.start>=loop.end))loop=null;
+ return {buffer,loop,mark};
+}
+// The sounds that the player holds, by recording and tuning.
+const goSounds=new Map();
+const goCents=(ref,pipe)=>pipe.cents+(pipe.fixed?0:ref.rank.cents);
+const goSoundKey=(ref,pipe)=>[goPath(pipe.path),pipe.tail?goPath(pipe.tail):pipe.ownRelease?'own':'',goCents(ref,pipe).toFixed(2)].join('|');
+function goLoadSound(key,{ref,pipe,hz}){
+ if(!goSounds.has(key)){
+  let epoch=goEpoch,entry={bytes:0,promise:null};
+  entry.promise=(async()=>{
+   let d=await goDecode(pipe.path),tail=pipe.tail&&goHasAudio(pipe.tail)?await goDecode(pipe.tail):null;
+   if(epoch!==goEpoch)return;
+   let data=b=>Array.from({length:Math.min(2,b.numberOfChannels)},(_,i)=>b.getChannelData(i));
+   let sound=await sampleWork('sound',{channels:data(d.buffer),rate:d.buffer.sampleRate,loop:d.loop,mark:pipe.ownRelease?d.mark:null,
+    tail:tail?{channels:data(tail.buffer),from:tail.mark||0}:null,cents:goCents(ref,pipe),smooth:$('goSmooth').checked,hz});
+   if(epoch!==goEpoch||goSounds.get(key)!==entry)return;
+   entry.bytes=sound.data.byteLength;goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
   })();
-  goCache.set(key,promise);
-  promise.catch(()=>{if(goCache.get(key)===promise)goCache.delete(key);});
- }return goCache.get(key);
+  goSounds.set(key,entry);
+  entry.promise.catch(()=>{if(goSounds.get(key)===entry)goSounds.delete(key);});
+ }
+ return goSounds.get(key).promise;
+}
+function goForgetSounds(){goSounds.clear();goEngine?.port.postMessage({type:'clear'});}
+// Every pipe of a stop that has a recording, by the key of its sound.
+function goStopSounds(st){
+ let list=new Map();
+ for(let ref of st.refs)for(let [k,pipe] of ref.rank.pipes)if(goHasAudio(pipe.path)){
+  let key=goSoundKey(ref,pipe);if(!list.has(key))list.set(key,{ref,pipe,hz:goPitchHz(st.first+ref.firstKey-1+k-ref.firstPipe,pipe.harmonic||8)});
+ }
+ return list;
 }
 function goDefinition(file){
  let base=goPath(file.webkitRelativePath||file.name).split('/');base.pop();
@@ -1536,6 +1662,8 @@ function goDefinition(file){
   if(!organ)throw Error('No [Organ] section in definition.');
   let ranks=new Map(),stops=[],manuals=[],manualChannels=new Map(),pipeId=0,references=[];
   let percent=x=>20*Math.log10(Math.max(.0001,goNum(x,100))/100);
+  // PitchTuning is a correction that the author of the set wants to hear. PitchCorrection only says how far a recording is from
+  // equal temperament, for programs that change the temperament. Applying it would take away the organ's own tuning.
   // One pipe. REF:manual:stop:pipe borrows a pipe of another stop, which is filled in once all stops are known.
   let addPipe=(pipes,k,x,harmonic)=>{
    let pre='pipe'+goIndex(k),attack=x[pre]||x[pre+'attack001'];
@@ -1545,7 +1673,7 @@ function goDefinition(file){
    pipes.set(k,{id:++pipeId,path:resolve(attack),tail:x[pre+'release001']?resolve(x[pre+'release001']):null,
     ownRelease:(x[pre+'loadrelease']||'Y')!=='N'&&(x[pre+'percussive']||x.percussive||'N')!=='Y',
     harmonic:goNum(x[pre+'harmonicnumber'],harmonic),
-    cents:goNum(x[pre+'pitchtuning'],goNum(x[pre+'pitchcorrection'],0)),gain:goNum(x[pre+'gain'],0)+percent(x[pre+'amplitudelevel'])});
+    cents:goNum(x[pre+'pitchtuning'],0),gain:goNum(x[pre+'gain'],0)+percent(x[pre+'amplitudelevel'])});
   };
   let ownPipes=new Map(),stopPipes=st=>{
    if(!ownPipes.has(st)){let pipes=new Map();ownPipes.set(st,pipes);for(let k=1;k<=128;k++)addPipe(pipes,k,st,goNum(st.harmonicnumber,goFootHarmonic(st.name)));}
@@ -1556,7 +1684,7 @@ function goDefinition(file){
    if(!r)continue;
    let first=goNum(x.firstmidinotenumber,36),count=goNum(x.numberoflogicalpipes,128),pipes=new Map();
    for(let k=1;k<=Math.min(128,count);k++)addPipe(pipes,k,x,goNum(x.harmonicnumber,goFootHarmonic(x.name)));
-   ranks.set(+r[1],{name:x.name||'',pipes,gain:goNum(x.gain,0)+20*Math.log10(Math.max(.0001,goNum(x.amplitudelevel,100))/100),cents:goNum(x.pitchtuning,goNum(x.pitchcorrection,0))});
+   ranks.set(+r[1],{name:x.name||'',pipes,gain:goNum(x.gain,0)+20*Math.log10(Math.max(.0001,goNum(x.amplitudelevel,100))/100),cents:goNum(x.pitchtuning,0)});
   }
   for(let [id,x] of sec){let m=id.match(/^manual(\d+)$/);if(m)manuals.push({id:+m[1],x});}
   manuals.sort((a,b)=>a.id-b.id);
@@ -1653,32 +1781,26 @@ function goDefinition(file){
  });
 }
 async function goPrepare(st){
- let epoch=goEpoch, tasks=[],attacks=new Set();
- for(let ref of st.refs)for(let pipe of ref.rank.pipes.values()){
-  if(goHasAudio(pipe.path)){tasks.push(pipe.path);attacks.add(pipe.path);}
-  if(pipe.tail&&goHasAudio(pipe.tail))tasks.push(pipe.tail);
- }
- let unique=[...new Set(tasks)];
- if(!unique.length)throw Error('No WAV files found for '+st.name+'. Select the parent folder containing OrganInstallationPackages and the .organ files.');
+ let epoch=goEpoch,sounds=[...goStopSounds(st)];
+ if(!sounds.length)throw Error('No WAV files found for '+st.name+'. Select the parent folder containing OrganInstallationPackages and the .organ files.');
+ await goStartEngine();
  // Decoding runs on browser threads, so keep several files in flight.
  let next=0,done=0,failed=false;
  async function loader(){
-  while(next<unique.length&&epoch===goEpoch&&!failed){
-   let path=unique[next++],decoded;
-   try{decoded=await goDecode(path);}catch(e){failed=true;throw e;}
+  while(next<sounds.length&&epoch===goEpoch&&!failed){
+   try{await goLoadSound(...sounds[next++]);}catch(e){failed=true;throw e;}
    if(epoch!==goEpoch)return;
-   if(decoded&&attacks.has(path)){
-    decoded.isAttack=true;
-    if($('goSmooth').checked&&!decoded.smooth){
-     decoded.smooth=goSmoothLoop(decoded.buffer,decoded.loop);
-     await new Promise(r=>setTimeout(r,0)); // Leave room for MIDI input between files.
-    }
-   }
-   if(done++%30===0)$('goStatus').textContent='Loading '+st.name+' · '+done+' / '+unique.length;
+   if(done++%30===0)$('goStatus').textContent='Loading '+st.name+' · '+done+' / '+sounds.length;
   }
  }
  await Promise.all(Array.from({length:Math.max(2,Math.min(8,navigator.hardwareConcurrency||4))},loader));
- if(epoch===goEpoch){st.ready=true;goFreeMemory();$('goStatus').textContent=goOrgan.name+' · '+st.name+' ready';goRefresh();}
+ if(epoch===goEpoch){st.ready=true;goFreeMemory();$('goStatus').textContent=goOrgan.name+' · '+st.name+' ready'+soundEngineNote;goRefresh();}
+}
+// One loading at a time for each stop.
+function goLoad(st){
+ if(st.loading)return st.loading;
+ let job=st.loading=goPrepare(st).finally(()=>{if(st.loading===job)st.loading=null;});
+ return job;
 }
 // Expand physical notes through the engaged couplers. Respect the ODF's
 // permission to couple through a preceding coupler and avoid cycles.
@@ -1728,7 +1850,7 @@ async function goSound(st,n){
 const goBalance=()=>Balance.calibrate('organ',goOrgan.stops,goSound);
 function goRefresh(){
  if(!goActive||!goOrgan||!ctx)return;
- let want=new Map(),pendingStarts=[],couplers=goOrgan.couplers||[];
+ let want=new Map(),couplers=goOrgan.couplers||[];
  let bass=couplers.some(c=>c.autoBass&&c.on)?autoBassKey(goHeld):null;
  for(let key of goCoupledKeys(bass?[...goHeld,bass]:goHeld,couplers)){
   let [ch,n]=key.split(':').map(Number);
@@ -1740,51 +1862,34 @@ function goRefresh(){
    if(pipe&&!want.has(pipe.id))want.set(pipe.id,{st,n,ref,pipe});
   }
  }
- for(let k of [...goPlaying.keys()])if(!want.has(k))goReleaseKey(k);
- let start=ctx.currentTime+128/ctx.sampleRate;
+ let off=[],on=[];
+ for(let id of goPlaying.keys())if(!want.has(id)){off.push(id);goPlaying.delete(id);}
  for(let [id,{st,n,ref,pipe}] of want){
-  if(goPlaying.has(id)||goPlaying.size>=512)continue;
-  let cached=goDecoded.get(goPath(pipe.path));if(!cached)continue;
-  let voices=[];
-  {
-   let o=ctx.createBufferSource(),g=ctx.createGain();
-   let playback=$('goSmooth').checked&&cached.smooth?cached.smooth:cached;
-   o.buffer=cached.buffer;
-   o.playbackRate.value=2**((pipe.cents+(pipe.fixed?0:ref.rank.cents))/1200);
-   if(playback.loop){o.loop=true;o.loopStart=playback.loop.start;o.loopEnd=playback.loop.end;}
-   else if(cached.buffer.duration>.08){o.loop=true;o.loopStart=cached.buffer.duration*.65;o.loopEnd=cached.buffer.duration;}
-   let baseLevel=.5*10**(Math.max(-60,Math.min(12,pipe.gain+(pipe.fixed?0:st.gain+ref.rank.gain)))/20);
-   let pedalHz=st.ch===4?goPitchHz(n,pipe.harmonic||goFootHarmonic(st.name)):0;
-   let boost=pedalHz?goBassDb(pedalHz,Number($('goBassBoost').value)):0;
-   let level=baseLevel*10**(boost/20);
-   if(pedalHz)$('goPedalInfo').textContent='Last pedal · MIDI '+n+' · estimated '+pedalHz.toFixed(1)+' Hz · boost +'+boost.toFixed(1)+' dB';
-   g.gain.value=level;o.connect(g).connect(divisionBus(st.ch));
-   pendingStarts.push(o);voices.push({o,g,level,baseLevel,pedalHz,release:.10,tail:goTail(pipe,cached),begin:start,hz:goPitchHz(n,pipe.harmonic||8)});
-  }
-  if(voices.length)goPlaying.set(id,voices);
+  if(goPlaying.has(id))continue;
+  let key=goSoundKey(ref,pipe);if(!goSounds.has(key))continue;
+  let baseLevel=.5*10**(Math.max(-60,Math.min(12,pipe.gain+(pipe.fixed?0:st.gain+ref.rank.gain)))/20);
+  let pedalHz=st.ch===4?goPitchHz(n,pipe.harmonic||goFootHarmonic(st.name)):0;
+  let boost=pedalHz?goBassDb(pedalHz,Number($('goBassBoost').value)):0;
+  if(pedalHz)$('goPedalInfo').textContent='Last pedal · MIDI '+n+' · estimated '+pedalHz.toFixed(1)+' Hz · boost +'+boost.toFixed(1)+' dB';
+  on.push({id,key,out:goOutputOf(st.ch),level:baseLevel*10**(boost/20)});goPlaying.set(id,{baseLevel,pedalHz});
  }
- // Prepare every rank first. Schedule all new voices on the same audio clock tick.
- for(let source of pendingStarts)source.start(start);
-}
-// The recorded release: a separate file, or the part of the same recording behind its marker.
-function goTail(pipe,cached){
- let own=pipe.tail?goDecoded.get(goPath(pipe.tail)):null;
- if(own)return {buffer:own.buffer,from:own.mark||0};
- return pipe.ownRelease&&cached.mark?{buffer:cached.buffer,from:cached.mark}:null;
+ // One message, so that all pipes of a chord start on the same tick.
+ if(on.length||off.length)goEngine.port.postMessage({type:'play',on,off});
 }
 // Free the recordings of stops that are off once the organ takes more than about 2 GB.
 function goFreeMemory(){
- let size=d=>d.buffer.length*d.buffer.numberOfChannels*4,total=0;for(let d of goDecoded.values())total+=size(d);
+ let total=0;for(let s of goSounds.values())total+=s.bytes;
  if(total<2e9)return;
- let files=st=>st.refs.flatMap(r=>[...r.rank.pipes.values()].flatMap(p=>[p.path,p.tail].filter(Boolean).map(goPath)));
- let keep=new Set(goOrgan.stops.filter(s=>s.on||s.loading).flatMap(files));
+ let keys=st=>[...goStopSounds(st).keys()],gone=[];
+ let keep=new Set(goOrgan.stops.filter(s=>s.on||s.loading).flatMap(keys));
  for(let st of goOrgan.stops)if(st.ready&&!st.on){
   if(total<1.5e9)break;
-  for(let k of files(st))if(!keep.has(k)&&goDecoded.has(k)){total-=size(goDecoded.get(k));goDecoded.delete(k);goCache.delete(k);}
+  for(let k of keys(st))if(!keep.has(k)&&goSounds.has(k)){total-=goSounds.get(k).bytes;goSounds.delete(k);gone.push(k);}
   st.ready=false;
  }
+ if(gone.length)goEngine.port.postMessage({type:'forget',keys:gone});
  // A stop that shared recordings with a freed one must load them again.
- for(let st of goOrgan.stops)if(st.ready&&!st.on&&files(st).some(k=>goFiles.has(goAudioKey(k))&&!goDecoded.has(k)))st.ready=false;
+ for(let st of goOrgan.stops)if(st.ready&&!st.on&&keys(st).some(k=>!goSounds.has(k)))st.ready=false;
 }
 function goTremulants(){
  if(!voBus)return;
@@ -1792,16 +1897,11 @@ function goTremulants(){
  for(let ch of Object.keys(voLfo).map(Number)){let t=on.find(c=>c.from===ch);
   voLfo[ch].rate.setTargetAtTime((t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ,ctx.currentTime,.05);voLfo[ch].gain.setTargetAtTime(t?t.depth/200:!goActive&&voEnabled&&voState(ch===1?75:ch===2?60:-1)?.15:0,ctx.currentTime,.15);}
 }
-const goDecoded=new Map();
-// Preparing loops never occurs in the key-down handler.
-$('goSmooth').onchange=async()=>{
- if(!$('goSmooth').checked){goDecoded.forEach(goUnsmooth);return;}
- let epoch=goEpoch;
- for(let [i,cached] of [...goDecoded.values()].entries()){
-  if(epoch!==goEpoch||!$('goSmooth').checked)return;
-  if(cached.isAttack&&!cached.smooth)cached.smooth=goSmoothLoop(cached.buffer,cached.loop);
-  if(i%4===3)await new Promise(r=>setTimeout(r,0));
- }
+// The loops are part of the prepared sounds, so a change loads the stops again.
+$('goSmooth').onchange=()=>{
+ if(!goOrgan)return;
+ goEpoch++;goPlaying.clear();goForgetSounds();
+ for(let st of goOrgan.stops){st.ready=false;st.loading=null;if(st.on&&goActive)goLoad(st).catch(e=>{$('goStatus').textContent=e.message;});}
 };
 
 let goPending=null;
@@ -1877,7 +1977,7 @@ function goDraw(){
    b.onclick=async()=>{
     try{
      voInit();voEnabled=true;st.on=!st.on;if(img)img.src=st.on?on:off;b.classList.toggle('active',st.on);b.setAttribute('aria-pressed',String(st.on));goRefresh();
-     if(st.on&&!st.ready){if(!st.loading)st.loading=goPrepare(st).finally(()=>{st.loading=null;});await st.loading;}
+     if(st.on&&!st.ready)await goLoad(st);
     }catch(e){st.on=false;if(img)img.src=off;b.classList.remove('active');b.setAttribute('aria-pressed','false');goRefresh();$('goStatus').textContent=e.message;}
    };layoutAdd(grid,st.tablet?.name||st.name,b);
   }layoutRefresh(grid);box.append(group);
@@ -1923,7 +2023,7 @@ async function goLoadFiles(files){
    let i=key.indexOf('organinstallationpackages/');
    if(i===0||i>0&&key[i-1]==='/')roots.add(key.slice(0,i));
   }goPackageRoots=[...roots];
-  goCache.clear();goDecoded.clear();goDefs=defs;goPending=null;
+  goForgetSounds();goDefs=defs;goPending=null;
   let sel=$('goDefinition');sel.replaceChildren();
   defs.forEach((f,i)=>sel.add(new Option(f.webkitRelativePath||f.name,String(i))));
   sel.hidden=defs.length===1;$('goUse').disabled=false;
@@ -1968,8 +2068,100 @@ $('voSave').onclick=()=>download(JSON.stringify({format:'Eminent virtual organ v
 function voMidi(bytes){if(!voEnabled)return false;if((bytes[0]&240)===144&&bytes[2]){audio();setTimeout(()=>window.explainSilence?.((bytes[0]&15)+1),60);}if($('virtualSource')?.value==='ae')return window.aeMidi?.(bytes)??true;if(goActive){if((bytes[0]&255)===180&&window.routeVirtualPhysical){window.routeVirtualPhysical(bytes[1],bytes[2]>0);return true;}return goMidi(bytes);}let cmd=bytes[0]&240,ch=(bytes[0]&15)+1,n=bytes[1],val=bytes[2];if(cmd===176&&ch===5){if(window.routeVirtualPhysical)window.routeVirtualPhysical(n,val>0);else {let st=voStops.find(x=>x.cc===n);if(st)voSet(st,val>0);}return true;}if([1,2,4].includes(ch)){if(cmd===144&&val)voHeld.add(ch+':'+n);else if(cmd===128||cmd===144)voHeld.delete(ch+':'+n);else if(cmd===176&&[120,123].includes(n)){for(let k of [...voHeld])if(k.startsWith(ch+':'))voHeld.delete(k);}else return true;voReconcile();}return true;}
 window.addEventListener('blur',()=>{if(voEnabled&&hpTimer===null)voReset();});
 
-function parseSMF(buf){const a=new Uint8Array(buf),d=new DataView(buf);let p=0;const str=()=>String.fromCharCode(...a.slice(p,p+=4)),u16=()=>{let x=d.getUint16(p);p+=2;return x},u32=()=>{let x=d.getUint32(p);p+=4;return x},vl=()=>{let x=0;for(let i=0;i<4;i++){let b=a[p++];if(b===undefined)throw Error('Truncated MIDI');x=x*128+(b&127);if(!(b&128))return x;}throw Error('Invalid VLQ')};if(str()!=='MThd')throw Error('Not a MIDI file');let len=u32(),fmt=u16(),nt=u16(),ppq=u16();if(fmt>1||!ppq||ppq&32768||len<6)throw Error('Only PPQ format 0/1 supported');p=8+len;let events=[],tracks=new Set();for(let tr=0;tr<nt;tr++){if(str()!=='MTrk')throw Error('Missing track');let size=u32(),end=p+size,t=0,run=0;if(end>a.length)throw Error('Truncated track');while(p<end){t+=vl();let s=a[p++];if(s<128){p--;s=run;if(!s)throw Error('Missing running status');}if(s===255){let type=a[p++],n=vl();if(type===81&&n===3)events.push({t,tempo:a[p]*65536+a[p+1]*256+a[p+2]});p+=n;run=0;}else if(s===240||s===247){let n=vl();p+=n;run=0;}else if(s>=128&&s<240){run=s;let cmd=s&240,ch=(s&15)+1,n=a[p++],v=cmd===192||cmd===208?0:a[p++];let key=tr+':'+ch;tracks.add(key);if(cmd===128||cmd===144){events.push({t,key,n,on:cmd===144&&v>0});}else{events.push({t,key,msg:cmd===192||cmd===208?[cmd,n]:[cmd,n,v]});}}else throw Error('Unsupported MIDI event');if(p>end)throw Error('Invalid track length');}}events.sort((x,y)=>x.t-y.t);let tick=0,ms=0,tempo=500000;for(let e of events){ms+=(e.t-tick)*tempo/ppq/1000;tick=e.t;e.ms=ms;if(e.tempo)tempo=e.tempo;}return {events:events.filter(e=>e.key),tracks:[...tracks],duration:ms};}
-let txLines=[],txTimer=null,hpSeekPainted=0;let hpData=null,hpRaw=null,hpName='',hpTimer=null,hpIndex=0,hpPos=0,hpStart=0,hpSpeed=1,hpPort=null,hpRoute='',hpHeld=new Map();const hpMap={};const hpOut=() => midi?.outputs.get($('hpPort').value);function hpSend(b){renderKeys();if(playToVirtual()){voMidi(b);return;}let o=hpPort||hpOut();if(!o)throw Error('Select MIDI output');o.send(b);txCount++;txLines.push(b.map(x=>x.toString(16).padStart(2,'0')).join(' '));if(txLines.length>12)txLines.shift();if(txTimer===null)txTimer=setTimeout(()=>{txTimer=null;$('txLog').textContent=txLines.join('\n');$('txStatus').textContent=txCount+' messages sent · '+o.name;},100);}function hpSilence(){
+/* A recorded take as a MIDI file. Times are in ms from the first beat of bar 1. Notes go to a track for each keyboard. The stops have
+   a track of their own, twice: as the switch messages of the organ (channel 5), which other programs keep and can send, and as a
+   sequencer-specific event with every stop that is on, which this app reads. */
+const MidiTake=(()=>{
+ const PPQ=480,LEGATO=120;
+ // The value is the length of the grid in quarter notes.
+ const grids=[[0,'Off'],[1,'1/4'],[.5,'1/8'],[1/3,'1/8 triplets'],[.25,'1/16'],[1/6,'1/16 triplets'],[.125,'1/32']];
+ // The tempo counts the beats of the time signature, which are eighths in 6/8.
+ const quarterMs=take=>60000/take.bpm*take.unit/4;
+ // What was played before bar 1, during the count-in, stays in as a pickup in whole bars of its own. A first note that came slightly early is on time.
+ function finish(take){
+  let bar=60000/take.bpm*take.beats,first=Math.min(...take.notes.map(n=>n.start)),shift=first<-Math.min(150,bar/take.beats/2)?Math.ceil(-first/bar-1e-6)*bar:0;
+  let move=t=>Math.max(0,t+shift);
+  let stops=take.stops.map(s=>({...s,t:move(s.t)})),begin=stops.filter(s=>s.t===0).pop();
+  return {...take,length:move(take.length),notes:take.notes.map(n=>({...n,start:move(n.start),end:Math.max(move(n.end),move(n.start)+10)})).sort((a,b)=>a.start-b.start),
+   controls:take.controls.map(c=>({...c,t:move(c.t)})),stops:[...(begin?[begin]:[]),...stops.filter(s=>s.t>0)]};
+ }
+ function quantize(take,grid,releases=false){
+  if(!grid)return take;
+  let g=grid*quarterMs(take),snap=t=>Math.round(t/g)*g,pushes=take.notes.map(n=>({...n,from:n.start,start:snap(n.start)}));
+  for(let n of pushes){
+   if(releases){n.end=Math.max(n.start+g,snap(n.end));continue;}
+   // A key released as the next one goes down moves along with that one, so that legato stays legato. Any other note keeps its length.
+   let next=null,gap=p=>Math.abs(p.from-n.end);
+   for(let p of pushes){if(p.from>n.end+LEGATO)break;if(p.ch===n.ch&&p.from>n.from&&gap(p)<=LEGATO&&(!next||gap(p)<gap(next)))next=p;}
+   let by=next||n;n.end=Math.max(n.end+by.start-by.from,n.start+Math.min(g/2,n.end-n.from));
+  }
+  // One key cannot go down again before it is up.
+  let last=new Map(),notes=[];
+  for(let n of pushes){
+   let key=n.ch+':'+n.n,p=last.get(key);
+   if(p&&p.start===n.start){p.end=Math.max(p.end,n.end);continue;}
+   if(p)p.end=Math.min(p.end,n.start);
+   last.set(key,n);notes.push(n);
+  }
+  // A stop change stays between the same keys.
+  let stops=take.stops.map(s=>{
+   let t=s.t;if(!t)return s;
+   for(let n of pushes)if(n.from<s.t)t=Math.max(t,n.start);
+   for(let n of pushes)if(n.from>=s.t)t=Math.min(t,n.start);
+   return {...s,t};
+  });
+  return {...take,notes:notes.map(({from,...n})=>n),stops};
+ }
+ const number=v=>{let b=[v&127];while(v>>=7)b.unshift(v&127|128);return b;};
+ const meta=(type,data)=>[255,type,...number(data.length),...data];
+ const text=s=>[...new TextEncoder().encode(s)];
+ function track(name,events,end){
+  let out=[0,...meta(3,text(name))],at=0;
+  events=events.map((e,i)=>[...e,i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[3]-b[3]);
+  for(let [t,,bytes] of events){for(let b of number(t-at))out.push(b);for(let b of bytes)out.push(b);at=t;}
+  out.push(...number(Math.max(0,end-at)),...meta(47,[]));
+  return out;
+ }
+ function write(take){
+  let tempo=Math.round(quarterMs(take)*1000),tick=ms=>Math.max(0,Math.round(ms*1000*PPQ/tempo)),end=tick(take.length);
+  let setup=[[0,0,meta(81,[tempo>>16,tempo>>8&255,tempo&255])],[0,0,meta(88,[take.beats,Math.log2(take.unit),24*4/take.unit,8])]];
+  let organ=null,before=null;
+  for(let s of take.stops){
+   let on=new Set(s.stops),data={format:'organ-studio-stops-v1',keys:s.keys,stops:s.stops};
+   if(s.organ!==organ)data.organ=organ=s.organ;
+   setup.push([tick(s.t),1,meta(127,[125,...text(JSON.stringify(data))])]);
+   for(let cc of take.switches)if(!before||before.has(cc)!==on.has(cc))setup.push([tick(s.t),1,[180,cc,on.has(cc)?64:0]]);
+   before=on;
+  }
+  let chunks=[track(take.name,setup,end)],chs=new Set([...take.notes,...take.controls].map(x=>x.ch));
+  for(let ch of [...chs].sort((a,b)=>a-b)){
+   let events=take.controls.filter(c=>c.ch===ch).map(c=>[tick(c.t),1,[175+ch,c.cc,c.v]]);
+   for(let n of take.notes)if(n.ch===ch){let a=tick(n.start);events.push([a,2,[143+ch,n.n,n.v]],[Math.max(a+1,tick(n.end)),0,[127+ch,n.n,64]]);}
+   chunks.push(track(take.names[ch]||'Channel '+ch,events,end));
+  }
+  let size=n=>[n>>>24,n>>>16&255,n>>>8&255,n&255],head=[77,84,104,100,...size(6),0,1,0,chunks.length,PPQ>>8,PPQ&255];
+  let out=new Uint8Array(head.length+chunks.reduce((s,c)=>s+c.length+8,0)),at=head.length;out.set(head);
+  for(let c of chunks){out.set([77,84,114,107,...size(c.length)],at);out.set(c,at+8);at+=c.length+8;}
+  return out;
+ }
+ // The stops in a sequencer-specific event, or null if it belongs to another program.
+ function readStops(data){
+  if(data[0]!==125)return null;
+  try{let x=JSON.parse(new TextDecoder().decode(data.slice(1)));return x.format==='organ-studio-stops-v1'&&Array.isArray(x.keys)&&Array.isArray(x.stops)?x:null;}catch(e){return null;}
+ }
+ // The keyboard for each track of a file: 1 Swell, 2 Great, 4 Pedal, 0 none. Many organ files have the pedal in the fourth track on
+ // another channel than 4. A file recorded here keeps its channels.
+ function keyboards(file){
+  let map={},parts=file.tracks.map(key=>{let [tr,ch]=key.split(':').map(Number);return {key,tr,ch,pedal:/\bped/i.test(file.names[tr]||'')};});
+  for(let p of parts)map[p.key]=file.stops?p.ch:p.pedal?4:[1,2,4].includes(p.ch)?p.ch:0;
+  if(!Object.values(map).includes(4))for(let p of parts)if(p.tr===3&&(!map[p.key]||parts.some(q=>q.tr!==3&&q.ch===p.ch)))map[p.key]=4;
+  return map;
+ }
+ return {grids,quarterMs,finish,quantize,write,readStops,keyboards};
+})();
+function parseSMF(buf){const a=new Uint8Array(buf),d=new DataView(buf);let p=0;const str=()=>String.fromCharCode(...a.slice(p,p+=4)),u16=()=>{let x=d.getUint16(p);p+=2;return x},u32=()=>{let x=d.getUint32(p);p+=4;return x},vl=()=>{let x=0;for(let i=0;i<4;i++){let b=a[p++];if(b===undefined)throw Error('Truncated MIDI');x=x*128+(b&127);if(!(b&128))return x;}throw Error('Invalid VLQ')};if(str()!=='MThd')throw Error('Not a MIDI file');let len=u32(),fmt=u16(),nt=u16(),ppq=u16();if(fmt>1||!ppq||ppq&32768||len<6)throw Error('Only PPQ format 0/1 supported');p=8+len;let events=[],tracks=new Set(),trackNames=[],stopTrack=-1,organ=null;for(let tr=0;tr<nt;tr++){if(str()!=='MTrk')throw Error('Missing track');let size=u32(),end=p+size,t=0,run=0;if(end>a.length)throw Error('Truncated track');while(p<end){t+=vl();let s=a[p++];if(s<128){p--;s=run;if(!s)throw Error('Missing running status');}if(s===255){let type=a[p++],n=vl();if(type===3&&!trackNames[tr])trackNames[tr]=new TextDecoder().decode(a.slice(p,p+n));if(type===127){let stops=MidiTake.readStops(a.slice(p,p+n));if(stops){stopTrack=tr;organ=stops.organ??=organ;events.push({t,key:'stops',stops});}}if(type===81&&n===3)events.push({t,tempo:a[p]*65536+a[p+1]*256+a[p+2]});p+=n;run=0;}else if(s===240||s===247){let n=vl();p+=n;run=0;}else if(s>=128&&s<240){run=s;let cmd=s&240,ch=(s&15)+1,n=a[p++],v=cmd===192||cmd===208?0:a[p++];let key=tr+':'+ch;if(tr===stopTrack&&ch===5)continue;tracks.add(key);if(cmd===128||cmd===144){events.push({t,key,n,on:cmd===144&&v>0});}else{events.push({t,key,msg:cmd===192||cmd===208?[cmd,n]:[cmd,n,v]});}}else throw Error('Unsupported MIDI event');if(p>end)throw Error('Invalid track length');}}events.sort((x,y)=>x.t-y.t);let tick=0,ms=0,tempo=500000;for(let e of events){ms+=(e.t-tick)*tempo/ppq/1000;tick=e.t;e.ms=ms;if(e.tempo)tempo=e.tempo;}return {events:events.filter(e=>e.key),tracks:[...tracks],names:trackNames,stops:stopTrack>=0,duration:ms};}
+let txLines=[],txTimer=null,hpSeekPainted=0;let hpData=null,hpRaw=null,hpName='',hpTimer=null,hpIndex=0,hpPos=0,hpStart=0,hpSpeed=1,hpPort=null,hpRoute='',hpHeld=new Map();const hpMap={};let hpRun=0;const hpOut=() => midi?.outputs.get($('hpPort').value);function hpSend(b){renderKeys();if(playToVirtual()){voMidi(b);return;}let o=hpPort||hpOut();if(!o)throw Error('Select MIDI output');o.send(b);txCount++;txLines.push(b.map(x=>x.toString(16).padStart(2,'0')).join(' '));if(txLines.length>12)txLines.shift();if(txTimer===null)txTimer=setTimeout(()=>{txTimer=null;$('txLog').textContent=txLines.join('\n');$('txStatus').textContent=txCount+' messages sent · '+o.name;},100);}function hpSilence(){
+ hpRun++;
  const wasPlaying=hpTimer!==null||hpHeld.size>0;
  if(hpTimer!==null)clearInterval(hpTimer);
  hpTimer=null;
@@ -1980,7 +2172,7 @@ let txLines=[],txTimer=null,hpSeekPainted=0;let hpData=null,hpRaw=null,hpName=''
  }
  hpHeld.clear();hpPort=null;renderKeys();
 }
-function hpStop(){hpSilence();hpPos=0;hpIndex=0;$('hpSeek').value=0;}function hpRegistration(){for(let st of voStops){let m=hardwareStopBytes(st.cc,$('hpS'+st.cc).checked);if(m)hpSend(m);}}function hpRender(){let box=$('hpTracks');box.replaceChildren();for(let k of hpData.tracks){let [tr,ch]=k.split(':').map(Number),l=document.createElement('label'),s=document.createElement('select');l.textContent=`Track ${tr+1}, channel ${ch} `;for(let [v,n] of [[0,'Mute'],[1,'Swell'],[2,'Great'],[4,'Pedal']])s.add(new Option(n,v));s.value=hpMap[k]??([1,2,4].includes(ch)?ch:0);hpMap[k]=+s.value;s.onchange=()=>{hpStop();hpMap[k]=+s.value;};l.append(s);box.append(l,document.createElement('br'));}$('hpSeek').max=hpData.duration;$('hpStatus').textContent=hpName+' · '+hpData.events.length+' note events';}function hpLoad(raw,name,map={}){hpStop();let parsed=parseSMF(raw);hpRaw=raw;hpData=parsed;hpName=name;for(let k of Object.keys(hpMap))delete hpMap[k];Object.assign(hpMap,map);hpRender();}async function hpPlay(){if(!hpData||(!playToVirtual()&&!hpOut()))return alert('Load a MIDI file and select an output.');if(hpTimer!==null)return;hpRoute=playToVirtual()?'virtual':'physical';if(playToVirtual()){voInit();try{await ctx.resume();}catch(e){$('hpStatus').textContent=e.message;return;}if(!playToVirtual()||hpTimer!==null)return;voEnabled=true;if($('playerApply').checked)for(let st of voStops)voSet(st,$('hpS'+st.cc).checked);}else{hpPort=hpOut();if($('playerApply').checked)hpRegistration();}hpSpeed=Math.max(.25,Math.min(2,+$('hpTempo').value/100||1));hpStart=performance.now()-hpPos/hpSpeed;hpIndex=hpData.events.findIndex(e=>e.ms>=hpPos);if(hpIndex<0)hpIndex=hpData.events.length;if(hpPos>0){let priorMessages=new Map();for(let i=0;i<hpIndex;i++){let e=hpData.events[i],ch=hpMap[e.key];if(!ch)continue;if(e.msg){let tag=ch+':'+e.msg[0]+':'+([176,160].includes(e.msg[0])?e.msg[1]:'');priorMessages.set(tag,[e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on)hpHeld.set(k,count+1);else if(count>1)hpHeld.set(k,count-1);else hpHeld.delete(k);}for(let msg of priorMessages.values())hpSend(msg);for(let k of hpHeld.keys()){let [ch,n]=k.split(':').map(Number);hpSend([143+ch,n,64]);}}hpTimer=setInterval(()=>{try{hpPos=(performance.now()-hpStart)*hpSpeed;while(hpIndex<hpData.events.length&&hpData.events[hpIndex].ms<=hpPos){let e=hpData.events[hpIndex++],ch=hpMap[e.key];if(!ch)continue;if(e.msg){hpSend([e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on){if(!count)hpSend([143+ch,e.n,64]);hpHeld.set(k,count+1);}else if(count){if(count===1){hpSend([127+ch,e.n,64]);hpHeld.delete(k);}else hpHeld.set(k,count-1);}}if(performance.now()-hpSeekPainted>100){hpSeekPainted=performance.now();$('hpSeek').value=hpPos;}if(hpIndex===hpData.events.length)hpStop();}catch(e){hpSilence();$('hpStatus').textContent=e.message;}},5);}
+function hpStop(){hpSilence();hpPos=0;hpIndex=0;$('hpSeek').value=0;}function hpRegistration(){for(let st of voStops){let m=hardwareStopBytes(st.cc,$('hpS'+st.cc).checked);if(m)hpSend(m);}}function hpRender(){let box=$('hpTracks');box.replaceChildren();let usual=MidiTake.keyboards(hpData);if(hpData.stops){let l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='hpStops';hpMap.stops??=1;c.checked=!!hpMap.stops;c.onchange=()=>{hpMap.stops=+c.checked;};l.append(c,' Change the stops as recorded');box.append(l,document.createElement('br'));}for(let k of hpData.tracks){let [tr,ch]=k.split(':').map(Number),l=document.createElement('label'),s=document.createElement('select');l.textContent=`Track ${tr+1}${hpData.names[tr]?' ('+hpData.names[tr]+')':''}, channel ${ch} `;for(let [v,n] of [[0,'Mute'],[1,'Swell'],[2,'Great'],[4,'Pedal'],...(hpData.stops&&![1,2,4].includes(ch)?[[ch,hpData.names[tr]||'Channel '+ch]]:[])])s.add(new Option(n,v));s.value=hpMap[k]??usual[k];hpMap[k]=+s.value;s.onchange=()=>{hpStop();hpMap[k]=+s.value;};l.append(s);box.append(l,document.createElement('br'));}$('hpSeek').max=hpData.duration;$('hpStatus').textContent=hpName+' · '+hpData.events.length+' note events';}function hpLoad(raw,name,map={}){hpStop();let parsed=parseSMF(raw);hpRaw=raw;hpData=parsed;hpName=name;for(let k of Object.keys(hpMap))delete hpMap[k];Object.assign(hpMap,map);hpRender();}async function hpPlay(){if(!hpData||(!playToVirtual()&&!hpOut()))return alert('Load a MIDI file and select an output.');if(hpTimer!==null)return;hpRoute=playToVirtual()?'virtual':'physical';if(playToVirtual()){voInit();try{await ctx.resume();}catch(e){$('hpStatus').textContent=e.message;return;}if(!playToVirtual()||hpTimer!==null)return;voEnabled=true;let regs=hpMap.stops?hpData.events.filter(e=>e.stops).map(e=>e.stops):[],run=++hpRun;if(regs.length){$('hpStatus').textContent='Loading the stops…';await window.prepareStops(regs);if(run!==hpRun||hpTimer!==null)return;$('hpStatus').textContent=hpName;}if($('playerApply').checked)for(let st of voStops)voSet(st,$('hpS'+st.cc).checked);}else{hpPort=hpOut();await window.prepareStops([]);if($('playerApply').checked)hpRegistration();}hpSpeed=Math.max(.25,Math.min(2,+$('hpTempo').value/100||1));hpStart=performance.now()-hpPos/hpSpeed;hpIndex=hpData.events.findIndex(e=>e.ms>=hpPos);if(hpIndex<0)hpIndex=hpData.events.length;if(hpPos>0){let priorMessages=new Map(),priorStops=null;for(let i=0;i<hpIndex;i++){let e=hpData.events[i],ch=hpMap[e.key];if(!ch)continue;if(e.stops){priorStops=e.stops;continue;}if(e.msg){let tag=ch+':'+e.msg[0]+':'+([176,160].includes(e.msg[0])?e.msg[1]:'');priorMessages.set(tag,[e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on)hpHeld.set(k,count+1);else if(count>1)hpHeld.set(k,count-1);else hpHeld.delete(k);}if(priorStops)window.playStops(priorStops);for(let msg of priorMessages.values())hpSend(msg);for(let k of hpHeld.keys()){let [ch,n]=k.split(':').map(Number);hpSend([143+ch,n,64]);}}hpTimer=setInterval(()=>{try{hpPos=(performance.now()-hpStart)*hpSpeed;while(hpIndex<hpData.events.length&&hpData.events[hpIndex].ms<=hpPos){let e=hpData.events[hpIndex++],ch=hpMap[e.key];if(!ch)continue;if(e.stops){window.playStops(e.stops);continue;}if(e.msg){hpSend([e.msg[0]+ch-1,...e.msg.slice(1)]);continue;}let k=ch+':'+e.n,count=hpHeld.get(k)||0;if(e.on){if(!count)hpSend([143+ch,e.n,64]);hpHeld.set(k,count+1);}else if(count){if(count===1){hpSend([127+ch,e.n,64]);hpHeld.delete(k);}else hpHeld.set(k,count-1);}}if(performance.now()-hpSeekPainted>100){hpSeekPainted=performance.now();$('hpSeek').value=hpPos;}if(hpIndex===hpData.events.length)hpStop();}catch(e){hpSilence();$('hpStatus').textContent=e.message;}},5);}
 for(let st of voStops){let l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='hpS'+st.cc;l.append(c,document.createTextNode(' '+({1:'S',2:'G',4:'P'}[st.ch])+' '+st.name+' '));$('hpStops').append(l);}
 $('hpConnect').onclick=async()=>{
  let msg=$('hwConnectStatus');msg.textContent='Requesting MIDI access…';
@@ -2028,8 +2220,8 @@ $('ermImportFile').onchange=async()=>{
  }catch(e){$('ermImportStatus').textContent='Voice could not be loaded. '+e.message;}
  finally{$('ermImportFile').value='';}
 };
-function liveOff(id){let k=liveKeys.get(id);if(!k)return;liveKeys.delete(id);try{hpSend([127+k.ch,k.n,64]);}catch(e){$('studioStatus').textContent=e.message;}}
-function liveOn(n,id,ch=+$('playDivision').value){if(liveKeys.has(id)||hpTimer!==null)return;if(ch===4&&n>65)return;try{if(playToVirtual()){voInit();voEnabled=true;}hpSend([143+ch,n,64]);liveKeys.set(id,{ch,n});}catch(e){$('studioStatus').textContent=e.message;}}
+function liveOff(id){let k=liveKeys.get(id);if(!k)return;liveKeys.delete(id);window.takeKey?.(k.ch,k.n,false,id);try{hpSend([127+k.ch,k.n,64]);}catch(e){$('studioStatus').textContent=e.message;}}
+function liveOn(n,id,ch=+$('playDivision').value){if(liveKeys.has(id)||hpTimer!==null)return;if(ch===4&&n>65)return;try{if(playToVirtual()){voInit();voEnabled=true;}hpSend([143+ch,n,64]);liveKeys.set(id,{ch,n});window.takeKey?.(ch,n,true,id);}catch(e){$('studioStatus').textContent=e.message;}}
 let wc=0;for(let n=36;n<=96;n++){let black=[1,3,6,8,10].includes(n%12),b=document.createElement('button');b.className='key '+(black?'black':'white');b.style.width=(black?.61:1)*100/36+'%';b.style.left=(wc-(black?.305:0))*100/36+'%';if(!black){if(n%12===0)b.textContent='C'+(Math.floor(n/12)-1);wc++;}b.title='MIDI '+n;b.dataset.note=String(n);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);liveOn(n,'p'+e.pointerId);b.classList.add('down');};b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{liveOff('p'+e.pointerId);b.classList.remove('down');};$('performanceKeys').append(b);}
 function allOff(){for(let id of [...liveKeys.keys()])liveOff(id);hpStop();voReset();panic();}
 function setMode(mode){let playing=hpTimer!==null;document.body.dataset.studioMode=mode;releaseMidiTest();if(playing){for(let id of [...liveKeys.keys()])liveOff(id);panic();}else allOff();voEnabled=playing&&hpRoute==='virtual';studioMode=mode;let play=mode==='hardware'||mode==='virtual';$('performancePanel').hidden=mode!=='hardware';$('virtualPanel').hidden=mode!=='virtual';$('midiPlayerPanel').hidden=mode!=='player';$('utilitiesPanel').hidden=mode!=='utilities';document.querySelector('.layout').hidden=mode!=='edit';document.querySelector('header').hidden=true;$('hardwareConnection').hidden=mode!=='hardware';$('hwLearnPanel').hidden=mode!=='hardware';$('hardwareTools').hidden=mode!=='hardware';$('hpConnect').hidden=mode!=='hardware';$('hpPort').hidden=mode!=='hardware';$('hpApply').hidden=mode!=='hardware';$('performancePanel').querySelector('h2').textContent=mode==='hardware'?'Physical organ':'Virtual organ';for(let b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===mode);if(mode==='virtual'){try{voInit();voEnabled=true;voReport();}catch(e){$('studioStatus').textContent=e.message;}}paintStops();}
@@ -2783,6 +2975,8 @@ body[data-studio-mode="virtual"][data-virtual-source="organ"] #visualStops,
 body[data-studio-mode="virtual"][data-virtual-source="organ"] #performancePanel #stopLayout{display:none}
 </style><script>
 var playerRoute='virtual';
+// The organ that live playing and its stop switches go to: the MIDI screen follows its own choice.
+function liveOrgan(){return studioMode==='player'?playerRoute:studioMode==='hardware'?'physical':studioMode;}
 // A running file keeps the destination it was started with, whichever screen is open.
 function playToVirtual(){if(hpTimer!==null||hpHeld.size)return hpRoute==='virtual';return studioMode==='virtual'||(studioMode==='player'&&playerRoute==='virtual');}
 </script><script>
@@ -3931,6 +4125,9 @@ function mappingItems(){
  }):[];
  return voStops.map(s=>({key:String(s.cc),name:s.name,ch:s.ch,get:()=>s.physicalCC??null,set:v=>{s.physicalCC=v;if(s.mapSelect)s.mapSelect.value=v??'';},base:!s.custom,cc:s.cc}));
 }
+// Between the stops of the loaded organ, as the combinations store them, and the switches of the physical organ.
+window.stopsOfKeys=keys=>{let want=new Set(keys.map(String));return [...new Set(mappingItems().filter(x=>want.has(x.key)&&x.get()!==null).map(x=>x.get()))];};
+window.keysOfStops=stops=>mappingItems().filter(x=>stops.includes(x.get())).map(x=>source.value==='ae'?x.key:+x.key);
 // The stops and couplers of the Pleno button, as the combinations store them: the other manuals are coupled to the Great, and the Great to the pedal.
 window.plenoStops=()=>{
  let items=mappingItems(),coupler=x=>x.coupler||Object.keys(couplerTablets).find(k=>source.value==='erm'&&couplerTablets[k]===x.cc);
@@ -3966,14 +4163,26 @@ show();
 })();
 
 </script>
-<style>.downloadType{border:1px solid #b7cbd0;border-radius:8px;padding:12px;margin:12px 0}.downloadFolder{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.downloadFolder input{flex:1 1 280px}.downloadItem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;border-top:1px solid #dbe3e6;padding:8px 0;margin-top:8px}.downloadItem p{margin:0}.downloadItem progress{width:100%;grid-column:1/-1}.downloadItem .row{grid-row:1/3;grid-column:2}.downloadItem details{grid-column:1/-1}.downloadItem pre{white-space:pre-wrap;max-height:200px;overflow:auto}#flacDrop{display:grid;justify-items:center;gap:8px;padding:34px 16px;border:2px dashed #8aa5ad;border-radius:10px;background:#f4f8f9;text-align:center}#flacDrop strong{font-size:17px}#flacDrop.over{border-color:var(--accent);background:#e2f1ee}</style>
+<style>.downloadType{border:1px solid #b7cbd0;border-radius:8px;padding:12px;margin:12px 0}.downloadFolder{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.downloadFolder input{flex:1 1 280px}.downloadItem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;border-top:1px solid #dbe3e6;padding:8px 0;margin-top:8px}.downloadItem p{margin:0}.downloadItem progress{width:100%;grid-column:1/-1}.downloadItem .row{grid-row:1/3;grid-column:2}.downloadItem details{grid-column:1/-1}.downloadItem pre{white-space:pre-wrap;max-height:200px;overflow:auto}#flacZones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}.flacDrop{display:grid;justify-items:center;gap:8px;padding:34px 16px;border:2px dashed #8aa5ad;border-radius:10px;background:#f4f8f9;text-align:center}.flacDrop strong{font-size:17px}.flacDrop.over{border-color:var(--accent);background:#e2f1ee}</style>
 <script>
 (function(){
 'use strict';
 // The launcher fills in the token. Without it the page has no server to download through.
 const token='__ORGAN_DOWNLOAD_TOKEN__',types=[...document.querySelectorAll('.downloadType')];
 const say=(text,bad=false,at=$('flacView').hidden?'downloadStatus':'flacStatus')=>{$(at).textContent=text;$(at).classList.toggle('error',bad);};
-if(!token||token.startsWith('__')){say('Start the app with its launcher to download here. The website links work without it.');say('Start the app with its launcher to convert files.',false,'flacStatus');$('flacChoose').disabled=true;return;}
+const folderDrag=e=>!$('utilitiesPanel').hidden&&!$('flacView').hidden&&[...e.dataTransfer.types].includes('Files');
+if(!token||token.startsWith('__')){
+ // Opened as a file. Say so where it matters, and do not let a dropped folder replace the page.
+ let help=at=>{
+  let link=document.createElement('a');link.href=link.textContent='http://127.0.0.1:8765/';
+  $(at).replaceChildren('This page was opened as a file, so it cannot '+(at==='flacStatus'?'convert folders':'download')+'. Double-click "Launch Organ Studio.command" (Mac) or "Launch Organ Studio.bat" (Windows) in the app folder, leave its window open, then use ',link);
+  $(at).classList.add('error');
+ };
+ help('downloadStatus');help('flacStatus');
+ document.querySelectorAll('.flacDrop button').forEach(b=>{b.disabled=true;});
+ for(let type of ['dragover','drop'])addEventListener(type,e=>{if(folderDrag(e))e.preventDefault();});
+ return;
+}
 document.querySelectorAll('.siteLink').forEach(p=>p.remove()); // Each download shows its own source link.
 const headers={'X-Organ-Token':token},rows=new Map();
 let timer=null;
@@ -4065,90 +4274,123 @@ function draw(data){
 async function refresh(){try{draw(await api('state'));}catch(e){say(e.message,true);}}
 document.querySelector('[data-mode="utilities"]').addEventListener('click',refresh);
 /* FLAC converter */
-$('flacChoose').onclick=()=>act('flac/choose',{});
-const jobRows=new Map(),waiting=[],local=new Map();let converting=false;
+const jobRows=new Map(),waiting=[];let converting=false,localJobs=0;
+const flacSay=(text,bad=false)=>say(text,bad,'flacStatus');
+function showJob(job,cancel){
+ let r=jobRows.get(job.id);
+ if(!r){
+  r={el:document.createElement('div'),name:document.createElement('strong'),bar:document.createElement('progress'),state:document.createElement('p'),kept:document.createElement('details'),stop:button('Stop',cancel)};
+  r.el.className='downloadItem';r.state.className=r.kept.className='small';r.state.style.gridColumn='1/-1';r.name.textContent=job.name+' · '+(job.to==='flac'?'WAV to FLAC':'FLAC to WAV');
+  r.kept.append(document.createElement('summary'),document.createElement('pre'));
+  r.el.append(r.name,r.stop,r.bar,r.state,r.kept);$('flacJobs').prepend(r.el);jobRows.set(job.id,r);
+ }
+ r.stop.hidden=r.bar.hidden=!job.active;
+ if(job.files){r.bar.max=job.files;r.bar.value=job.done;}
+ let done=job.converted+(job.converted===1?' file':' files')+' replaced'+(job.before?' · '+size(job.before)+' became '+size(job.after):'');
+ r.state.textContent=job.active?job.message+(job.files?' · '+job.done+' of '+job.files+' files':''):(job.message==='Ready'?'Done. ':job.message+' ')+(job.files?done+'.':'');
+ r.kept.hidden=job.active||!job.kept.length;r.kept.firstChild.textContent=job.kept.length+(job.kept.length===1?' file':' files')+' left as '+(job.to==='flac'?'WAV':'FLAC');
+ if(!r.kept.hidden)r.kept.lastChild.textContent=job.kept.join('\n');
+}
 function drawFlac({ffmpeg,jobs}){
- let box=$('flacJobs');
- if(ffmpeg.active)say('Getting ffmpeg, only needed once · '+ffmpeg.message+(ffmpeg.received?' · '+size(ffmpeg.received)+(ffmpeg.total?' of '+size(ffmpeg.total):''):''),false,'flacStatus');
- else if($('flacStatus').textContent.startsWith('Getting ffmpeg'))say(ffmpeg.message,!!ffmpeg.message,'flacStatus');
- for(let job of jobs){
-  let r=jobRows.get(job.id);
-  if(!r){
-   r={el:document.createElement('div'),name:document.createElement('strong'),bar:document.createElement('progress'),state:document.createElement('p'),kept:document.createElement('details'),stop:button('Cancel',()=>{local.get(job.id)?.abort();act('flac/cancel',{id:job.id});})};
-   r.el.className='downloadItem';r.state.className='small';r.state.style.gridColumn='1/-1';r.name.textContent=job.name;
-   let list=document.createElement('pre'),title=document.createElement('summary');r.kept.append(title,list);r.kept.className='small';
-   r.el.append(r.name,r.stop,r.bar,r.state,r.kept);box.prepend(r.el);jobRows.set(job.id,r);
+ if(ffmpeg.active)flacSay('Getting ffmpeg, only needed once · '+ffmpeg.message+(ffmpeg.received?' · '+size(ffmpeg.received)+(ffmpeg.total?' of '+size(ffmpeg.total):''):''));
+ else if($('flacStatus').textContent.startsWith('Getting ffmpeg'))flacSay(ffmpeg.message,!!ffmpeg.message);
+ for(let job of jobs)showJob(job,()=>act('flac/cancel',{id:job.id}));
+}
+// Chrome asks whether the page may change the folder. It asks only right after a click or a drop.
+async function mayChange(folder){
+ let ask=()=>folder.requestPermission({mode:'readwrite'}),answer;
+ try{answer=await ask();}
+ catch(e){
+  await new Promise(ok=>{flacSay('The browser needs your permission to change "'+folder.name+'". ');$('flacStatus').append(button('Continue',ok));});
+  answer=await ask();
+ }
+ if(answer!=='granted')throw Error('The browser may not change this folder, so nothing was converted.');
+}
+// The launcher converts and checks one file at a time. The page puts the result in place of the original.
+async function convertHandle({to,folder}){
+ await mayChange(folder);
+ let old=to==='flac'?'wav':'flac',found=[],marks=new Map();
+ let walk=async(dir,path)=>{
+  let names=new Map();for await(let [name,h] of dir.entries())names.set(name,h);
+  let taken=new Set([...names.keys()].map(n=>n.toLowerCase()));
+  for(let [name,h] of names){
+   if(h.kind==='directory')await walk(h,path+name+'/');
+   else if(/^(?:Organ-Studio|Eminent)-FLAC-loops\.json$/.test(name))try{for(let [k,v] of Object.entries(JSON.parse(await(await h.getFile()).text()).loops||{}))marks.set(path+k,v);}catch(e){}
+   else if(!name.startsWith('.')&&name.toLowerCase().endsWith('.'+old)){
+    let ending=name.slice(-old.length),target=name.slice(0,-old.length)+(ending===ending.toUpperCase()?to.toUpperCase():to);
+    found.push({dir,name,h,target,path:path+name,taken:taken.has(target.toLowerCase())});
+   }
   }
-  r.stop.hidden=r.bar.hidden=!job.active;
-  if(job.files){r.bar.max=job.files;r.bar.value=job.done;}
-  let saved=job.before?' · '+size(job.before)+' became '+size(job.after):'';
-  r.state.textContent=job.active?job.message+(job.files?' · '+job.done+' of '+job.files+' files':''):job.path?job.converted+(job.converted===1?' WAV file':' WAV files')+' converted'+saved+(job.copied?' · '+job.copied+(job.copied===1?' other file':' other files')+' copied':'')+'. Saved in '+job.path:job.message;
-  r.kept.hidden=!job.path||!job.kept.length;r.kept.firstChild.textContent=job.kept.length+' kept as WAV';
-  if(!r.kept.hidden)r.kept.lastChild.textContent=job.kept.join('\n');
- }
-}
-// The browser lists a folder in portions, so ask until it returns none.
-async function listEntry(entry,path,found){
- if(/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(entry.name)||entry.name.startsWith('._'))return;
- if(entry.isFile){found.push({path,file:await new Promise((ok,no)=>entry.file(ok,no))});return;}
- let reader=entry.createReader();
- for(;;){
-  let part=await new Promise((ok,no)=>reader.readEntries(ok,no));
-  if(!part.length)return;
-  for(let e of part)await listEntry(e,path?path+'/'+e.name:e.name,found);
- }
-}
-async function convertDropped({name,entries}){
- let files=[];
- if(entries.length===1&&entries[0].isDirectory)await listEntry(entries[0],'',files);
- else for(let e of entries)await listEntry(e,e.name,files);
- let wavs=files.filter(f=>/\.wav$/i.test(f.path)),others=files.filter(f=>!wavs.includes(f));
- if(!wavs.length)throw Error('There are no WAV files in '+name+'.');
- // Wait for ffmpeg first, which the launcher installs if it is missing.
+ };
+ await walk(folder,'');
+ if(!found.length)throw Error('There are no '+old.toUpperCase()+' files in this folder.');
  let data=await api('flac/prepare',{});
  for(;;){draw(data);if(!data.flac.ffmpeg.active)break;await new Promise(ok=>setTimeout(ok,500));data=await api('state');}
  if(!data.flac.ffmpeg.ready)throw Error(data.flac.ffmpeg.message);
- data=await api('flac/begin',{name,files:files.length});
- let id=data.started,stop=new AbortController();local.set(id,stop);draw(data);
- try{
-  // Other files go first, because a WAV gives way to a file that already has its FLAC name.
-  for(let group of [others,wavs]){
-   let next=0,send=async()=>{
-    while(next<group.length&&!stop.signal.aborted){
-     let f=group[next++],r=await fetch('/api/flac/file?id='+id+'&path='+encodeURIComponent(f.path),{method:'POST',headers,body:f.file,signal:stop.signal});
-     if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'The launcher refused '+f.path);
-    }
-   };
-   // A browser opens six connections to one address; leave one for the progress display.
-   await Promise.all(Array.from({length:Math.min(5,navigator.hardwareConcurrency||4)},send));
+ let stop=false,job={id:'page'+ ++localJobs,name:folder.name,to,active:true,files:found.length,done:0,converted:0,kept:[],before:0,after:0,message:'Converting'};
+ let show=()=>showJob(job,()=>{stop=true;job.message='Stopping';show();});
+ let one=async f=>{
+  let file=await f.h.getFile(),existing=f.taken&&await f.dir.getFileHandle(f.target).then(h=>h.getFile()).then(x=>x.size,()=>1);
+  if(existing)return job.kept.push(f.path+': there is already a file named '+f.target); // An empty one is left over from a closed page.
+  let m=marks.get(f.path),r=await fetch('/api/flac/convert?to='+to+(m?'&marks='+encodeURIComponent(JSON.stringify(m)):''),{method:'POST',headers,body:file});
+  if(!r.ok){
+   let problem=await r.json().catch(()=>({}));
+   if(problem.keep)return job.kept.push(f.path+': '+problem.keep);
+   throw Error(problem.error||'The launcher refused '+f.path);
   }
-  if(!stop.signal.aborted)draw(await api('flac/finish',{id}));
- }catch(e){
-  if(!stop.signal.aborted){stop.abort();await api('flac/cancel',{id}).catch(()=>{});throw e;}
- }finally{local.delete(id);refresh();}
+  let made=new Uint8Array(await r.arrayBuffer());
+  if(made.length!==+r.headers.get('Content-Length'))throw Error('The launcher sent an incomplete file.');
+  let h=await f.dir.getFileHandle(f.target,{create:true});
+  try{
+   let out=await h.createWritable();await out.write(made);await out.close();
+   let back=new Uint8Array(await(await h.getFile()).arrayBuffer());
+   if(back.length!==made.length||back.some((v,i)=>v!==made[i]))throw Error('The new file could not be read back.');
+  }catch(e){await f.dir.removeEntry(f.target).catch(()=>{});throw e;}
+  await f.dir.removeEntry(f.name);
+  job.converted++;job.before+=file.size;job.after+=made.length;
+ };
+ flacSay('');show();
+ let next=0,problem=null,work=async()=>{
+  while(next<found.length&&!stop&&!problem){
+   let f=found[next++];
+   try{await one(f);}catch(e){problem??=Error('Stopped at '+f.path+': '+e.message+' The other files are unchanged.');}
+   job.done++;show();
+  }
+ };
+ // A browser opens six connections to one address; leave one for other requests.
+ await Promise.all(Array.from({length:Math.min(5,navigator.hardwareConcurrency||4)},work));
+ job.active=false;job.message=problem?problem.message:stop?'Stopped. The other files are unchanged.':'Ready';show();
 }
 async function convertNext(){
  if(converting)return;converting=true;
  while(waiting.length){
   let item=waiting.shift();
-  say('Reading '+item.name+'…',false,'flacStatus');
-  try{await convertDropped(item);if(!$('flacStatus').classList.contains('error'))say('',false,'flacStatus');}catch(e){say(item.name+': '+e.message,true,'flacStatus');}
+  flacSay('Opening '+item.folder.name+'… If the browser asks whether to save changes, allow it.');
+  try{await convertHandle(item);}catch(e){flacSay(item.folder.name+': '+e.message,true);}
  }
  converting=false;
 }
-const dropping=e=>!$('utilitiesPanel').hidden&&!$('flacView').hidden&&[...e.dataTransfer.types].includes('Files');
-addEventListener('dragover',e=>{if(!dropping(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';$('flacDrop').classList.add('over');});
-addEventListener('dragleave',e=>{if(!e.relatedTarget)$('flacDrop').classList.remove('over');});
-addEventListener('drop',e=>{
- if(!dropping(e))return;
- e.preventDefault();$('flacDrop').classList.remove('over');
- let entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),loose=entries.filter(x=>x.isFile);
- for(let x of entries)if(x.isDirectory)waiting.push({name:x.name,entries:[x]});
- if(loose.length)waiting.push({name:'Dropped files',entries:loose});
+for(let zone of document.querySelectorAll('.flacDrop'))zone.querySelector('button').onclick=async()=>{
+ let to=zone.dataset.to;
+ if(!window.showDirectoryPicker){act('flac/choose',{to});return;} // The launcher asks for the folder instead.
+ try{waiting.push({to,folder:await showDirectoryPicker({mode:'readwrite'})});convertNext();}catch(e){if(e.name!=='AbortError')flacSay(e.message,true);}
+};
+const zoneOf=e=>e.target.closest?.('.flacDrop');
+const mark=zone=>document.querySelectorAll('.flacDrop').forEach(z=>z.classList.toggle('over',z===zone));
+addEventListener('dragover',e=>{if(!folderDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect=zoneOf(e)?'copy':'none';mark(zoneOf(e));});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)mark(null);});
+addEventListener('drop',async e=>{
+ if(!folderDrag(e))return;
+ e.preventDefault();mark(null);
+ let zone=zoneOf(e),items=[...e.dataTransfer.items].filter(i=>i.kind==='file');
+ if(!zone)return;
+ if(!items[0]?.getAsFileSystemHandle){flacSay('This browser does not let a page change a dropped folder. Press Choose folder… instead.',true);return;}
+ // The items are readable only until the first wait, so ask for all of them at once.
+ let handles=(await Promise.all(items.map(i=>i.getAsFileSystemHandle().catch(()=>null)))).filter(h=>h?.kind==='directory');
+ if(!handles.length){flacSay('Drop a folder, not single files.',true);return;}
+ for(let folder of handles)waiting.push({to:zone.dataset.to,folder});
  convertNext();
 });
-// A closed page can send nothing more, so its unfinished copy is removed.
-addEventListener('pagehide',()=>{for(let id of local.keys())fetch('/api/flac/cancel',{method:'POST',headers,body:JSON.stringify({id}),keepalive:true});});
 })();
 </script>
 <style>
@@ -4219,6 +4461,9 @@ body[data-studio-mode=settings] .layout{grid-template-columns:minmax(0,1fr)}
 /* player */
 #playerTransport{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 6px}#playerTransport button{min-width:84px;padding:11px 16px}
 #midiPlayerPanel #consoleKeys{margin-bottom:12px}
+#midiPlayerPanel>h3,#recorder h3{font-size:16px;margin:16px 0 4px}#recorder{border-top:1px solid var(--line);margin-top:16px}.recRow{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:10px 0}.recRow[hidden]{display:none}.recRow label{display:inline-flex;align-items:center;gap:6px}.recRow input[type=range]{width:110px}#recName{width:250px}
+#recStart{min-width:110px;padding:11px 16px}#recStart.on{background:#a3201c;border-color:#a3201c}#recBeat{font-size:22px;font-weight:650;min-width:110px;font-variant-numeric:tabular-nums}#recBeat:empty{display:none}#recBeat.first{color:#a3201c}#recTry[aria-pressed=true]{background:#1f2a2f;color:#fff}
+#recNow{color:#ffb4a8;font-size:12px;display:inline-flex;align-items:center;gap:8px;margin-left:auto}#recNow[hidden]{display:none}#recNow+#midiPill{margin-left:0}
 #playerFiles{display:flex;gap:12px 28px;flex-wrap:wrap;margin:12px 0}
 /* One page: stops flow in family order, voice and pitch on one line, the switch name below */
 #visualStops,#goStops,#aeDivisions{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px;padding:8px}
@@ -4471,7 +4716,7 @@ const baseMode=setMode;
 setMode=function(mode){
  // The preset console is shared by the virtual and physical screens.
  if(mode==='virtual'){stage.append(stops);stage.after(keys);$('layoutHome').append(layoutLabel);}else{stopsHome.after(stops,keys);physicalTools.append(layoutLabel);}
- if(mode==='player')$('hpSeek').after(keys);
+ if(mode==='player')player.append(keys);
  baseMode(mode);updateRoom();if(mode==='hardware'||mode==='player')drawKeys();say('');if(mode==='virtual'){sync();window.applySwitches();}
 };
 
@@ -4501,6 +4746,218 @@ if(window.openFromDisk){ // With the launcher, a button whose dialog starts in t
 }
 $('hpSeek').setAttribute('aria-label','Position');$('hpPlay').className='primary';$('hpStop').textContent='Stop';
 $('playerDestination').addEventListener('change',drawKeys);
+
+// ---- MIDI recorder: keys and stops as they are played, with a metronome. Quantization works on a copy, so it can be changed afterwards.
+{
+ const field=(id,text,el)=>make('label',{},text+' ',Object.assign(el,{id})),choice=(...list)=>make('select',{},...list.map(([v,t])=>new Option(t,v)));
+ const record=make('button',{id:'recStart',className:'primary'}),hear=make('button',{id:'recPlay',textContent:'Play recording'}),save=make('button',{id:'recSave',textContent:'Save MIDI file'});
+ const beat=make('span',{id:'recBeat'}),state=make('span',{id:'recState'}),stopsNow=make('p',{id:'recStops',className:'small'}),effect=make('span',{id:'recEffect',className:'small'});
+ state.setAttribute('role','status');
+ const tryOut=make('button',{id:'recTry',textContent:'Try metronome'});tryOut.setAttribute('aria-pressed','false');
+ const list=make('select',{id:'recTakes'}),name=make('input',{id:'recName',type:'text'});
+ const taken=make('div',{id:'recTaken',className:'recRow'},make('label',{},'Recording ',list),make('label',{},'Name ',name),hear,save);
+ const box=make('div',{id:'recorder'},make('h3',{textContent:'MIDI recorder'}),
+  make('div',{className:'recRow'},record,beat,state),
+  make('div',{className:'recRow'},field('recTempo','Tempo',make('input',{type:'number',min:20,max:300,value:80})),
+   field('recTime','Time',choice(...['2/4','3/4','4/4','5/4','2/2','3/8','6/8','9/8','12/8'].map(t=>[t,t]))),
+   field('recCount','Count-in',choice([0,'None'],[1,'1 bar'],[2,'2 bars'])),
+   make('label',{},Object.assign(make('input',{type:'checkbox',checked:true}),{id:'recClick'}),' Metronome while recording'),
+   field('recVolume','Volume',make('input',{type:'range',min:0,max:100,value:50})),tryOut),
+  make('div',{className:'recRow'},field('recGrid','Quantize keys to',choice(...MidiTake.grids)),
+   make('label',{},Object.assign(make('input',{type:'checkbox'}),{id:'recReleases'}),' Key releases too'),effect),
+  taken,stopsNow);
+ player.querySelector('h2').textContent='MIDI';
+ // The sound source or organ serves both the player and the recorder. The player comes first, then the recorder, then the keys.
+ destination.firstChild.nodeValue='Play and record on ';
+ player.querySelector('h2').after(destination,$('playerPhysical'),$('playerStatus'),make('h3',{textContent:'MIDI player'}));
+ player.append(box);
+ $('recTime').value='4/4';$('recCount').value='1';
+ for(let id of ['recTempo','recTime','recCount','recVolume','recGrid'])if(playSetting(id)!==undefined){let old=$(id).value;$(id).value=playSetting(id);if(!$(id).value)$(id).value=old;}
+ for(let id of ['recClick','recReleases'])if(playSetting(id)!==undefined)$(id).checked=playSetting(id);
+
+ const tempo=()=>{let bpm=Math.max(20,Math.min(300,+$('recTempo').value||80)),[beats,unit]=$('recTime').value.split('/').map(Number);return {bpm,beats,unit};};
+
+ // ---- metronome. Clicks are placed on the clock of the sound card a little ahead, so they stay even while the page is busy.
+ let clock=null;
+ function startClock(from,sound){
+  let {bpm,beats,unit}=tempo(),out=ctx.createGain();out.connect(ctx.destination);
+  clock={at:from,step:60/bpm,beats,group:unit===8&&beats%3===0?3:beats,next:0,sound,out,clicks:[]};setVolume();tickClock();
+ }
+ function setVolume(){if(clock)clock.out.gain.value=($('recVolume').value/100)**2*1.6;}
+ function tickClock(){
+  if(!clock)return;
+  let c=clock;c.clicks=c.clicks.filter(x=>x.end>ctx.currentTime);
+  for(;c.at+c.next*c.step<ctx.currentTime+1.2;c.next++){
+   let t=c.at+c.next*c.step;if(t<ctx.currentTime||c.next>=c.sound)continue;
+   let place=c.next%c.beats,o=ctx.createOscillator(),g=ctx.createGain();
+   o.frequency.value=place===0?1760:place%c.group===0?1320:990;
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(place===0?1:.6,t+.001);g.gain.exponentialRampToValueAtTime(.001,t+.05);
+   o.connect(g).connect(c.out);o.start(t);o.stop(t+.06);o.end=t+.06;c.clicks.push(o);
+  }
+ }
+ function stopClock(){if(!clock)return;for(let o of clock.clicks)try{o.stop();}catch(e){}clock.out.disconnect();clock=null;}
+
+ // ---- registration
+ const physicalNow=()=>voStops.filter(s=>!s.custom&&$('hpS'+s.cc)?.checked);
+ const sourceNow=()=>studioMode==='virtual'?'virtual':studioMode==='hardware'?'physical':studioMode==='player'?playerRoute:null;
+ function stopsOf(kind){
+  if(kind==='physical'){let stops=physicalNow().map(s=>s.cc);return {organ:'physical',keys:stops,stops};}
+  let keys=registration.loaded()?registration.get():[];return {organ:registration.id(),keys,stops:window.stopsOfKeys(keys)};
+ }
+ function stopNames(kind){
+  if(kind==='physical')return physicalNow().map(s=>s.name);
+  if(source.value==='organ')return goItems().filter(s=>s.on).map(s=>s.name);
+  if(source.value==='ae')return [...$('aeDivisions').querySelectorAll('.stopTile.active')].map(b=>[...b.childNodes].map(x=>x.textContent.trim()).join(' '));
+  return voStops.filter(s=>s.on).map(s=>s.name);
+ }
+ // Sets the stops of a recording. On the organ it was made with every stop returns; any other organ gets the stops that stand for the same switches.
+ let sent=null;
+ window.playStops=reg=>{
+  if(playToVirtual()){
+   if(!registration.loaded())return;
+   let keys=reg.organ===registration.id()?reg.keys:window.keysOfStops(reg.stops);
+   registration.set(keys);return;
+  }
+  let on=new Set(reg.stops);
+  for(let st of voStops){
+   if(st.custom||sent&&sent.has(st.cc)===on.has(st.cc))continue;
+   let m=hardwareStopBytes(st.cc,on.has(st.cc));if(!m)continue;
+   hpSend(m);$('hpS'+st.cc).checked=on.has(st.cc);
+  }
+  sent=on;paintStops();
+ };
+ // Before a file starts: the first stops are set, and a sampled organ loads the recordings of every stop that the file uses.
+ window.prepareStops=async regs=>{
+  sent=null;if(!regs.length||!playToVirtual())return;
+  if(hpPos===0)window.playStops(regs[0]); // Before the clock runs, so that the first chord is not late.
+  if(source.value==='organ'&&goActive){
+   let id=registration.id(),items=goItems(),used=new Set(regs.flatMap(r=>r.organ===id?r.keys:window.keysOfStops(r.stops)));
+   await Promise.all([...used].map(i=>items[i]).filter(s=>s?.refs&&!s.ready).map(s=>s.loading||=goPrepare(s).finally(()=>{s.loading=null;})));
+  }
+ };
+
+ // ---- recording
+ let now=null,timer=null,takes=[],ticks=0;
+ const switches=voStops.filter(s=>!s.custom).map(s=>s.cc);
+ // Time since the first beat of bar 1. Without a metronome the first key begins bar 1.
+ const at=()=>performance.now()-now.origin;
+ function checkStops(){
+  if(!now||sourceNow()!==now.kind)return;
+  let s=stopsOf(now.kind),same=JSON.stringify(s);if(same===now.same)return;
+  now.same=same;if(now.origin===null)now.stops=[];
+  now.stops.push({...s,t:now.origin===null?-Infinity:at()});
+ }
+ function key(ch,n,v,from){
+  let id=ch+':'+n,held=now.held.get(id);
+  if(!v){if(held?.from.delete(from)&&!held.from.size){now.held.delete(id);held.note.end=at();}return;}
+  if(now.origin===null)now.origin=performance.now();
+  checkStops();
+  if(held){held.from.add(from);return;}
+  let note={ch,n,v,start:at(),end:null};now.notes.push(note);now.held.set(id,{note,from:new Set([from])});
+ }
+ window.takeKey=(ch,n,on,id)=>{if(now)key(ch,n,on?64:0,id);};
+ window.takeMidi=b=>{
+  if(!now||b[0]>=240)return;
+  queueMicrotask(checkStops); // The switch has moved its stop by then.
+  let kind=b[0]&240,ch=(b[0]&15)+1;if(stopOfMessage(b))return;
+  if(kind===144||kind===128)key(ch,b[1],kind===144?b[2]:0,'midi');
+  else if(kind===176&&[120,123].includes(b[1])){for(let id of [...now.held.keys()])if(id.startsWith(ch+':'))key(ch,+id.split(':')[1],0,'midi');}
+  else if(kind===176&&ch!==5&&[1,7,11,64].includes(b[1])&&now.origin!==null)now.controls.push({t:at(),ch,cc:b[1],v:b[2]});
+ };
+ const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ async function wake(){audio();if(ctx.state!=='running')await Promise.race([ctx.resume(),wait(1000)]);if(ctx.state!=='running')throw Error('The browser is holding the sound back. Click on the page and try again.');}
+ async function begin(){
+  hpStop();endTry();
+  let kind=sourceNow()||'virtual',t=tempo(),count=+$('recCount').value,click=$('recClick').checked;
+  $('recTempo').value=t.bpm;
+  if(count||click)await wake();
+  let names={};for(let m of keys.querySelectorAll('.manual'))names[m.querySelector('[data-ch]').dataset.ch]=m.firstChild.textContent;
+  let d=new Date(),two=x=>String(x).padStart(2,'0');
+  now={...t,kind,count,names,switches,name:'Recording '+d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+'.'+two(d.getMinutes())+'.'+two(d.getSeconds()),
+   origin:null,notes:[],controls:[],stops:[],held:new Map(),same:''};
+  checkStops();
+  if(count||click){
+   let lead=.15,beats=count*t.beats;startClock(ctx.currentTime+lead,click?Infinity:beats);
+   // On the virtual organ your notes come as late from the loudspeaker as the clicks do. A real organ sounds at once, so there the delay counts.
+   let late=kind==='physical'?(ctx.outputLatency||ctx.baseLatency||0):0;
+   now.origin=performance.now()+(lead+late+beats*clock.step)*1000;
+   for(let s of now.stops)s.t=-Infinity;
+  }
+  timer=setInterval(()=>{checkStops();tickClock();if(++ticks%3===0)paint();},20);
+  effect.textContent='';paint();
+ }
+ function end(){
+  clearInterval(timer);timer=null;stopClock();
+  let t=now,length=t.origin===null?0:at();for(let {note} of t.held.values())note.end=length;
+  now=null;
+  if(!t.notes.length){paint();state.textContent='Nothing was played, so nothing was kept.';return;}
+  let {kind,count,held,same,origin,...take}=t;take=MidiTake.finish({...take,length});
+  takes.push(take);keepTake(take);listTakes(takes.length-1);paint();showEffect();
+ }
+ record.onclick=async()=>{if(now){end();return;}record.disabled=true;try{await begin();}catch(e){if(now)end();state.textContent=e.message;}finally{record.disabled=false;}};
+
+ // ---- try the metronome
+ let trying=null;
+ function endTry(){if(trying===null)return;clearInterval(trying);trying=null;stopClock();tryOut.setAttribute('aria-pressed','false');tryOut.textContent='Try metronome';}
+ async function beginTry(){await wake();if(now||trying!==null)return;startClock(ctx.currentTime+.1,Infinity);trying=setInterval(tickClock,100);tryOut.setAttribute('aria-pressed','true');tryOut.textContent='Stop metronome';}
+ tryOut.onclick=()=>{if(trying!==null)endTry();else beginTry().catch(e=>{state.textContent=e.message;});};
+ for(let id of ['recTempo','recTime'])$(id).addEventListener('change',()=>{if(trying!==null){endTry();beginTry();}});
+ $('recVolume').oninput=setVolume;
+
+ // ---- recordings
+ const chosen=()=>takes[+list.value];
+ const result=()=>MidiTake.quantize(chosen(),+$('recGrid').value,$('recReleases').checked);
+ // The last recording survives a reload of the page.
+ function keepTake(take){if(!store.set('organ-last-recording-v1',take))state.textContent='This browser cannot keep the recording. Save it before you close the page.';}
+ function listTakes(i){
+  list.replaceChildren(...takes.map((t,k)=>new Option((k+1)+' · '+t.notes.length+' notes, '+clockText(t.length),k)));list.value=i;
+  taken.hidden=!takes.length;if(takes.length)name.value=chosen().name;
+ }
+ const clockText=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
+ function showEffect(){
+  let t=chosen(),g=+$('recGrid').value;if(!t||!g){effect.textContent=t&&g===0?'Keys stay as you played them.':'';return;}
+  let step=g*MidiTake.quarterMs(t),off=t.notes.map(n=>Math.abs(n.start-Math.round(n.start/step)*step));
+  effect.textContent='Moves the keys by '+Math.round(off.reduce((a,b)=>a+b,0)/off.length)+' ms on average, '+Math.round(off.reduce((a,b)=>Math.max(a,b),0))+' ms at most.';
+ }
+ list.onchange=()=>{name.value=chosen().name;showEffect();};
+ name.onchange=()=>{let t=chosen();t.name=name.value.trim()||t.name;name.value=t.name;if(t===takes[takes.length-1])keepTake(t);};
+ hear.onclick=()=>{
+  if(!playToVirtual()&&!hpOut()){state.textContent='Select a MIDI output first.';return;}
+  let t=result();try{hpLoad(MidiTake.write(t).buffer,t.name+'.mid');if($('hpFileName'))$('hpFileName').textContent='';hpPlay();state.textContent='';}catch(e){state.textContent=e.message;}
+ };
+ save.onclick=()=>{let t=result();download(MidiTake.write(t),t.name.replace(/[\\/:*?"<>|]/g,'-')+'.mid','audio/midi');};
+ for(let id of ['recTempo','recTime','recCount','recVolume','recGrid'])$(id).addEventListener('change',()=>keepPlaySetting(id,$(id).value));
+ for(let id of ['recClick','recReleases'])$(id).addEventListener('change',()=>keepPlaySetting(id,$(id).checked));
+ for(let id of ['recGrid','recReleases'])$(id).addEventListener('change',()=>{if(hpTimer!==null&&!now&&chosen()&&hpName===chosen().name+'.mid')hpStop();showEffect();});
+
+ // ---- what is going on, also in the navigation bar while another screen is open
+ const bar=make('span',{id:'recNow',hidden:true}),barText=make('span');bar.append(barText,' ',make('button',{textContent:'Stop recording',onclick:()=>{if(now)end();}}));$('midiPill').before(bar);
+ function paint(){
+  let on=!!now;record.textContent=on?'Stop':'Record';record.classList.toggle('on',on);
+  for(let id of ['recTempo','recTime','recCount','recClick','recTry','recPlay','recSave','recTakes','hpPlay','hpFile','hpBrowse','hpProject','playerDestination'])if($(id))$(id).disabled=on; // hpBrowse is there only with the launcher.
+  bar.hidden=!on||studioMode==='player';
+  if(!on){beat.textContent='';state.textContent='';}
+  else if(now.origin===null)beat.textContent='Ready',state.textContent='Bar 1 begins with your first key.';
+  else{
+   let b=Math.floor(at()/(60000/now.bpm)),bar=Math.floor(b/now.beats),place=b-bar*now.beats+1;
+   beat.textContent=b<0?'Count-in '+place:'Bar '+(bar+1)+' · '+place;beat.classList.toggle('first',place===1);
+   state.textContent=(b<0?'':clockText(at())+' · ')+now.notes.length+' notes'+(now.stops.length>1?' · stops changed '+(now.stops.length-1)+'×':'');
+  }
+  barText.textContent='● '+beat.textContent;
+ }
+ function paintStopsNow(){
+  if(studioMode!=='player'||document.hidden)return;
+  let on=stopNames(playerRoute),text=on.length?'Stops on: '+on.join(', ')+'.':playerRoute==='physical'?'No stop is known to be on. The organ reports a stop only when it moves, so switch each stop off and on once before you record.':'No stop is on. Draw stops at your organ or on the Virtual organ screen; a recording goes on while you are there.';
+  if(stopsNow.textContent!==text)stopsNow.textContent=text;
+ }
+ setInterval(()=>{paintStopsNow();if(now)paint();},250);
+ // The organ is live on this screen too.
+ const live=()=>{if(studioMode==='player'&&playToVirtual()&&!voEnabled){voInit();voEnabled=true;window.applySwitches();}paintStopsNow();};
+ const before=setMode;setMode=function(mode){if(mode!=='player')endTry();before(mode);live();if(now)paint();};
+ $('playerDestination').addEventListener('change',live);
+ {let t=store.get('organ-last-recording-v1');if(Array.isArray(t?.notes)&&t.notes.length&&Array.isArray(t.stops)&&Array.isArray(t.controls))takes.push(t);}
+ listTakes(takes.length-1);paint();showEffect();
+}
 
 // ---- Sound editor: keyboard near the top, long notes folded
 const fold=(title,...kids)=>make('details',{},make('summary',{textContent:title}),...kids);
@@ -4616,7 +5073,7 @@ $('vps').closest('section').after(play);
  window.otherInputRx=(p,b)=>{
   if(b[0]>=248)return;
   let known=stopOfMessage(b);
-  if(known){if(!voEnabled)window.noteSwitch?.(b);if(studioMode==='hardware'){handleHardwareRx(b);if(voEnabled)window.virtualStopRx?.(b);}else if(studioMode==='virtual')window.virtualStopRx?.(b);seen.sw=true;}
+  if(known){if(!voEnabled)window.noteSwitch?.(b);let live=liveOrgan();if(live==='physical'){handleHardwareRx(b);if(voEnabled)window.virtualStopRx?.(b);}else if(live==='virtual')window.virtualStopRx?.(b);seen.sw=true;}
   if(seen.any&&!known&&!isSwitch(b))return;
   showHint(p.id,'Your organ is sending on '+(p.name||p.id)+', but the app listens to '+(port?.name||'no input')+'.','Use '+(p.name||p.id),()=>{
    // Only the input changes. The output that already works stays as it is.

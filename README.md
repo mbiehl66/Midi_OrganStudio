@@ -12,7 +12,7 @@ Requirements: Python 3 (standard library only; Python 3.8+ recommended), and a W
 - Windows: double-click `Launch Organ Studio.bat`, or run `py -3 launch.py`.
 - Linux: run `python3 launch.py`.
 
-The launcher opens http://127.0.0.1:8765/. If the default browser lacks Web MIDI, copy the address into a supported browser. Grant MIDI permission when prompted. Keep the terminal running; Ctrl+C stops the server. If port 8765 is occupied, use `python3 launch.py --port 0` (on Windows use `py -3`) and open the printed address. A separate installer is unnecessary for this browser application.
+At every start a window lists the browsers on your computer. Choose one and press **Open**; your last choice is already selected. Safari is not listed because it has no MIDI. **Cancel** opens nothing and leaves the app running at http://127.0.0.1:8765/. If the window cannot be shown (on Linux it needs `zenity`), the default browser opens. `--no-browser` skips the window. Grant MIDI permission when prompted. Keep the terminal running; Ctrl+C stops the server. If port 8765 is occupied, use `python3 launch.py --port 0` (on Windows use `py -3`) and open the printed address. A separate installer is unnecessary for this browser application.
 
 ### MIDI permission
 
@@ -57,26 +57,39 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
 
 #### FLAC converter
 
-Drop one or more folders on the page, and the app makes lossless FLAC copies of their WAV files, subfolders included. **Choose folder…** does the same from a dialog and reads the files where they are, which is quicker for very large sets.
+Drop an organ folder on **WAV to FLAC**, and every WAV file in it, subfolders included, is replaced by a smaller FLAC file with the same sound. All other files stay, so the folder remains a complete organ. **FLAC to WAV** turns it back.
 
-- The copy of `Organ` is `Organ FLAC` in the folder shown on the page (`~/MIDI Organ Studio/FLAC` at first). Originals are never changed. Other files are copied too, so the copy is complete.
-- Each FLAC file is decoded again and its audio compared with the original. WAV files that FLAC cannot hold without loss, such as floating-point recordings, stay WAV and are listed.
-- Loop and release markers go into `Organ-Studio-FLAC-loops.json`, which this app reads. Other programs do not.
+- A file is deleted only after its replacement is checked. Each new FLAC file is converted back and must equal the original WAV file byte for byte. FLAC files are checked against their own checksum.
+- The FLAC files hold everything that was in the WAV files, with loops and release markers, in the form that `flac --keep-foreign-metadata` uses.
+- Files that cannot be converted without loss stay as they are and are listed: 32-bit and floating-point WAV, WavPack files named `.wav` (they are already compressed), and FLAC files with tags or pictures.
+- This app plays an organ from either format, although its `.organ` file names WAV files. Other organ programs may not, so convert back for them.
+- Chrome and Edge ask whether the page may save changes to the folder. They do not allow whole system folders such as Documents, only folders inside them. Firefox cannot change a dropped folder: use **Choose folder…** there, which opens a dialog from the launcher.
+- The page must come from the launcher (`http://127.0.0.1:8765/`); opened as a file it cannot convert.
 - The app uses the ffmpeg on your computer. If there is none, the first conversion downloads one (20 to 70 MB) from the [imageio-ffmpeg](https://pypi.org/project/imageio-ffmpeg/) packages, checks its checksum and keeps it beside `settings.json`. ffmpeg is under the GPL.
 
 ### Virtual organ screen
 
 - **Console**: stops by division from the pedal on the left to the Swell on the right, numbered combinations and one on-screen keyboard per division. The Great sits in the middle, the Swell above it, the Choir below it if the organ has one, and the pedalboard at the bottom. Within a division the stops go by pipe size, the longest first, and within one size from flutes to principals, strings and mutations. Then come the mixtures, the reeds and the couplers. **Stop arrangement** can restore the original order. To store a combination press **Set**, then a number. Each organ keeps its own combinations. With Eminent voices each stop shows the loaded voice, with the name of the physical switch below it.
   - A stop must be on before a key sounds. The console says so when a key stays silent. The organ reports a switch only when it moves, so a stop that was already on when you connected must be switched off and on once.
-  - The keyboards light every key that is down, whether you play it at the organ, on the screen or from a MIDI file. **MIDI player** and **Physical organ** show the same keyboards.
+  - The keyboards light every key that is down, whether you play it at the organ, on the screen or from a MIDI file. **MIDI** and **Physical organ** show the same keyboards.
   - The computer keys A to K play the keyboard you clicked last, at first the Great.
   - **Tremulant**: one for every manual, whatever the organ and its number of manuals. Aeolus and sampled organs without a usable tremulant of their own get the app's: the level swings 5.5 times a second. Set the **Speed** of all tremulants in **Utilities**, **MIDI settings**. **Auto Bass**: while no pedal is down, the lowest key on the Great, up to F4, also plays the pedal stops. Both follow the switches of your organ.
   - **Gen. Cancel** switches all stops, couplers and tremulants off. **HR** (hand registration) goes back from a combination to the stops you set by hand; pressed again, it cancels them too.
   - **Pleno** draws a majestic full organ instead of a literal tutti: principals or the nearest stops from 8′ to 2′, mixtures and trumpets, 16′ on the Great and in the pedal, and all manuals coupled to the Great. Celestes, solo reeds, cornets, mutations, 32′ stops and tremulants stay off. **HR**, or Pleno again, brings back your own stops.
   - **RO** and **Barok** choose a romantic or baroque intonation; press again for the normal sound. With Eminent voices each stop takes the best match from the library folders named Romantisch or Barok, and your own choice of voices is kept. Aeolus pipes get a darker tone with slower speech, or a brighter one with more chiff. Sampled organs get a warmer or brighter tone.
 - **Sounds**: load or assign voices and organs.
-- **Volume and voicing**: balance, tone and response. **Balance** gives every instrument the same volume: on loading, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, or the nearest stop, and sets each division to match. Its three sliders are your own balance and apply to all instruments. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
+- **Volume and voicing**: balance, tone and response. **Balance** gives every instrument the same volume: on loading, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, or the nearest stop, and sets each division to match. Its three sliders are your own balance and apply to all instruments. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases. They also keep their recorded tuning and temperament; only pitch corrections that the author of a set wrote into its `.organ` file (`PitchTuning`) are applied, once, while a stop loads.
 - **Physical stop control**: let the real organ's stops operate the virtual ones.
+
+### MIDI: player and recorder
+
+**Play and record on** chooses between the virtual organ and your physical organ, for both parts of the screen.
+
+- **MIDI player**: a file plays each track on one keyboard, which you can change. Channels 1, 2 and 4 are the Swell, Great and Pedal. If a file has nothing on channel 4, its fourth track, or a track named pedal, goes to the Pedal.
+- **MIDI recorder**: **Record** takes down every key and every stop change, from the organ or the screen. You can open the **Virtual organ** screen meanwhile to change stops there. The metronome has a tempo, a time signature, a volume and a count-in of one or two bars. In 6/8 and the like the tempo counts eighths. Keys played during the count-in are kept as a pickup. Without count-in and metronome, bar 1 begins with your first key.
+- **Quantize keys to** moves the keys to the nearest quarter, eighth, sixteenth, thirty-second or triplet. It follows the metronome's tempo, so play to the metronome. The recording itself stays as played: try another value and press **Play recording** again. A key released as the next one goes down moves with it, so legato stays legato. **Key releases too** puts the releases on the grid as well.
+- **Save MIDI file** writes a standard file with a track for each keyboard and one for the stops. In this app the stops change as recorded. On another organ than the one you recorded, the stops assigned to the same physical switches are used. Other programs see the stops as controllers on channel 5. Only the last recording survives a reload, so save the ones you want to keep.
+- A physical organ reports a stop only when it moves. Before you record on it, switch the stops that are already on off and on once.
 
 ### Where the dialogs open
 
@@ -100,7 +113,7 @@ Matches are labelled exact, close or loose. A physical stop without a reasonable
 - Compact division-based stop layout, automatic and editable physical-stop mapping, and saved ERM organ configurations.
 - A MIDI file plays on when you open another screen; pause it in the navigation bar.
 - **MIDI sniffer** in **Utilities**: lists every message from all connected MIDI inputs and every message the app sends, with the note, controller or stop it stands for. It can filter by direction, type, channel or text, show each different message once with a count, and save the recording to a file and load it again. The newest message is always on top; press **Pause display** to read older ones. **Use recorded switches for the connected organ** finds the switches in a recording that were moved on and off, and saves them as the messages of your stops. For any other message press **Use…** beside it, to give it to a stop or send it to the organ. Clock and active sensing are hidden at first. SysEx appears only if you tick **Request SysEx** in **MIDI settings** and connect again. It sees this app's own traffic, not what other programs exchange.
-- Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
+- MIDI player and recorder, and a separate physical-organ MIDI mode; register editor and calibration controls.
 - Aeolus voices use the app's own sound engine. It follows the pipe files for the character of each stop, tuning differences, drift and position. High overtones and the time a pipe takes to speak are corrected to what recordings of a church organ show, because the files alone sound dull and start with a click. Pipes speak at least four times as fast as in that church; **Attack** at 400% brings its times back. The shape of the start and the end of a note follow measurements of 146 recorded pipes (Lars Palo's set of Bureå Church; no recordings are included). Reeds are moved most of the way towards the recorded reeds of that organ: a weaker fundamental, stronger and less even overtones, and a slight wavering that **Natural variation** controls. **After key-off** sets how long a pipe takes to fall silent; the sound of the room is left to your organ or to **Added room reverb**. Swell expression and the reverb of the plugin are not reproduced. Encrypted Hauptwerk packages are not supported.
 
 The complete browser application source is [MIDI_Organ_Studio_v052.html](MIDI_Organ_Studio_v052.html). The launcher injects the optional local ERM bank in memory, without changing the tracked source. All existing conversion and library utilities remain available.
@@ -150,6 +163,8 @@ The helper counts distinct 8,204-byte ERM files by SHA-256 and copies them to th
 Use unencrypted GrandOrgue `.organ` definitions with their matching sample files. Studio does not support encrypted Hauptwerk packages.
 
 ## Data and rights
+
+Copyright © 2026–2027 Markus Biehl. See [COPYRIGHT](COPYRIGHT) for the parts that follow the work of others.
 
 **Credits** at the bottom of every screen lists only the work that the app itself builds on. It contains no voices, recordings or organ files of others; the **Downloads** tab credits those.
 

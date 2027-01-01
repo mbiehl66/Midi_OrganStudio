@@ -77,9 +77,51 @@ assert.deepStrictEqual(readRecording(recording([{time: 't', elapsed_ms: 5, port:
 for (const bad of ['x', '{}', 'null', recording([{bytes: [1, 2]}]), recording([null]), recording([{bytes: [180, '<b>', 1]}])])
   assert.throws(() => readRecording(bad), /recording/);
 
+// Recordings: what is written as a MIDI file is read back, with its stops, and quantization moves the keys only.
+{
+  const {MidiTake, parseSMF} = new Function(between('const MidiTake=', 'let txLines=') + 'return {MidiTake,parseSMF};')();
+  const note = (ch, n, start, end) => ({ch, n, v: 64, start, end}), stop = (t, ...stops) => ({t, organ: 'x', keys: stops, stops});
+  // 120 beats a minute: a beat is 500 ms and a sixteenth 125 ms.
+  const take = (notes, stops = [stop(-Infinity, 51)], rest = {}) => MidiTake.finish({name: 'Übung', bpm: 120, beats: 4, unit: 4, length: 3000, names: {1: 'Swell', 2: 'Great', 4: 'Pedal'}, switches: [50, 51, 59], notes, stops, controls: [], ...rest});
+  const read = t => parseSMF(MidiTake.write(t).buffer);
+  const played = take([note(2, 60, 20, 540), note(2, 62, 530, 1010), note(4, 36, -40, 1000), note(3, 64, 1480, 1560)], [stop(-900, 50), stop(-200, 51), stop(1470, 51, 59)]);
+  const file = read(played), at = f => f.events.map(e => [Math.round(e.ms), e.stops ? 'stops ' + e.stops.stops : e.key.split(':')[1] + ':' + e.n + (e.on ? ' on' : ' off')]);
+  assert.deepStrictEqual(at(file).filter(x => !/off/.test(x[1])), [[0, 'stops 51'], [0, '4:36 on'], [20, '2:60 on'], [530, '2:62 on'], [1470, 'stops 51,59'], [1480, '3:64 on']]);
+  assert.deepStrictEqual(file.events.filter(e => e.stops).map(e => e.stops.organ), ['x', 'x']);
+  assert(file.stops && file.names.join() === 'Übung,Great,Channel 3,Pedal' && !file.tracks.some(k => k.endsWith(':5')));
+  assert.deepStrictEqual(Object.values(MidiTake.keyboards(file)), [2, 3, 4]);
+  // Any other program finds the stops as switch messages: the whole state first, then the changes.
+  const hex = Buffer.from(MidiTake.write(played)).toString('hex');
+  assert(hex.includes('b4320000b4334000b43b00') && hex.split('b43b40').length === 2);
+
+  const q = MidiTake.quantize(played, .25), of = n => q.notes.find(x => x.n === n);
+  assert.deepStrictEqual(q.notes.map(n => n.start), [0, 0, 500, 1500]);
+  assert(of(60).end === 510 && of(62).end === 980 && of(64).end === 1580, 'Legato keeps its overlap, other notes their length');
+  const moved = take([note(2, 60, 0, 400), note(2, 62, 520, 900)], [stop(-1, 51), stop(510, 59)]);
+  assert.deepStrictEqual([MidiTake.quantize(moved, .25).stops[1].t, q.stops[1].t], [500, 1470], 'A stop change stays ahead of the key that follows it');
+  assert.strictEqual(played.notes[1].start, 20, 'The recording itself stays as played');
+  assert.deepStrictEqual(MidiTake.quantize(played, .25, true).notes.map(n => n.end), [1000, 500, 1000, 1625]);
+  // Triplets, and a key struck twice within one step of the grid.
+  assert.deepStrictEqual(MidiTake.quantize(take([note(2, 60, 0, 90), note(2, 62, 180, 300), note(2, 64, 320, 400)]), 1 / 3).notes.map(n => Math.round(n.start)), [0, 167, 333]);
+  const twice = MidiTake.quantize(take([note(2, 60, 480, 500), note(2, 60, 515, 600), note(2, 60, 980, 1200)]), .5).notes;
+  assert.deepStrictEqual(twice.map(n => n.start), [500, 1000]);
+  assert(twice[0].end <= 1000 && twice[0].end > 500);
+  // A pickup played during the count-in gets a bar of its own. In 6/8 the tempo counts eighths.
+  assert.deepStrictEqual(take([note(2, 60, -500, 0), note(2, 62, 0, 400)]).notes.map(n => n.start), [1500, 2000]);
+  assert.deepStrictEqual(at(read(take([note(2, 60, 1000, 1500)], [stop(-1, 51)], {beats: 6, unit: 8}))).map(x => x[0]), [0, 1000, 1500]);
+
+  // The fourth track is the pedal if nothing else is.
+  const keyboards = (tracks, names = [], stops = false) => Object.values(MidiTake.keyboards({tracks, names, stops}));
+  assert.deepStrictEqual(keyboards(['1:1', '2:2', '3:3']), [1, 2, 4]);
+  assert.deepStrictEqual(keyboards(['0:1', '1:1', '2:1', '3:1']), [1, 1, 1, 4]);
+  assert.deepStrictEqual(keyboards(['0:1', '0:2', '0:4']), [1, 2, 4]);
+  assert.deepStrictEqual(keyboards(['1:1', '2:2', '3:3', '4:4']), [1, 2, 0, 4]);
+  assert.deepStrictEqual(keyboards(['1:1', '2:3'], ['', 'Man.', 'Pedaal']), [1, 4]);
+}
+
 // WavPack samples unpack to the exact WAV file they were made from, including its loop markers.
 const {createHash} = require('crypto');
-const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Run the decoder on') +
+const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Unpack and prepare recordings') +
   between('function goLoopInfo', '// Crossfade loop') + 'return [wavPackToWav, goLoopInfo];')();
 for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
   const raw = new Uint8Array(Buffer.from(wavpack, 'base64')), wav = unpack(raw.slice().buffer);
@@ -140,8 +182,8 @@ for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.
   ['Gedackt8-2.erm', 'Gedackt 8′ (2)'], ['HW-GrosseQuinte6.erm', 'Grosse Quinte 6′'], ['Larigot1 1)3-4.erm', 'Larigot 1⅓′ (4)'],
   ['Terz1 3-5-40.erm', 'Terz 1⅗′ (40)'], ['Bombarde16Ped2.erm', 'Bombarde 16′']]) assert.strictEqual(voiceName(file), name);
 
-// A marked sample loop keeps its phase: the held tone stays as steady as the recording, and undoing restores it.
-const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* WavPack (lossless)') + 'return {smooth:goSmoothLoop,unsmooth:goUnsmooth};')();
+// A marked sample loop keeps its phase: the held tone stays as steady as the recording.
+const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), smooth = new Function(smoothSource + 'return goSmoothLoop;')();
 {
   const rate = 48000, f = 261.3, periods = 200, start = 24000, end = start + Math.round(periods * rate / f);
   const wave = Float32Array.from({length: end + 4800}, (_, i) => Math.sin(2 * Math.PI * f * i / rate));
@@ -150,8 +192,41 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   const from = Math.round(smoothed.loop.start * rate), to = Math.round(smoothed.loop.end * rate);
   assert(samples.slice(from, to).every((v, i) => Math.abs(v - Math.sin(2 * Math.PI * f * (from + i) / rate)) < .05), 'The loop shifts the wave');
   assert(Math.abs(samples[to - 1] - samples[from]) < .05, 'The loop jumps');
-  unsmooth({buffer, smooth: smoothed});
-  assert.deepStrictEqual(samples, wave);
+}
+
+// The sample player: a retuned pipe has its pitch and stays steady over its loop, and its recorded release follows without a dip.
+{
+  const rate = 48000, f = 220, cents = 20, wave = i => .5 * Math.sin(2 * Math.PI * f * i / rate), start = 24000, end = start + Math.round(100 * rate / f);
+  const mark = end + 3000, left = Float32Array.from({length: mark + 160000}, (_, i) => wave(i) * (i < mark ? 1 : Math.exp(-(i - mark) / 20000)));
+  const make = new Function(smoothSource + between('function makeSampleSound(', 'let goEngine=null') + 'return makeSampleSound;')();
+  const input = {channels: [left, left.map(x => x / 2)], rate, loop: {start: start / rate, end: end / rate}, mark: mark / rate, tail: null, cents, smooth: true, hz: f};
+  let Player;
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', '(' + between('function sampleOrganProcessor()', '// Turn a decoded recording') + ')();')(
+    class { constructor() { this.port = {}; } }, (name, c) => { Player = c; }, rate);
+  const run = (sound, hold, after) => {
+    const p = new Player(), send = data => p.port.onmessage({data}), out = [[], []];
+    const play = blocks => { for (let b = 0; b < blocks; b++) {
+      const o = Array.from({length: 2}, () => [new Float32Array(128), new Float32Array(128)]);
+      p.process([], o); o[1].forEach((x, c) => out[c].push(...x)); assert(o[0][0].every(x => !x), 'Sound on the wrong division');
+    } };
+    send({type: 'sound', key: 'k', sound});
+    send({type: 'play', on: [{id: 1, key: 'k', out: 1, level: 1}, {id: 2, key: 'missing', out: 1, level: 1}], off: []});
+    play(hold); send({type: 'play', on: [], off: [1]}); play(after);
+    return {out, p};
+  };
+  const level = (x, from) => Math.sqrt(x.slice(from, from + 1745).reduce((s, v) => s + v * v, 0) / 1745); // Eight periods
+  const sound = make(input), hold = 801, {out, p} = run(sound, hold, 1400), key = hold * 128;
+  for (let i = 500; i < key - 1745; i += 1745) assert(Math.abs(level(out[0], i) / (.5 / Math.SQRT2) - 1) < .02, 'The held tone is not steady at ' + i);
+  let turns = 0; for (let i = 1; i < 48000; i++) if (out[0][i - 1] < 0 && out[0][i] >= 0) turns++;
+  assert(Math.abs(turns - f * 2 ** (cents / 1200)) <= 1, 'Wrong pitch: ' + turns);
+  assert(Math.abs(level(out[1], 9600) * 2 / level(out[0], 9600) - 1) < .01, 'The sides are mixed up');
+  for (let i = 1; i < out[0].length; i++) assert(Math.abs(out[0][i] - out[0][i - 1]) < .02, 'A jump at ' + (i - key) + ' after key-off');
+  assert(Math.abs(level(out[0], key + 300) / (.5 / Math.SQRT2) - 1) < .08, 'The sound dips as the release takes over');
+  assert(level(out[0], key + 24000) > .05, 'The recorded release is missing');
+  assert.strictEqual(p.voices.length, 0); assert.strictEqual(p.keys.size, 0);
+  // Without a recorded release the pipe fades in a tenth of a second.
+  const short = run(make({...input, mark: null, channels: [left]}), 100, 60).out[0];
+  assert(level(short, 12800 + 1000) > .1); assert(short.slice(12800 + 4900).every(x => !x));
 }
 
 // Aeolus ranks keep the levels of their pipe models, and ranks far above the keyboard are played.
@@ -247,12 +322,13 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
       send({type: 'clear'});
       return (Math.max(...levels) - Math.min(...levels)) / (Math.max(...levels) + Math.min(...levels));
     };
-    // The speed that is set: 4 beats a second cross the mean level 8 times.
+    // The speed that is set: in one second of sound, nearly all of the swing is at 4 beats a second.
     send({type: 'tremulant', division: 0, depth: .15, hz: 4});
     send({type: 'on', id: 9, division: 0, plan: context.AeImport.voice([slow], 60, RATE, {variation: 0})});
     run(500);
     const [y] = run(375), level = Array.from({length: 75}, (_, i) => rms(y.slice(i * 640, i * 640 + 640))), mean = level.reduce((a, b) => a + b) / 75;
-    assert(Math.abs(level.filter((v, i) => i && (v > mean) !== (level[i - 1] > mean)).length - 8) <= 1);
+    const beat = hz => Math.hypot(...[Math.cos, Math.sin].map(f => level.reduce((a, v, i) => a + v * f(2 * Math.PI * hz * i / 75), 0))) * 2 / 75 / mean;
+    assert(Math.abs(beat(4) - .15) < .02 && beat(6) < .03, 'The tremulant must beat 4 times a second');
     send({type: 'clear'});
     assert(Math.abs(swing(true, 0) - .15) < .02 && swing(true, 1) < .02 && swing(false, 0) < .02);
   }

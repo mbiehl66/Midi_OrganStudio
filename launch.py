@@ -7,13 +7,15 @@ import re
 import secrets
 import shutil
 import sys
-import webbrowser
+import tempfile
+import threading
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from flac_converter import Converter
+from browser_choice import open_app
+from flac_converter import Converter, Keep
 from organ_downloads import Downloads
 
 ROOT = Path(__file__).resolve().parent
@@ -77,7 +79,7 @@ class Studio:
         self.token = secrets.token_urlsafe(24)
         self.page = render_app(bank, self.token)
         self.downloads = Downloads(settings, self.installed)
-        self.converter = Converter(self.downloads, Path(settings).parent / 'ffmpeg')
+        self.converter = Converter(Path(settings).parent / 'ffmpeg')
 
     def state(self):
         return {**self.downloads.state(), 'flac': self.converter.state()}
@@ -116,6 +118,11 @@ def make_handler(studio):
         def send_json(self, data, status=200):
             self.send(json.dumps(data).encode('utf-8'), 'application/json', status)
 
+        def send_file(self, path):
+            with path.open('rb') as f:
+                self.start(200, 'application/octet-stream', path.stat().st_size)
+                shutil.copyfileobj(f, self.wfile, 1 << 20)
+
         def do_GET(self):
             url = urlsplit(self.path)
             if url.path in ('/', '/' + APP.name):
@@ -140,9 +147,7 @@ def make_handler(studio):
                 if path is None:
                     self.send_error(404)
                     return
-                with path.open('rb') as f:
-                    self.start(200, 'application/octet-stream', path.stat().st_size)
-                    shutil.copyfileobj(f, self.wfile, 1 << 20)
+                self.send_file(path)
             else:
                 self.send_error(404)
 
@@ -152,10 +157,15 @@ def make_handler(studio):
             try:
                 length = int(self.headers.get('Content-Length') or 0)
                 url = urlsplit(self.path)
-                if url.path == '/api/flac/file' and length >= 0:
-                    query = parse_qs(url.query)
-                    converter.receive(query.get('id', [''])[0], query.get('path', [''])[0], self.rfile, length)
-                    self.send_json({})
+                if url.path == '/api/flac/convert' and length >= 0:
+                    query = {k: v[0] for k, v in parse_qs(url.query).items()}
+                    with tempfile.TemporaryDirectory() as work:
+                        try:
+                            path = converter.one(query.get('to'), self.rfile, length, query.get('marks'), work)
+                        except Keep as exc:
+                            self.send_json({'keep': str(exc)}, 409)
+                            return
+                        self.send_file(path)
                     return
                 if not 0 <= length <= 65536:
                     raise ValueError('Request too large.')
@@ -171,15 +181,13 @@ def make_handler(studio):
                           '/api/folder': lambda: downloads.set_folder(data.get('type'), data.get('path', '')),
                           '/api/choose': lambda: downloads.choose_folder(data.get('type')),
                           '/api/flac/prepare': converter.prepare,
-                          '/api/flac/begin': lambda: converter.begin(data.get('name', ''), data.get('files', 0)),
-                          '/api/flac/finish': lambda: converter.finish(key),
-                          '/api/flac/cancel': lambda: converter.cancel(key),
-                          '/api/flac/choose': converter.choose}.get(self.path)
+                          '/api/flac/choose': lambda: converter.choose(data.get('to')),
+                          '/api/flac/cancel': lambda: converter.cancel(key)}.get(self.path)
                 if action is None:
                     self.send_error(404)
                     return
-                started = action()
-                self.send_json({**studio.state(), 'started': started})
+                action()
+                self.send_json(studio.state())
             except (OSError, ValueError) as exc:
                 self.send_json({'error': str(exc)}, 400)
 
@@ -203,7 +211,8 @@ def serve(studio, port, open_browser):
         print('Use a Web MIDI-capable browser (Chromium/Chrome or Firefox). Ctrl+C stops the server.', flush=True)
         print('Switch the organ or MIDI interface on before opening the browser. In Firefox, tick "Remember this decision" when it asks about MIDI.', flush=True)
         if open_browser:
-            webbrowser.open(url)
+            # In a thread, so that the app already answers while the window is open.
+            threading.Thread(target=open_app, args=(url, SETTINGS.parent / 'browser.txt'), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -214,7 +223,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--library', type=Path, help='Official Register ZIP or extracted ERM directory')
     p.add_argument('--port', type=int, default=8765, help='Loopback port; use 0 for an available port')
-    p.add_argument('--no-browser', action='store_true')
+    p.add_argument('--no-browser', action='store_true', help='Start without asking for a browser or opening one')
     args = p.parse_args()
     source = args.library or Downloads(SETTINGS).path('eminent-register') or (DEFAULT if DEFAULT.is_dir() else None)
     if source is not None:
