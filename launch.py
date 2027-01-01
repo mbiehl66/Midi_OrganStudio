@@ -170,8 +170,7 @@ def make_handler(studio):
                           '/api/flac/prepare': converter.prepare,
                           '/api/flac/begin': lambda: converter.begin(data.get('name', ''), data.get('files', 0)),
                           '/api/flac/finish': lambda: converter.finish(key),
-                          '/api/flac/cancel': lambda: converter.cancel(key),
-                          '/api/flac/choose': converter.choose}.get(self.path)
+                          '/api/flac/cancel': lambda: converter.cancel(key)}.get(self.path)
                 if action is None:
                     self.send_error(404)
                     return

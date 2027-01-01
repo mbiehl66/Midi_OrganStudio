@@ -10,7 +10,6 @@ import subprocess
 import sys
 import threading
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import organ_downloads
@@ -37,7 +36,6 @@ FFMPEG = {
 MACHINES = {'amd64': 'x86_64', 'x86_64': 'x86_64', 'arm64': 'arm64', 'aarch64': 'arm64'}
 # A double-clicked launcher on a Mac does not search the Homebrew folders.
 PLACES = ('/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg')
-JUNK = ('.ds_store', 'thumbs.db', 'desktop.ini')
 
 
 def run(command):
@@ -104,10 +102,6 @@ def clean_path(name):
 
 def is_wav(name):
     return name.lower().endswith('.wav')
-
-
-def is_junk(name):
-    return name.lower() in JUNK or name.startswith('._')
 
 
 class Converter:
@@ -234,8 +228,8 @@ class Converter:
                 job['problem'] = job['problem'] or 'Cancelled. Nothing was kept.'
                 self.discard(job)
 
-    def add(self, job, parts, source, place):
-        """Put one file into the copy. place(source, target) stores a file unchanged."""
+    def add(self, job, parts, source):
+        """Put one received file into the copy."""
         target, name = job['part'].joinpath(*parts), '/'.join(parts)
         target.parent.mkdir(parents=True, exist_ok=True)
         size = source.stat().st_size
@@ -269,7 +263,7 @@ class Converter:
                 reason = str(exc)
                 if free and flac.exists():
                     flac.unlink()
-        place(source, target)
+        source.replace(target)
         with self.lock:
             if reason:
                 job['kept'].append(name + ': ' + reason)
@@ -292,7 +286,7 @@ class Converter:
                         raise OSError('the browser stopped sending')
                     out.write(chunk)
                     length -= len(chunk)
-            self.add(job, parts, temp, lambda source, target: source.replace(target))
+            self.add(job, parts, temp)
         except Exception as exc:
             problem = 'Stopped at ' + name + ': ' + str(exc)
             raise
@@ -320,66 +314,3 @@ class Converter:
             raise
         finally:
             self.leave(job, problem)
-
-    def choose(self):
-        """Convert a folder picked in the system dialog, which is read where it is."""
-        try:
-            chosen = organ_downloads.pick_folder(Path.home(), 'Choose a folder to convert to FLAC')
-        except OSError:
-            raise ValueError('No folder dialog is available. Drop the folder on the page instead.')
-        if chosen:
-            self.start_folder(Path(chosen))
-
-    def start_folder(self, source):
-        source = source.resolve()
-        if not source.is_dir() or not source.name:
-            raise ValueError('Choose a folder.')
-        output = Path(self.downloads.folders['flac']).resolve()
-        if source == output or source in output.parents:
-            raise ValueError('The FLAC folder is inside the folder you chose. Choose another folder for the FLAC copies.')
-        key = self.begin(source.name)
-        threading.Thread(target=self.convert_folder, args=(key, source), daemon=True).start()
-        return key
-
-    def convert_folder(self, key, source):
-        problem = ''
-        try:
-            job = self.enter(key)
-        except Cancelled:
-            return
-        try:
-            job['message'] = 'Waiting for ffmpeg'
-            self.get_ffmpeg()
-            job['message'] = 'Converting'
-            names = []
-
-            def unreadable(exc):
-                raise exc
-            for directory, dirs, files in os.walk(str(source), onerror=unreadable):
-                dirs[:] = [d for d in dirs if not (Path(directory) / d).is_symlink()]
-                for file in files:
-                    path = Path(directory) / file
-                    if path.is_file() and not path.is_symlink() and not is_junk(file):
-                        names.append(path.relative_to(source).as_posix())
-            if not any(map(is_wav, names)):
-                raise ValueError('There are no WAV files in this folder.')
-            job['files'] = len(names)
-
-            def one(name):
-                if not job['problem']:
-                    self.add(job, name.split('/'), source / name, shutil.copy2)
-            # Other files come first, because a WAV gives way to a file that already has its FLAC name.
-            with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
-                for group in ([n for n in names if not is_wav(n)], [n for n in names if is_wav(n)]):
-                    for future in [pool.submit(one, n) for n in sorted(group)]:
-                        try:
-                            future.result()
-                        except Exception as exc:
-                            job['problem'] = job['problem'] or 'Stopped: ' + str(exc)
-        except Exception as exc:
-            problem = str(exc)
-        self.leave(job, problem)
-        try:
-            self.finish(key)
-        except (Cancelled, OSError, ValueError):
-            pass

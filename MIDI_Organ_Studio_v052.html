@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 23</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 24</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -114,7 +114,7 @@
 <p class="small siteLink">Organ files: <a href="https://github.com/Archie3d/aeolus_plugin/archive/refs/heads/master.zip">Aeolus plugin ZIP</a>. Unzip it, then in Virtual organ choose Aeolus, open Sounds, select the unzipped folder and press Load selected files. <a href="https://github.com/Archie3d/aeolus_plugin" target="_blank" rel="noopener">Project page</a></p></div></div>
 <div id="flacView" role="tabpanel" aria-labelledby="utilityTab-flac" hidden>
 <p>Makes FLAC copies of WAV recordings. They take less space and sound exactly the same. Your originals are not changed.</p>
-<div id="flacDrop"><strong>Drop folders here</strong><span class="small">Conversion starts by itself. Subfolders are included.</span><button id="flacChoose">Choose folder…</button></div>
+<div id="flacDrop"><strong>Drop folders here</strong><span class="small">Conversion starts by itself. Subfolders are included.</span><button id="flacChoose">Choose folder…</button><input id="flacFolder" type="file" webkitdirectory multiple hidden></div>
 <p id="flacStatus" role="status"></p>
 <div class="downloadType" data-type="flac"><h3>Where the FLAC copies go</h3><div class="downloadFolder"></div></div>
 <div id="flacJobs"></div>
@@ -3735,7 +3735,19 @@ show();
 // The launcher fills in the token. Without it the page has no server to download through.
 const token='__ORGAN_DOWNLOAD_TOKEN__',types=[...document.querySelectorAll('.downloadType')];
 const say=(text,bad=false,at=$('flacView').hidden?'downloadStatus':'flacStatus')=>{$(at).textContent=text;$(at).classList.toggle('error',bad);};
-if(!token||token.startsWith('__')){say('Start the app with its launcher to download here. The website links work without it.');say('Start the app with its launcher to convert files.',false,'flacStatus');$('flacChoose').disabled=true;return;}
+const folderDrag=e=>!$('utilitiesPanel').hidden&&!$('flacView').hidden&&[...e.dataTransfer.types].includes('Files');
+if(!token||token.startsWith('__')){
+ // Opened as a file. Say so where it matters, and do not let a dropped folder replace the page.
+ let help=at=>{
+  let link=document.createElement('a');link.href=link.textContent='http://127.0.0.1:8765/';
+  $(at).replaceChildren('This page was opened as a file, so it cannot '+(at==='flacStatus'?'convert folders':'download')+'. Double-click "Launch Organ Studio.command" (Mac) or "Launch Organ Studio.bat" (Windows) in the app folder, leave its window open, then use ',link);
+  $(at).classList.add('error');
+ };
+ help('downloadStatus');help('flacStatus');
+ $('flacDrop').before($('flacStatus'));$('flacChoose').disabled=true;$('flacDrop').querySelector('strong').textContent='Start the app with its launcher first';$('flacDrop').querySelector('span').hidden=true;
+ for(let type of ['dragover','drop'])addEventListener(type,e=>{if(folderDrag(e))e.preventDefault();});
+ return;
+}
 document.querySelectorAll('.siteLink').forEach(p=>p.remove()); // Each download shows its own source link.
 const headers={'X-Organ-Token':token},rows=new Map();
 let timer=null;
@@ -3808,7 +3820,13 @@ function draw(data){
 async function refresh(){try{draw(await api('state'));}catch(e){say(e.message,true);}}
 document.querySelector('[data-mode="utilities"]').addEventListener('click',refresh);
 /* FLAC converter */
-$('flacChoose').onclick=()=>act('flac/choose',{});
+$('flacChoose').onclick=()=>$('flacFolder').click();
+$('flacFolder').onchange=()=>{
+ let files=[...$('flacFolder').files].filter(f=>!junk(f.name)).map(file=>({path:file.webkitRelativePath.split('/').slice(1).join('/'),file})),name=$('flacFolder').files[0]?.webkitRelativePath.split('/')[0];
+ $('flacFolder').value=''; // So that the same folder can be chosen again.
+ if(name){waiting.push({name,files});convertNext();}
+};
+const junk=name=>/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(name)||name.startsWith('._');
 const jobRows=new Map(),waiting=[],local=new Map();let converting=false;
 function drawFlac({ffmpeg,jobs}){
  let box=$('flacJobs');
@@ -3832,7 +3850,7 @@ function drawFlac({ffmpeg,jobs}){
 }
 // The browser lists a folder in portions, so ask until it returns none.
 async function listEntry(entry,path,found){
- if(/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(entry.name)||entry.name.startsWith('._'))return;
+ if(junk(entry.name))return;
  if(entry.isFile){found.push({path,file:await new Promise((ok,no)=>entry.file(ok,no))});return;}
  let reader=entry.createReader();
  for(;;){
@@ -3841,8 +3859,7 @@ async function listEntry(entry,path,found){
   for(let e of part)await listEntry(e,path?path+'/'+e.name:e.name,found);
  }
 }
-async function convertDropped({name,entries}){
- let files=[];
+async function convertDropped({name,entries=[],files=[]}){
  if(entries.length===1&&entries[0].isDirectory)await listEntry(entries[0],'',files);
  else for(let e of entries)await listEntry(e,e.name,files);
  let wavs=files.filter(f=>/\.wav$/i.test(f.path)),others=files.filter(f=>!wavs.includes(f));
@@ -3879,11 +3896,10 @@ async function convertNext(){
  }
  converting=false;
 }
-const dropping=e=>!$('utilitiesPanel').hidden&&!$('flacView').hidden&&[...e.dataTransfer.types].includes('Files');
-addEventListener('dragover',e=>{if(!dropping(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';$('flacDrop').classList.add('over');});
+addEventListener('dragover',e=>{if(!folderDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';$('flacDrop').classList.add('over');});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('flacDrop').classList.remove('over');});
 addEventListener('drop',e=>{
- if(!dropping(e))return;
+ if(!folderDrag(e))return;
  e.preventDefault();$('flacDrop').classList.remove('over');
  let entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),loose=entries.filter(x=>x.isFile);
  for(let x of entries)if(x.isDirectory)waiting.push({name:x.name,entries:[x]});

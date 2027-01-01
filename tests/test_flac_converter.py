@@ -6,7 +6,6 @@ import shutil
 import struct
 import subprocess
 import tempfile
-import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -47,12 +46,16 @@ class Base(unittest.TestCase):
         self.src = self.root / 'Organ'
         (self.src / 'Flute').mkdir(parents=True)
 
-    def wait(self, key):
-        for _ in range(3000):
-            if not self.converter.jobs[key]['active']:
-                return self.converter.jobs[key]
-            time.sleep(.01)
-        self.fail('still running')
+    def convert(self, source):
+        """Send a folder as the page does: WAV files last."""
+        self.converter.find()
+        names = [p.relative_to(source).as_posix() for p in source.rglob('*') if p.is_file()]
+        key = self.converter.begin(source.name, len(names))
+        for name in sorted(names, key=flac_converter.is_wav):
+            data = (source / name).read_bytes()
+            self.converter.receive(key, name, io.BytesIO(data), len(data))
+        self.converter.finish(key)
+        return self.converter.jobs[key]
 
 
 @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg is not installed')
@@ -66,9 +69,8 @@ class ConvertTests(Base):
             data, pcm = wav(bits, channels, loop=(100, 399), cues=(50, 420))
             (self.src / 'Flute' / ('%d.WAV' % bits)).write_bytes(data)
         (self.src / 'A.organ').write_text('[Organ]')
-        (self.src / '.DS_Store').write_text('x')
         before = {p: p.read_bytes() for p in self.src.rglob('*') if p.is_file()}
-        job = self.wait(self.converter.start_folder(self.src))
+        job = self.convert(self.src)
         self.assertEqual((job['message'], job['converted'], job['copied'], job['kept']), ('Ready', 3, 1, []))
         copy = self.out / 'Organ FLAC'
         self.assertEqual(sorted(p.relative_to(copy).as_posix() for p in copy.rglob('*') if p.is_file()),
@@ -79,7 +81,7 @@ class ConvertTests(Base):
         marks = json.loads((copy / MANIFEST).read_text())['loops']
         self.assertEqual(marks['Flute/24.flac'], {'start': .1, 'end': .4, 'release': .42})
         self.assertEqual({p: p.read_bytes() for p in before}, before)
-        again = self.wait(self.converter.start_folder(self.src))
+        again = self.convert(self.src)
         self.assertEqual(Path(again['path']).name, 'Organ FLAC 2')
 
     def test_recordings_flac_cannot_hold_stay_wav(self):
@@ -87,7 +89,7 @@ class ConvertTests(Base):
         for name, data in files.items():
             (self.src / name).write_bytes(data)
         (self.src / 'same.flac').write_bytes(b'other')
-        job = self.wait(self.converter.start_folder(self.src))
+        job = self.convert(self.src)
         self.assertEqual((job['converted'], len(job['kept'])), (0, 4))
         for name, data in files.items():
             self.assertEqual((self.out / 'Organ FLAC' / name).read_bytes(), data)
@@ -121,16 +123,10 @@ class ConvertTests(Base):
         short = self.converter.begin('Organ', 1)
         with self.assertRaises(OSError):
             self.converter.receive(short, 'a.wav', io.BytesIO(b'x'), 9)
-        (self.src / 'notes.txt').write_text('x')
-        self.assertIn('no WAV', self.wait(self.converter.start_folder(self.src))['message'])
         self.assertEqual(list(self.out.iterdir()), [])
         for name in ('', '..', 'a/b'):
             with self.assertRaises(ValueError):
                 self.converter.begin(name)
-
-    def test_output_inside_the_source_is_refused(self):
-        with self.assertRaises(ValueError):
-            self.converter.start_folder(self.root)
 
 
 class InstallTests(Base):

@@ -57,7 +57,7 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
 
 #### FLAC converter
 
-Drop one or more folders on the page, and the app makes lossless FLAC copies of their WAV files, subfolders included. **Choose folder…** does the same from a dialog and reads the files where they are, which is quicker for very large sets.
+Drop one or more folders on the page, and the app makes lossless FLAC copies of their WAV files, subfolders included. **Choose folder…** does the same from a dialog. If the browser asks whether to upload the files, press **Upload**: they stay on your computer. The page must come from the launcher (`http://127.0.0.1:8765/`); opened as a file it cannot convert.
 
 - The copy of `Organ` is `Organ FLAC` in the folder shown on the page (`~/MIDI Organ Studio/FLAC` at first). Originals are never changed. Other files are copied too, so the copy is complete.
 - Each FLAC file is decoded again and its audio compared with the original. WAV files that FLAC cannot hold without loss, such as floating-point recordings, stay WAV and are listed.
