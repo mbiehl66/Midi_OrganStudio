@@ -49,6 +49,20 @@ for (const shape of ['speech10', 'smooth', 'linear']) for (const held of [2, 100
   assert.strictEqual(p.voices.size, 0);
 }
 
+// The MIDI sniffer names messages correctly.
+const describe = new Function('names', between('function describeMidi(', '// Worked out once') + 'return describeMidi;')(
+  ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']);
+for (const [bytes, type, channel, text] of [
+  [[0x91, 60, 64], 'note', 2, 'C4 on · velocity 64'],
+  [[0x91, 60, 0], 'note', 2, 'C4 off'],
+  [[0x83, 36, 64], 'note', 4, 'C2 off'],
+  [[0xb0, 7, 100], 'control', 1, 'Controller 7 (Volume) = 100'],
+  [[0xb4, 7, 64], 'control', 5, 'Controller 7 = 64'], // On the stop channel it is a switch, not a volume.
+  [[0xe0, 0, 64], 'other', 1, 'Pitch bend 0'],
+  [[0xf0, 1, 2, 0xf7], 'sysex', 0, 'SysEx · 4 bytes'],
+  [[0xfe], 'clock', 0, 'Active sensing'],
+]) assert.deepStrictEqual(describe(bytes), {type, channel, text});
+
 // WavPack samples unpack to the exact WAV file they were made from, including its loop markers.
 const {createHash} = require('crypto');
 const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Run the decoder on') +

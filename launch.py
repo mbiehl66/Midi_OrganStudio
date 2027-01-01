@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from flac_converter import Converter
 from organ_downloads import Downloads
 
 ROOT = Path(__file__).resolve().parent
@@ -76,6 +77,10 @@ class Studio:
         self.token = secrets.token_urlsafe(24)
         self.page = render_app(bank, self.token)
         self.downloads = Downloads(settings, self.installed)
+        self.converter = Converter(self.downloads, Path(settings).parent / 'ffmpeg')
+
+    def state(self):
+        return {**self.downloads.state(), 'flac': self.converter.state()}
 
     def installed(self, item, path):
         if item['type'] == 'eminent':
@@ -83,7 +88,7 @@ class Studio:
 
 
 def make_handler(studio):
-    downloads = studio.downloads
+    downloads, converter = studio.downloads, studio.converter
 
     class Handler(BaseHTTPRequestHandler):
         def allowed(self, api):
@@ -123,7 +128,7 @@ def make_handler(studio):
             if not self.allowed(True):
                 return
             if url.path == '/api/state':
-                self.send_json(downloads.state())
+                self.send_json(studio.state())
             elif url.path == '/api/files':
                 try:
                     self.send_json(downloads.files(parse_qs(url.query).get('id', [''])[0]))
@@ -146,6 +151,12 @@ def make_handler(studio):
                 return
             try:
                 length = int(self.headers.get('Content-Length') or 0)
+                url = urlsplit(self.path)
+                if url.path == '/api/flac/file' and length >= 0:
+                    query = parse_qs(url.query)
+                    converter.receive(query.get('id', [''])[0], query.get('path', [''])[0], self.rfile, length)
+                    self.send_json({})
+                    return
                 if not 0 <= length <= 65536:
                     raise ValueError('Request too large.')
                 data = json.loads(self.rfile.read(length) or b'{}')
@@ -155,14 +166,25 @@ def make_handler(studio):
                 action = {'/api/download': lambda: downloads.start(key),
                           '/api/cancel': lambda: downloads.cancel(key),
                           '/api/folder': lambda: downloads.set_folder(data.get('type'), data.get('path', '')),
-                          '/api/choose': lambda: downloads.choose_folder(data.get('type'))}.get(self.path)
+                          '/api/choose': lambda: downloads.choose_folder(data.get('type')),
+                          '/api/flac/prepare': converter.prepare,
+                          '/api/flac/begin': lambda: converter.begin(data.get('name', ''), data.get('files', 0)),
+                          '/api/flac/finish': lambda: converter.finish(key),
+                          '/api/flac/cancel': lambda: converter.cancel(key),
+                          '/api/flac/choose': converter.choose}.get(self.path)
                 if action is None:
                     self.send_error(404)
                     return
-                action()
-                self.send_json(downloads.state())
+                started = action()
+                self.send_json({**studio.state(), 'started': started})
             except (OSError, ValueError) as exc:
                 self.send_json({'error': str(exc)}, 400)
+
+        def handle(self):
+            try:
+                super().handle()
+            except ConnectionError:
+                pass  # The page was closed or a conversion cancelled.
 
         def log_message(self, *args):
             pass

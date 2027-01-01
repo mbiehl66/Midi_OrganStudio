@@ -15,8 +15,10 @@ OLD_MANIFEST = "Eminent-FLAC-loops.json"  # Written by earlier versions; the app
 
 
 def wav_info(path):
+    """Loop and recorded release of a PCM WAV file in seconds, or None if it marks neither."""
     rate = None
     loop = None
+    release = None
     with path.open("rb") as f:
         head = f.read(12)
         if len(head) != 12 or head[:4] != b"RIFF" or head[8:] != b"WAVE":
@@ -50,10 +52,18 @@ def wav_info(path):
                     else:
                         if count:
                             raise ValueError("no forward loop to preserve")
+            elif tag == b"cue " and size >= 28:
+                data = f.read(min(size, 65536))
+                count = min(struct.unpack_from("<I", data)[0], (len(data) - 4) // 24)
+                # The app starts the recorded release at the last marker.
+                release = max((struct.unpack_from("<I", data, 24 + 24 * i)[0] for i in range(count)), default=None)
             f.seek(pos + size + (size & 1))
     if not rate:
         raise ValueError("missing WAV format")
-    return {"start": loop[0] / rate, "end": loop[1] / rate} if loop else None
+    marks = {"start": loop[0] / rate, "end": loop[1] / rate} if loop else {}
+    if release is not None:
+        marks["release"] = release / rate
+    return marks or None
 
 
 def convert_file(flac, source, dest, copy):
