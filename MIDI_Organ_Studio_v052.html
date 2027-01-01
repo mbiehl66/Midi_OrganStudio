@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 32</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 33</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -1031,7 +1031,25 @@ const voDefs=[ [34,4,'Subbass 16′','Subbas16P'],[35,4,'Gedackt 8′','Gedekt8P
 let voEnabled=false,voBus,voDiv={},voLfo={},voHeld=new Set(),voSound=new Map();
 const voStops=voDefs.map(([cc,ch,name,file])=>({cc,ch,name,on:false,entry:file?library.find(x=>x.path===({"50": "Register Cant III/Barok/Subbas16P.erm", "52": "Pedalstimmen/Flöten/Gedackt8-1.erm", "53": "Romantisch-1/Octave4.erm", "55": "Manualstimmen/Prinzipalen/Pr Hoch/Oktave2-1.erm", "56": "Bibliothek-UK/Mixtur IV.erm", "58": "Romantisch-2/Trompette8.erm", "74": "Bibliothek-UK/Dulzian8.erm"}[cc]||'Register Cant II/Barok/'+file+'.erm')):null,file}));
 function voState(cc){return !!voStops.find(x=>x.cc===cc)?.on;}
-let ermTrimNodes={};
+let ermTrimNodes={},goSwell=null;
+// The volume of the Swell, in percent, for every instrument. It works like a swell pedal: also on keys that are held, and on the
+// Swell stops that are played through a coupler. Combinations and General Cancel leave it alone.
+const SWELL=1;
+let swellVolume=100;
+try{let v=JSON.parse(localStorage.getItem('swell-volume-v1'));if(Number.isFinite(v))swellVolume=Math.max(0,Math.min(100,v));}catch(e){}
+const swellGain=ch=>ch===SWELL?(swellVolume/100)**2:1;
+function setSwellVolume(v){
+ swellVolume=v;try{localStorage.setItem('swell-volume-v1',String(v));}catch(e){}
+ for(let l of document.querySelectorAll('.swellVolume'))paintSwellVolume(l);
+ ermBalanceApply();goSwell?.gain.setTargetAtTime(swellGain(SWELL),goSwell.context.currentTime,.025);window.aeTremulants?.();
+}
+function paintSwellVolume(l){l.querySelector('input').value=swellVolume;l.querySelector('output').textContent=swellVolume+'%';}
+function swellSlider(){
+ let l=document.createElement('label'),i=document.createElement('input');l.className='swellVolume';i.type='range';i.min=0;i.max=100;i.step=1;
+ i.setAttribute('aria-label','Swell volume');i.title='Volume of the Swell. Double-click for full volume.';
+ i.oninput=()=>setSwellVolume(+i.value);i.ondblclick=()=>setSwellVolume(100);
+ l.append('Volume',i,document.createElement('output'));paintSwellVolume(l);return l;
+}
 // ---- the same loudness for every instrument
 // When an instrument is loaded, one common stop per division is measured: a principal 8' on the manuals, a flute 16' or 8'
 // in the pedal. The division is then set to the level that the Eminent voices have with their standard balance.
@@ -1093,7 +1111,7 @@ function ermBalanceApply(){
  $('ermBalancePanel').hidden=!enabled;
  for(let ch of Object.keys(ermTrimNodes).map(Number)){
   let nodes=ermTrimNodes[ch];if(!nodes)continue;
-  nodes.g.gain.setTargetAtTime((enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch)),ctx.currentTime,.025);
+  nodes.g.gain.setTargetAtTime((enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch))*swellGain(ch),ctx.currentTime,.025);
   if(nodes.eq)nodes.eq.gain.setTargetAtTime(enabled?+$('ermLowDb').value:0,ctx.currentTime,.025);
  }
  for(let [ch,g] of goDivisions)g.gain.setTargetAtTime(Balance.gain(ch),goCtx.currentTime,.025);
@@ -1146,7 +1164,9 @@ function goAudio(rate){
  return goCtx;
 }
 function goDivision(ch){
- if(!goDivisions.has(ch)){let g=goCtx.createGain();g.gain.value=Balance.gain(ch);g.connect(goBus);goDivisions.set(ch,g);}
+ if(!goDivisions.has(ch)){let g=goCtx.createGain();g.gain.value=Balance.gain(ch);goDivisions.set(ch,g);
+  // After the tremulant, so that its swing keeps its proportion.
+  if(ch===SWELL){goSwell=goCtx.createGain();goSwell.gain.value=swellGain(ch);g.connect(goSwell).connect(goBus);}else g.connect(goBus);}
  return goDivisions.get(ch);
 }
 function setVolume(time){for(let bus of [voBus,goBus])bus?.gain.setTargetAtTime(voLevel(),bus.context.currentTime,time);}
@@ -2060,7 +2080,7 @@ function goDraw(){
   if(!style){style=document.createElement('style');style.id='goPictureStyle';style.textContent='#goStops .goPicture{min-height:74px;padding:5px 4px}#goStops .goPicture img{max-width:100%;width:auto;height:36px;object-fit:contain}#goStops .goFace{display:block;font-size:12px;line-height:1.15}#goStops .goFace .stopPitch{display:block}';document.head.append(style);}
  for(let ch of [...new Set(goOrgan.stops.map(s=>s.ch))].sort((a,b)=>OrganStops.level(b,goDivisionName(b))-OrganStops.level(a,goDivisionName(a))||a-b)){
   let group=document.createElement('div');group.className='stopGroup';
-  let title=document.createElement('h3');title.textContent=goDivisionName(ch)+' · MIDI '+ch;group.append(title);
+  let title=document.createElement('h3');title.textContent=goDivisionName(ch)+' · MIDI '+ch;group.append(title);if(ch===SWELL)group.append(swellSlider());
   let grid=document.createElement('div');grid.className='stopFamilies';group.append(grid);
   for(let st of goOrgan.stops.filter(s=>s.ch===ch)){
    let b=document.createElement('button');b.className='stopTile';b.setAttribute('aria-pressed','false');
@@ -2296,7 +2316,7 @@ function nameTile(st){
 }
 function paintStops(){for(let st of voStops){let b=$('tile'+st.cc);if(!b)continue;nameTile(st);let on=studioMode==='virtual'?st.on:$('hpS'+st.cc).checked;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}}
 // The stops of the pedal stand on the left and those of the Swell on the right.
-for(let ch of [4,2,1]){let d=document.createElement('div');d.className='stopGroup stopDivision';d.dataset.division={2:'great',1:'swell',4:'pedal'}[ch];let h=document.createElement('h3');h.textContent={1:'Swell',2:'Great',4:'Pedal'}[ch];d.append(h);let g=document.createElement('div');g.className='stopFamilies';for(let st of voStops.filter(s=>s.ch===ch)){let b=document.createElement('button');b.className='stopTile';b.id='tile'+st.cc;stopFace(b,st.name);b.onclick=()=>{try{if(studioMode==='virtual'){voInit();voEnabled=true;voSet(st,!st.on);}else{let c=$('hpS'+st.cc),on=!c.checked;c.checked=on;paintStops();
+for(let ch of [4,2,1]){let d=document.createElement('div');d.className='stopGroup stopDivision';d.dataset.division={2:'great',1:'swell',4:'pedal'}[ch];let h=document.createElement('h3');h.textContent={1:'Swell',2:'Great',4:'Pedal'}[ch];d.append(h);if(ch===SWELL)d.append(swellSlider());let g=document.createElement('div');g.className='stopFamilies';for(let st of voStops.filter(s=>s.ch===ch)){let b=document.createElement('button');b.className='stopTile';b.id='tile'+st.cc;stopFace(b,st.name);b.onclick=()=>{try{if(studioMode==='virtual'){voInit();voEnabled=true;voSet(st,!st.on);}else{let c=$('hpS'+st.cc),on=!c.checked;c.checked=on;paintStops();
 try{sendHardwareStop(st.cc,on);$('hwConnectStatus').textContent='Sent '+st.name+' '+(on?'ON':'OFF')+'.';}
 catch(e){$('hwConnectStatus').textContent='Selected locally; not sent. '+e.message;}}paintStops();}catch(e){$('studioStatus').textContent=e.message;}};layoutAdd(g,st.name,b);}layoutRefresh(g);d.append(g);$('visualStops').append(d);}
 for(let st of voStops.filter(s=>s.file)){
@@ -3254,7 +3274,7 @@ function processor(){
    else if(m.type==='plan')this.plans.set(m.key,m.plan);
    else if(m.type==='forget'){if(m.key===undefined)this.plans.clear();else this.plans.delete(m.key);}
    else if(m.type==='clear')this.voices.clear();
-   else if(m.type==='tremulant'){let t=this.tremulants.get(m.division);if(t){t.goal=m.depth;t.hz=m.hz;}else if(m.depth)this.tremulants.set(m.division,{goal:m.depth,hz:m.hz,depth:0,phase:0,ahead:null});}
+   else if(m.type==='tremulant'){let t=this.tremulants.get(m.division),volume=m.volume??1;if(t){t.goal=m.depth;t.hz=m.hz;t.volume=volume;}else if(m.depth||volume!==1)this.tremulants.set(m.division,{goal:m.depth,hz:m.hz,volume,now:1,depth:0,phase:0,ahead:null});}
   }
   start(p){
    let lag=Math.round(p.lag*sampleRate),period=sampleRate/p.freq,damping=1-Math.exp(-8*Math.PI/period);
@@ -3343,12 +3363,13 @@ function processor(){
    let shift=a=>{a.copyWithin(0,size);a.fill(0,Math.max(256,a.length-size));};
    [l,r].forEach((out,i)=>{let a=this.ahead[i];out.set(a.subarray(0,size));shift(a);});
    // A division with its tremulant on swings in level, usually 5.5 times a second. The swing grows and fades within a few tenths of a second.
-   let ease=1-Math.exp(-1/(.15*sampleRate));
+   // The volume of a division, set with its slider, works in the same place.
+   let ease=1-Math.exp(-1/(.15*sampleRate)),slide=1-Math.exp(-1/(.025*sampleRate));
    for(let [division,t] of this.tremulants){
     let [a,b]=t.ahead,turn=(t.hz||5.5)/sampleRate;
-    for(let i=0;i<size;i++){t.depth+=ease*(t.goal-t.depth);t.phase+=turn;if(t.phase>=1)t.phase-=1;let g=1+t.depth*Math.sin(2*Math.PI*t.phase);l[i]+=g*a[i];r[i]+=g*b[i];}
+    for(let i=0;i<size;i++){t.depth+=ease*(t.goal-t.depth);t.phase+=turn;if(t.phase>=1)t.phase-=1;t.now+=slide*(t.volume-t.now);let g=t.now*(1+t.depth*Math.sin(2*Math.PI*t.phase));l[i]+=g*a[i];r[i]+=g*b[i];}
     shift(a);shift(b);
-    if(!t.goal&&t.depth<1e-5){for(let i=0;i<256;i++){this.ahead[0][i]+=a[i];this.ahead[1][i]+=b[i];}this.tremulants.delete(division);}
+    if(!t.goal&&t.depth<1e-5&&t.volume===1&&t.now>.99999){for(let i=0;i<256;i++){this.ahead[0][i]+=a[i];this.ahead[1][i]+=b[i];}this.tremulants.delete(division);}
    }
    return true;
   }
@@ -3920,7 +3941,7 @@ let organ=null,models=new Map(),on=new Set(),links=new Set(),controls=new Set(),
 const stopKey=(d,i)=>d+':'+i;
 // A tremulant for each manual division and one Auto Bass in the pedal. Their keys are 'tremulant:division' and 'bass'.
 function controlsOf(di){return channels[di]!==4?[{key:'tremulant:'+di,name:'Tremulant',coupler:'trem:'+channels[di]}]:channels.indexOf(4)===di&&channels.includes(2)?[{key:'bass',name:'Auto Bass',coupler:'bass'}]:[];}
-function applyTremulants(){if(node&&organ)organ.divisions.forEach((d,di)=>node.port.postMessage({type:'tremulant',division:di,depth:channels[di]!==4&&controls.has('tremulant:'+di)?.15:0,hz:tremulantHz}));}
+function applyTremulants(){if(node&&organ)organ.divisions.forEach((d,di)=>node.port.postMessage({type:'tremulant',division:di,depth:channels[di]!==4&&controls.has('tremulant:'+di)?.15:0,hz:tremulantHz,volume:swellGain(channels[di])}));}
 window.aeTremulants=applyTremulants;
 function blank(){return {divisions:[{name:'Great',stops:[]},{name:'Swell',stops:[]},{name:'Pedal',stops:[]}]};}
 let built=null;
@@ -3936,7 +3957,7 @@ function render(){
  let sections=[];
  organ.divisions.forEach((d,di)=>{
   $('aeAddDiv').add(opt(d.name,di));let section=el('fieldset'),legend=el('legend',d.name);section.append(legend);
-  let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;applyTremulants();autoAssign();restoreMap();refreshMapping();render();};label.append(sel);section.append(label);
+  let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;applyTremulants();autoAssign();restoreMap();refreshMapping();render();};label.append(sel);section.append(label);if(channels[di]===SWELL)section.append(swellSlider());
   for(let [si,s] of stopOrder([...(d.stops||[]).entries()],([,s])=>s.tablet?.name||s.name.replace(/\n/g,' '))){
    let k=stopKey(di,si),needed=C.required({divisions:[{stops:[s]}]}),missing=needed.filter(p=>!models.has(p));
    let row=el('div'),b=el('button',s.name.replace(/\n/g,' '));row.className='aeStopRow';b.className='stopTile';stopFace(b,s.name);ownName(b,s);b.classList.toggle('active',on.has(k));b.setAttribute('aria-pressed',String(on.has(k)));
@@ -4587,6 +4608,8 @@ body[data-studio-mode=settings] .layout{grid-template-columns:minmax(0,1fr)}
 .manual.pedal .key.black{height:45px;background:linear-gradient(90deg,#15100d,#4a3b31 35%,#2b211b 75%,#0d0a08);border:0;border-bottom:5px solid #0b0807;border-radius:0 0 4px 4px;box-shadow:0 3px 4px #000b}
 .manual.pedal .key.played{background:#ffcf33!important;box-shadow:inset 0 0 0 2px #8c5c16,0 0 10px 2px #ffcf33b0}
 #mixView #balancePanel label:has(>input[type=range]){grid-template-columns:170px minmax(0,320px) minmax(0,1fr)}
+/* The volume of the Swell, above its stops */
+.swellVolume{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:12.5px;color:var(--ivory)}#aeDivisions fieldset>.swellVolume{margin:0}.swellVolume input{flex:1;min-width:0;margin:0}.swellVolume output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}body:not([data-studio-mode=virtual]) .swellVolume{display:none!important}
 #nowPlaying{color:#fff;display:inline-flex;align-items:center;gap:8px;font-size:12px;max-width:260px;margin-left:auto}#nowPlaying[hidden]{display:none}#nowPlaying span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nowPlaying+#midiPill{margin-left:0}
 #organMessage{margin:0 0 6px}#organOutput{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:12px;color:var(--muted)}#organOutput select,#organOutput button{padding:4px 8px;font-size:12px}#organOutput.missing{background:#fff3cd;color:#503800;border-radius:8px;padding:8px 12px;font-size:13px}.teachBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff3cd;color:#503800;border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:13px}.teachBar[hidden]{display:none}
 #physicalTools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}#physicalTools h2{margin:0 8px 0 0;font-size:19px}#physicalTools label{margin-left:auto;font-size:13px}
@@ -4705,6 +4728,7 @@ function say(text){hint.textContent=text;hint.hidden=!text;}
 window.explainSilence=ch=>{
  let m=source.value,name=keys.querySelector('[data-ch="'+ch+'"]')?.closest('.manual').firstChild.textContent;
  if(studioMode!=='virtual'||!['erm','organ','ae'].includes(m)||!registration.loaded())return;
+ if(ch===SWELL&&!swellVolume)return say('The volume of the Swell is at 0%. Move its slider up to hear it.');
  if(ctx.state!=='running')return say('The browser is holding the sound back. Click anywhere on this page, then play again.');
  if(!name)return say('Your organ plays this keyboard on MIDI channel '+ch+', which this organ does not use.');
  let drawn=m==='erm'?voSound.size>0||!voHeld.size:m==='ae'?window.aeRegistration.get().some(k=>!k.startsWith('control:')):goItems().some(s=>s.on&&!s.tremulant&&(s.autoBass?2:s.ch??s.from)===ch);

@@ -345,8 +345,8 @@ const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), 
   }
   // A tremulant swings the level of its own division only, and stops when it is switched off.
   {
-    const swing = (on, division) => {
-      send({type: 'tremulant', division: 0, depth: on ? .15 : 0});
+    const swing = (on, division, volume) => {
+      send({type: 'tremulant', division: 0, depth: on ? .15 : 0, volume});
       send({type: 'on', id: 9, division, plan: context.AeImport.voice([slow], 60, RATE, {variation: 0})});
       run(500);
       const [x] = run(150), levels = Array.from({length: 15}, (_, i) => rms(x.slice(i * 1280, i * 1280 + 1280)));
@@ -362,6 +362,25 @@ const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), 
     assert(Math.abs(beat(4) - .15) < .02 && beat(6) < .03, 'The tremulant must beat 4 times a second');
     send({type: 'clear'});
     assert(Math.abs(swing(true, 0) - .15) < .02 && swing(true, 1) < .02 && swing(false, 0) < .02);
+    // The volume of a division changes a held note, only in that division, and without a jump. The swing keeps its proportion.
+    const atVolume = (division, volume, depth = 0) => {
+      send({type: 'on', id: 9, division, plan: context.AeImport.voice([slow], 60, RATE, {variation: 0})});
+      run(500);
+      const before = rms(run(150)[0]);
+      send({type: 'tremulant', division: 0, depth, hz: 5.5, volume});
+      const [x] = run(100), jump = x.reduce((m, v, i) => i ? Math.max(m, Math.abs(v - x[i - 1])) : 0, 0);
+      run(200);
+      const after = rms(run(150)[0]);
+      send({type: 'tremulant', division: 0, depth: 0, volume: 1});
+      run(800);
+      send({type: 'clear'});
+      return [after / before, jump / before];
+    };
+    const [full, calm] = atVolume(0, 1), [quiet, moved] = atVolume(0, .25);
+    assert(Math.abs(full - 1) < .05 && Math.abs(quiet - .25) < .02 && moved <= calm * 1.05);
+    assert(Math.abs(atVolume(1, .25)[0] - 1) < .05 && atVolume(0, 0)[0] < 1e-3);
+    assert.strictEqual(player.tremulants.size, 0);
+    assert(Math.abs(swing(true, 0, .25) - .15) < .02);
   }
   send({type: 'on', id: 1, plan: context.AeImport.voice([slow], 40, RATE, {chiff: 1, variation: 0})});
   run(400);
