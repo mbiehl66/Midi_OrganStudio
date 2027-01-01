@@ -20,6 +20,8 @@ else
   cp target/release/organ-studio "$app/Contents/MacOS/"
 fi
 cp ../MIDI_Organ_Studio_v052.html ../*.py ../COPYRIGHT "$app/Contents/Resources/studio/"
+mkdir "$app/Contents/Resources/studio/tools"
+cp ../tools/*.py "$app/Contents/Resources/studio/tools/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

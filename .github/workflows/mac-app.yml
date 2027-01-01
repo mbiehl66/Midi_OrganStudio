@@ -15,12 +15,12 @@ jobs:
         run: cd app && cargo test --locked
       - name: Build
         run: app/build-mac.sh --universal
-      - name: Start the app and wait for its page
+      - name: Start the app and play a pipe in it
         run: |
-          "app/target/MIDI Organ Studio.app/Contents/MacOS/organ-studio" --test-loop 2> log.txt &
-          for i in $(seq 40); do grep -q 'Page ready' log.txt && break; sleep 1; done
+          "app/target/MIDI Organ Studio.app/Contents/MacOS/organ-studio" --test-loop --script app/tests/page.js 2> log.txt &
+          for i in $(seq 40); do grep -q '^Test ' log.txt && break; sleep 1; done
           sleep 3; screencapture -x screen.png || true
-          cat log.txt; grep -q 'Page ready' log.txt
+          cat log.txt; grep -q '^Test passed' log.txt
           kill %1; sleep 1; ! pgrep -f until-closed
       - name: Pack
         if: always()

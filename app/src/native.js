@@ -78,8 +78,8 @@
  // The window of the application does not show these by itself.
  const ask=(kind,text)=>{let r=new XMLHttpRequest();r.open('GET','http://'+at('ask')+'?'+kind+'='+encodeURIComponent(text??''),false);try{r.send();return r.responseText==='yes';}catch(e){return false;}};
  window.confirm=text=>ask('confirm',text);window.alert=text=>{ask('alert',text);};
+ const log=native.log=text=>tell({type:'log',text:String(text)});
  window.organNative=native;
- const log=text=>tell({type:'log',text:String(text)});
  window.addEventListener('error',e=>log(e.message+' at line '+e.lineno));window.addEventListener('unhandledrejection',e=>log(e.reason?.message||e.reason));
  window.addEventListener('load',()=>first.then(()=>log('Page ready: '+document.title+' · '+ports.inputs.length+' MIDI inputs, '+ports.outputs.length+' outputs · '+RATE+' Hz')));
 })();

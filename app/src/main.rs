@@ -67,6 +67,9 @@ fn main() {
     let (token, rate) = (bridge::token(), audio.rate);
     let port = Arc::new(Bridge { audio, midi, listeners, token: token.clone() }).listen().expect("no connection on this computer");
     let script = include_str!("native.js").replace("__PORT__", &port.to_string()).replace("__TOKEN__", &token).replace("__RATE__", &rate.to_string());
+    // A test can add a script of its own to the page.
+    let test = std::env::args().skip_while(|a| a != "--script").nth(1).and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
+    let script = script + &test;
     let page = serve(PAGE_PORT).or_else(|_| serve("0"));
     #[cfg(target_os = "macos")]
     window::show(page, script);
