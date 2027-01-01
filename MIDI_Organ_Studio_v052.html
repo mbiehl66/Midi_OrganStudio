@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 31</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 32</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -226,7 +226,7 @@ function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx
 function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:playSetting('soundBuffer')==='safe'?'interactive':0});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
 function meter(now=0){if(document.hidden){meterFrame=0;return;}meterFrame=requestAnimationFrame(meter);if(now-meterTime<45)return;meterTime=now;goUpdateLevel();
  if(studioMode!=='edit')return; // The editor meters are not on screen.
- analyser.getFloatTimeDomainData(data);$('meter').style.width=Math.min(100,peakOf(data)*100)+'%';rt.preSafety.getFloatTimeDomainData(peakData);let pre=peakOf(peakData);if(pre>=.98)peakWarn=true;$('peakInfo').textContent=`Preview pre-safety peak: ${pre.toFixed(3)} FS${peakWarn?' · ≥0.98 FS observed; reduce preview volume (not an organ overload measurement).':''}`;}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!meterFrame)meter();});meter();}if(ctx.state==='suspended')ctx.resume().catch(e=>status(e.message,true));return ctx;}
+ analyser.getFloatTimeDomainData(data);$('meter').style.width=Math.min(100,peakOf(data)*100)+'%';rt.preSafety.getFloatTimeDomainData(peakData);let pre=peakOf(peakData);if(pre>=.98)peakWarn=true;$('peakInfo').textContent=`Preview pre-safety peak: ${pre.toFixed(3)} FS${peakWarn?' · ≥0.98 FS observed; reduce preview volume (not an organ overload measurement).':''}`;}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!meterFrame)meter();});meter();}if(ctx.state==='suspended')ctx.resume().catch(e=>status(e.message,true));if(goActive&&goCtx?.state==='suspended')goCtx.resume().catch(()=>{});return ctx;}
 function noteVP(n){switch($('mapping').value){case 'fixed':return vp;case 'pedal8':return Math.max(1,Math.min(8,Math.floor((n-36)/4)+1));case 'pedal15':return Math.max(1,Math.min(15,Math.floor((n-36)/2)+1));default:return Math.max(1,Math.min(15,Math.floor((n-36)/4)+1));}}
 function coeff(v,curve){if(!v)return 0;let x=v/255;switch(curve){case 'log30cal':return Math.expm1(Math.log(10)*30/20*x)/Math.expm1(Math.log(10)*30/20);case 'log40cal':case 'log60cal':{let k=Math.log(10)*(curve==='log40cal'?40:60)/20;return Math.expm1(k*x)/Math.expm1(k);}case 'log55cal':return Math.expm1(Math.log(10)*55.18887925974864/20*x)/Math.expm1(Math.log(10)*55.18887925974864/20);case 'p125':return x**1.25;case 'p150':return x**1.5;case 'p175':return x**1.75;case 'power':return x*x;case 'db30':return Math.expm1(Math.log(10)*1.5*x)/Math.expm1(Math.log(10)*1.5);case 'db':return Math.pow(10,(x-1)*3);default:return x;}}
 function hz(n){return 440*Math.pow(2,(n-69)/12)/2;}
@@ -405,34 +405,34 @@ function makeDcsTables(A,B,f,phaseSeed){
 // "The user aborted a request". Then a second way of loading is tried, and finally the engine runs on the page itself.
 let soundEngineNote='';
 const soundEngines=new Map();
-async function startSoundEngine(name,source,outputs=1){
+async function startSoundEngine(name,source,outputs=1,context=ctx){
  if(!soundEngines.has(name))soundEngines.set(name,(async()=>{
-  if(ctx.audioWorklet&&typeof AudioWorkletNode!=='undefined'){
+  if(context.audioWorklet&&typeof AudioWorkletNode!=='undefined'){
    let blob=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
    try{
     for(let url of [blob,'data:text/javascript;charset=utf-8,'+encodeURIComponent(source)]){
      try{
-      await ctx.audioWorklet.addModule(url);
-      let options={numberOfInputs:0,numberOfOutputs:outputs,outputChannelCount:Array(outputs).fill(2)},first=new AudioWorkletNode(ctx,name,options);
-      return ()=>{let node=first||new AudioWorkletNode(ctx,name,options);first=null;return node;};
+      await context.audioWorklet.addModule(url);
+      let options={numberOfInputs:0,numberOfOutputs:outputs,outputChannelCount:Array(outputs).fill(2)},first=new AudioWorkletNode(context,name,options);
+      return ()=>{let node=first||new AudioWorkletNode(context,name,options);first=null;return node;};
      }catch(e){console.warn('Sound engine '+name+' not loaded: '+e.message);}
     }
    }finally{URL.revokeObjectURL(blob);}
   }
   soundEngineNote=' This browser refused the fast sound engine, so the response is a little slower.';
-  return ()=>pageSoundEngine(name,source,outputs);
+  return ()=>pageSoundEngine(name,source,outputs,context);
  })());
  return (await soundEngines.get(name))();
 }
-function pageSoundEngine(name,source,outputs){
- let Engine,node=ctx.createScriptProcessor(outputs>1?1024:512,0,2*outputs),split=null;
- new Function('AudioWorkletProcessor','registerProcessor','sampleRate',source)(class{constructor(){this.port={postMessage(){}};}},(n,c)=>{if(n===name)Engine=c;},ctx.sampleRate);
+function pageSoundEngine(name,source,outputs,context){
+ let Engine,node=context.createScriptProcessor(outputs>1?1024:512,0,2*outputs),split=null;
+ new Function('AudioWorkletProcessor','registerProcessor','sampleRate',source)(class{constructor(){this.port={postMessage(){}};}},(n,c)=>{if(n===name)Engine=c;},context.sampleRate);
  let engine=new Engine();
- if(outputs>1){split=ctx.createChannelSplitter(2*outputs);node.connect(split);}
+ if(outputs>1){split=context.createChannelSplitter(2*outputs);node.connect(split);}
  node.onaudioprocess=e=>engine.process([],Array.from({length:outputs},(_,i)=>[e.outputBuffer.getChannelData(2*i),e.outputBuffer.getChannelData(2*i+1)]));
  // A plain object, because a script node has no message port of its own.
  return {port:{postMessage:data=>engine.port.onmessage({data})},disconnect:()=>node.disconnect(),page:node,
-  connect:(to,output=0)=>{if(!split)return node.connect(to);let pair=ctx.createChannelMerger(2);split.connect(pair,2*output,0);split.connect(pair,2*output+1,1);return pair.connect(to);}};
+  connect:(to,output=0)=>{if(!split)return node.connect(to);let pair=context.createChannelMerger(2);split.connect(pair,2*output,0);split.connect(pair,2*output+1,1);return pair.connect(to);}};
 }
 function initDcsTables(){
  if(dcsTableStarting||dcsTableFailed||!ctx)return;
@@ -1092,6 +1092,7 @@ function ermBalanceApply(){
   nodes.g.gain.setTargetAtTime((enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch)),ctx.currentTime,.025);
   if(nodes.eq)nodes.eq.gain.setTargetAtTime(enabled?+$('ermLowDb').value:0,ctx.currentTime,.025);
  }
+ for(let [ch,g] of goDivisions)g.gain.setTargetAtTime(Balance.gain(ch),goCtx.currentTime,.025);
 }
 for(let id of ['ermSwellDb','ermPedalDb','ermLowDb'])$(id).oninput=ermBalanceApply;
 $('ermBalanceReset').onclick=()=>{$('ermSwellDb').value=-2;$('ermPedalDb').value=12;$('ermLowDb').value=0;ermBalanceApply();};
@@ -1100,7 +1101,8 @@ const TREMULANT_HZ=5.5;
 let tremulantHz=TREMULANT_HZ;
 try{let v=+localStorage.getItem('tremulant-speed-v1');if(v>=2&&v<=9)tremulantHz=v;}catch(e){}
 function setTremulantSpeed(v){tremulantHz=v;try{localStorage.setItem('tremulant-speed-v1',String(v));}catch(e){}goTremulants();window.aeTremulants?.();}
-function tremulantLfo(ch){if(voLfo[ch])return;let l=ctx.createOscillator(),a=ctx.createGain();l.frequency.value=tremulantHz;a.gain.value=0;l.connect(a).connect(divisionBus(ch).gain);l.start();a.rate=l.frequency;voLfo[ch]=a;}
+function makeTremulant(division){let c=division.context,l=c.createOscillator(),a=c.createGain();l.frequency.value=tremulantHz;a.gain.value=0;l.connect(a).connect(division.gain);l.start();a.rate=l.frequency;return a;}
+function tremulantLfo(ch){voLfo[ch]||=makeTremulant(divisionBus(ch));}
 // The volume. Pleno is played 4.4 dB lower, because full chords on so many stops would otherwise overload and distort.
 let plenoOn=false;
 const voLevel=()=>+$('voGain').value/100*(plenoOn?.6:1);
@@ -1118,7 +1120,53 @@ function voRelease(id,hard=false){let v=voSound.get(id);if(!v)return;voSound.del
 // GrandOrgue plain-text ODF importer. Audio remains in the selected local folder.
 let goBuilt=null,goFile=null;let goActive=false,goFiles=new Map(),goDefs=[],goOrgan=null,goEpoch=0;
 let goPackageRoots=[],goImageURLs=new Map();
-let goOutput=null,goMeter=null,goLimiter=null,goGuard=null,goMeterData=null;
+// Sampled organs have an audio output of their own, because a browser fixes the length of the sound buffer when it opens one.
+// The Eminent voices need the shortest, for a quick response. A full organ of recordings needs a reserve, or it drops out.
+let goCtx=null,goBus=null,goOutput=null,goMeter=null,goRoom=null,goLimiter=null,goMeterData=null;
+const goDivisions=new Map(),goLfo=new Map();
+function goAudio(){
+ if(goCtx)return goCtx;
+ goCtx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:playSetting('soundBuffer')==='safe'?.05:.015});
+ goBus=goCtx.createGain();goBus.gain.value=voLevel();
+ goOutput=goCtx.createGain();goOutput.gain.value=10**(Number($('goTrimDb').value)/20);
+ goMeter=goCtx.createAnalyser();goMeter.fftSize=2048;goMeterData=new Float32Array(2048);
+ goRoom=goCtx.createGain();
+ goLimiter=goCtx.createDynamicsCompressor();
+ // Only a safety net: with a quick release a loud chord would swell and sink audibly.
+ goLimiter.threshold.value=-2;goLimiter.knee.value=0;goLimiter.ratio.value=20;
+ goLimiter.attack.value=.003;goLimiter.release.value=1;
+ let guard=goCtx.createWaveShaper(),curve=new Float32Array(8193);
+ for(let i=0;i<curve.length;i++)curve[i]=Math.max(-.98,Math.min(.98,2*i/(curve.length-1)-1));
+ guard.curve=curve;
+ toneFilters().connect(goOutput).connect(goMeter).connect(goRoom).connect(goLimiter).connect(guard).connect(goCtx.destination);
+ return goCtx;
+}
+function goDivision(ch){
+ if(!goDivisions.has(ch)){let g=goCtx.createGain();g.gain.value=Balance.gain(ch);g.connect(goBus);goDivisions.set(ch,g);}
+ return goDivisions.get(ch);
+}
+function setVolume(time){for(let bus of [voBus,goBus])bus?.gain.setTargetAtTime(voLevel(),bus.context.currentTime,time);}
+// Room for the loudest chord so far. Without it the limiter would push down everything that sounds at each full chord and let it
+// come back afterwards, which is heard as an interruption. The level goes down once and stays, until the volume is changed.
+let goRoomDb=0;
+function goMakeRoom(peak){
+ let need=Math.min(40,20*Math.log10(Math.max(peak,1e-6))+4);if(need<=goRoomDb+.1)return;
+ goRoomDb=need;goRoom.gain.setTargetAtTime(10**(-goRoomDb/20),goCtx.currentTime,.03);
+}
+function goResetRoom(){goRoomDb=0;goRoom?.gain.setTargetAtTime(1,goCtx.currentTime,.05);}
+// Count dropouts. Chrome reports them. Elsewhere the clock of the sound falls behind the clock of the computer by each one.
+let goDropouts=0,goDropoutStart=null,goLag=null;
+function goWatch(now=performance.now()){
+ let stats=goCtx.playbackStats,events=stats?.underrunEvents??stats?.fallbackFramesEvents;
+ if(goCtx.state!=='running'){goLag=null;return;}
+ if(events!==undefined){goDropoutStart??=events;goDropouts=events-goDropoutStart;return;}
+ let lag=now-goCtx.currentTime*1000;
+ if(!goLag||now-goLag.seen>1000)goLag={start:now,low:lag,before:null};
+ goLag.seen=now;goLag.low=Math.min(goLag.low,lag);
+ if(now-goLag.start<2000)return;
+ if(goLag.before!==null&&goLag.low-goLag.before>10)goDropouts++;
+ goLag={start:now,seen:now,low:lag,before:goLag.low};
+}
 // GO harmonic numbers are 8 for unison, 16 for the octave above,
 // and 4 for the octave below. Use a stop-name fallback when absent.
 function goFootHarmonic(name){
@@ -1143,47 +1191,35 @@ $('goBassBoost').oninput=goUpdateBass;
 // RO and Barok on a sampled organ: its recordings stay the same, so the sound is made warmer or brighter.
 let toneIn=null,toneOut=null;
 function toneFilters(){
- if(!toneIn){toneIn=ctx.createBiquadFilter();toneIn.type='lowshelf';toneIn.frequency.value=250;toneOut=ctx.createBiquadFilter();toneOut.type='highshelf';toneOut.frequency.value=2200;toneIn.connect(toneOut);}
- setTone();voBus.connect(toneIn);return toneOut;
+ toneIn=goCtx.createBiquadFilter();toneIn.type='lowshelf';toneIn.frequency.value=250;toneOut=goCtx.createBiquadFilter();toneOut.type='highshelf';toneOut.frequency.value=2200;
+ goBus.connect(toneIn).connect(toneOut);setTone();return toneOut;
 }
 function setTone(){
  if(!toneIn)return;let [low,high]=({ro:[1.5,-6],barok:[-1,4]})[window.intonation?.now()]||[0,0];
- toneIn.gain.setTargetAtTime(low,ctx.currentTime,.03);toneOut.gain.setTargetAtTime(high,ctx.currentTime,.03);
+ toneIn.gain.setTargetAtTime(low,goCtx.currentTime,.03);toneOut.gain.setTargetAtTime(high,goCtx.currentTime,.03);
 }
 function goRoute(){
  ermBalanceApply();
  if(!voBus||!ctx)return;
  voBus.disconnect();
- if(!goActive){voBus.connect(master);return;}
- if(!goOutput){
-  goOutput=ctx.createGain();
-  goMeter=ctx.createAnalyser();goMeter.fftSize=2048;goMeterData=new Float32Array(2048);
-  goLimiter=ctx.createDynamicsCompressor();
-  // Only a safety net: with a quick release a loud chord would swell and sink audibly.
-  goLimiter.threshold.value=-2;goLimiter.knee.value=0;goLimiter.ratio.value=20;
-  goLimiter.attack.value=.003;goLimiter.release.value=1;
-  goGuard=ctx.createWaveShaper();
-  let curve=new Float32Array(8193);
-  for(let i=0;i<curve.length;i++)curve[i]=Math.max(-.98,Math.min(.98,2*i/(curve.length-1)-1));
-  goGuard.curve=curve;
-  goOutput.connect(goMeter).connect(goLimiter).connect(goGuard).connect(analyser);
- }
- goOutput.gain.value=10**(Number($('goTrimDb').value)/20);
- toneFilters().connect(goOutput);
+ if(!goActive){voBus.connect(master);goCtx?.suspend().catch(()=>{});return;}
+ goAudio().resume().catch(()=>{});goResetRoom();goDropouts=0;goDropoutStart=null;
 }
 function goUpdateLevel(){
  if(!goActive||!goMeter)return;
+ goWatch();
  let ms=v=>Number.isFinite(v)?(v*1000).toFixed(1)+' ms':'unavailable';
- let latency='Browser base '+ms(ctx.baseLatency)+' · output '+ms(ctx.outputLatency)+' · scheduling ≈ one audio block';
+ let latency='Sound buffer '+ms(goCtx.baseLatency)+' · output '+ms(goCtx.outputLatency)+' · dropouts since this organ was opened: '+goDropouts;
  if($('goLatency').textContent!==latency)$('goLatency').textContent=latency;
  goMeter.getFloatTimeDomainData(goMeterData);
  let peak=0;for(let v of goMeterData)peak=Math.max(peak,Math.abs(v));
- $('goLevel').textContent='Sample peak before protection · '+(peak>0.00001?(20*Math.log10(peak)).toFixed(1)+' dBFS':'no signal')+(peak>=.9?' · reduce trim if frequently near 0 dBFS':'');
+ goMakeRoom(peak);
+ $('goLevel').textContent='Sample peak · '+(peak>0.00001?(20*Math.log10(peak)).toFixed(1)+' dB':'no signal')+(goRoomDb>.5?' · level lowered by '+goRoomDb.toFixed(1)+' dB to leave room for full chords':'');
 }
 $('goTrimDb').oninput=()=>{
  let db=Number($('goTrimDb').value);
  $('goTrimText').textContent=(db>0?'+':'')+db+' dB';
- if(goOutput)goOutput.gain.setTargetAtTime(10**(db/20),ctx.currentTime,.025);
+ if(goOutput){goOutput.gain.setTargetAtTime(10**(db/20),goCtx.currentTime,.025);goResetRoom();}
 };
 
 let goFlacLoops=new Map(),goFlacReleases=new Map();
@@ -1353,10 +1389,10 @@ function makeSampleSound({channels,rate,loop,mark,tail,cents,smooth,hz}){
 let goEngine=null,goEngineStarting=null;
 const goOutputs=new Map(),GO_OUTPUTS=8; // Each division has its own output, for its balance and tremulant.
 function goStartEngine(){
- return goEngineStarting||=startSoundEngine('sample-organ','('+sampleOrganProcessor+')();',GO_OUTPUTS).then(node=>goEngine=node);
+ return goEngineStarting||=startSoundEngine('sample-organ','('+sampleOrganProcessor+')();',GO_OUTPUTS,goAudio()).then(node=>goEngine=node);
 }
 function goOutputOf(ch){
- if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(divisionBus(ch),i);}
+ if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(goDivision(ch),i);}
  return goOutputs.get(ch);
 }
 function goSilence(){goHeld.clear();goPlaying.clear();goEngine?.port.postMessage({type:'silence'});}
@@ -1624,7 +1660,7 @@ async function goDecode(path){
  let head=goFlacHead(raw)||raw,loop=goLoopInfo(head)||goFlacLoops.get(actual)||null;
  let mark=goReleaseMark(head,loop?.end||0)??goFlacReleases.get(actual)??null;
  if(mark<(loop?.end||0))mark=null;
- let buffer=await ctx.decodeAudioData(raw);
+ let buffer=await goAudio().decodeAudioData(raw);
  if(mark!==null&&mark>buffer.duration-.05)mark=null;
  if(loop&&(loop.end>buffer.duration||loop.start>=loop.end))loop=null;
  return {buffer,loop,mark};
@@ -1899,10 +1935,11 @@ function goFreeMemory(){
  for(let st of goOrgan.stops)if(st.ready&&!st.on&&keys(st).some(k=>!goSounds.has(k)))st.ready=false;
 }
 function goTremulants(){
- if(!voBus)return;
- let on=goActive?(goOrgan.couplers||[]).filter(c=>c.tremulant&&c.on):[];for(let t of on)tremulantLfo(t.from);
- for(let ch of Object.keys(voLfo).map(Number)){let t=on.find(c=>c.from===ch);
-  voLfo[ch].rate.setTargetAtTime((t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ,ctx.currentTime,.05);voLfo[ch].gain.setTargetAtTime(t?t.depth/200:!goActive&&voEnabled&&voState(ch===1?75:ch===2?60:-1)?.15:0,ctx.currentTime,.15);}
+ let set=(a,t,depth)=>{let now=a.context.currentTime;a.rate.setTargetAtTime((t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ,now,.05);a.gain.setTargetAtTime(depth,now,.15);};
+ for(let ch of Object.keys(voLfo).map(Number))set(voLfo[ch],null,!goActive&&voEnabled&&voState(ch===1?75:ch===2?60:-1)?.15:0);
+ if(!goCtx)return;
+ let on=goActive?(goOrgan.couplers||[]).filter(c=>c.tremulant&&c.on):[];for(let t of on)if(!goLfo.has(t.from))goLfo.set(t.from,makeTremulant(goDivision(t.from)));
+ for(let [ch,a] of goLfo){let t=on.find(c=>c.from===ch);set(a,t,t?t.depth/200:0);}
 }
 // The loops are part of the prepared sounds, so a change loads the stops again.
 $('goSmooth').onchange=()=>{
@@ -2055,7 +2092,7 @@ $('goUse').onclick=async()=>{
 $('goBack').onclick=goReturn;
 $('goClear').onclick=()=>{goSilence();for(let b of $('goStops').querySelectorAll('button')){if(b.getAttribute('aria-pressed')==='true')b.click();}};
 
-function voReset(){window.aeClear?.();goSilence();voHeld.clear();for(let id of [...voSound.keys()])voRelease(id,true);if(voBus){voBus.gain.cancelScheduledValues(ctx.currentTime);voBus.gain.setValueAtTime(0,ctx.currentTime);voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.01);}voReport();}
+function voReset(){window.aeClear?.();goSilence();voHeld.clear();for(let id of [...voSound.keys()])voRelease(id,true);for(let bus of [voBus,goBus])if(bus){let t=bus.context.currentTime;bus.gain.cancelScheduledValues(t);bus.gain.setValueAtTime(0,t);}setVolume(.01);voReport();}
 function voReport(){$('voStatus').textContent=voHeld.size||voSound.size?voHeld.size+' keys · '+voSound.size+' pipes sounding':'Ready';}
 // Voice data, voicing point and options for one stop and key.
 function voVoice(st,n,base){
@@ -2070,7 +2107,7 @@ function voSet(st,on){st.on=on;st.check.checked=on;voReconcile();}
 function voSelect(st,full=$('voStops').parentElement.open){let sel=st.select;sel.replaceChildren();if(!st.entry)sel.append(new Option('Unassigned',''));for(let x of full?library:library.filter(x=>x===st.entry)){let o=document.createElement('option');o.value=x.id;o.textContent=x.path;sel.append(o);}if(st.entry&&!library.includes(st.entry)){let o=document.createElement('option');o.value='custom';o.textContent=st.entry.path;sel.append(o);sel.value='custom';}else if(st.entry)sel.value=st.entry.id;if(document.body.dataset.studioMode==='virtual')nameTile(st);}
 for(let ch of [4,2,1]){let col=document.createElement('div');let h=document.createElement('h3');h.textContent={4:'Pedal',2:'Great',1:'Swell'}[ch];col.append(h);for(let st of voStops.filter(x=>x.ch===ch)){let row=document.createElement('div');row.style.marginBottom='9px';let label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';st.check=check;check.onchange=()=>voSet(st,check.checked);label.append(check,document.createTextNode(' '+st.name));row.append(label);if(st.file){let sel=document.createElement('select');sel.style.width='100%';st.select=sel;voSelect(st);sel.onfocus=()=>voSelect(st,true);sel.onchange=()=>{let x=library.find(x=>x.id===sel.value);if(x){st.entry=x;st.cached=null;nameTile(st);}};row.append(sel);let edit=document.createElement('button');edit.textContent='Edit';edit.onclick=()=>choose(st.entry);let apply=document.createElement('button');apply.textContent='Apply edited voice';apply.onclick=()=>{st.entry={path:'Custom / '+st.name,data:to64(encode(words))};st.cached=null;voSelect(st);};row.append(edit,apply);}col.append(row);} $('voStops').append(col);}
 $('voStops').parentElement.addEventListener('toggle',()=>{for(let st of voStops)if(st.select)voSelect(st);});
-$('voEnable').onclick=()=>{if(voEnabled){voReset();voEnabled=false;}else{hpStop();voInit();stopAll();voEnabled=true;} $('voEnable').textContent=voEnabled?'Disable virtual organ':'Enable virtual organ';voReport();};$('voPanic').onclick=()=>{voReset();panic();};$('voClear').onclick=()=>{for(let st of voStops){st.on=false;st.check.checked=false;}voReconcile();};$('voGain').oninput=()=>{let v=+$('voGain').value;$('voGainText').textContent=v+'%';if(voBus)voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.02);};
+$('voEnable').onclick=()=>{if(voEnabled){voReset();voEnabled=false;}else{hpStop();voInit();stopAll();voEnabled=true;} $('voEnable').textContent=voEnabled?'Disable virtual organ':'Enable virtual organ';voReport();};$('voPanic').onclick=()=>{voReset();panic();};$('voClear').onclick=()=>{for(let st of voStops){st.on=false;st.check.checked=false;}voReconcile();};$('voGain').oninput=()=>{let v=+$('voGain').value;$('voGainText').textContent=v+'%';setVolume(.02);goResetRoom();};
 $('voSave').onclick=()=>download(JSON.stringify({format:'Eminent virtual organ v1',gain:+$('voGain').value,ermBalance:{swell:+$('ermSwellDb').value,pedal:+$('ermPedalDb').value,low:+$('ermLowDb').value},stops:voStops.map(st=>({cc:st.cc,on:st.on,entry:st.entry?{path:st.entry.path,data:st.entry.data}:null}))},null,2),'Organ-Studio-setup.json','application/json');$('voLoad').onclick=()=>$('voFile').click();$('voFile').onchange=async()=>{try{let p=JSON.parse(await $('voFile').files[0].text());if(p.format!=='Eminent virtual organ v1'||!Array.isArray(p.stops))throw Error('Invalid setup');let updates=voStops.map(st=>{let x=p.stops.find(x=>x.cc===st.cc);if(!x||typeof x.on!=='boolean'||(st.file&&!x.entry))throw Error('Incomplete setup');if(st.file)decode(from64(x.entry.data));return [st,x];});voReset();for(let [st,x] of updates){st.on=x.on;st.check.checked=x.on;if(st.file){st.entry=x.entry;st.cached=null;voSelect(st);}}$('voGain').value=Math.max(0,Math.min(800,Number(p.gain)||0));$('voGain').oninput();if(p.ermBalance){for(let [key,id,min,max] of [['swell','ermSwellDb',-24,24],['pedal','ermPedalDb',-24,24],['low','ermLowDb',0,18]]){let v=Number(p.ermBalance[key]);if(Number.isFinite(v))$(id).value=Math.max(min,Math.min(max,v));}ermBalanceApply();}voReconcile();paintStops();voReport();}catch(e){status(e.message,true);}finally{$('voFile').value='';}};
 function voMidi(bytes){if(!voEnabled)return false;if((bytes[0]&240)===144&&bytes[2]){audio();setTimeout(()=>window.explainSilence?.((bytes[0]&15)+1),60);}if($('virtualSource')?.value==='ae')return window.aeMidi?.(bytes)??true;if(goActive){if((bytes[0]&255)===180&&window.routeVirtualPhysical){window.routeVirtualPhysical(bytes[1],bytes[2]>0);return true;}return goMidi(bytes);}let cmd=bytes[0]&240,ch=(bytes[0]&15)+1,n=bytes[1],val=bytes[2];if(cmd===176&&ch===5){if(window.routeVirtualPhysical)window.routeVirtualPhysical(n,val>0);else {let st=voStops.find(x=>x.cc===n);if(st)voSet(st,val>0);}return true;}if([1,2,4].includes(ch)){if(cmd===144&&val)voHeld.add(ch+':'+n);else if(cmd===128||cmd===144)voHeld.delete(ch+':'+n);else if(cmd===176&&[120,123].includes(n)){for(let k of [...voHeld])if(k.startsWith(ch+':'))voHeld.delete(k);}else return true;voReconcile();}return true;}
 window.addEventListener('blur',()=>{if(voEnabled&&hpTimer===null)voReset();});
@@ -4584,7 +4621,7 @@ function paintButtons(){
  let here=recalled?.id===registration.id()?recalled.piston:0;
  for(let b of pistons.querySelectorAll('[data-piston]'))b.classList.toggle('lit',+b.dataset.piston===here);
  plenoButton.setAttribute('aria-pressed',String(here==='pleno'));
- if(plenoOn!==(here==='pleno')){plenoOn=!plenoOn;if(voBus)voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.05);}
+ if(plenoOn!==(here==='pleno')){plenoOn=!plenoOn;setVolume(.05);}
  handButton.setAttribute('aria-pressed',String(!here));
  for(let b of intonationButtons)b.setAttribute('aria-pressed',String(b.id==='intonation-'+window.intonation.now()));
 }
@@ -4624,7 +4661,7 @@ window.explainSilence=ch=>{
 };
 window.unknownSwitch=bytes=>{if(studioMode==='virtual')say('Your organ sent a message that belongs to no known stop: '+bytes.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')+'. If you moved a stop, teach it under Physical stop control.');
  if(studioMode==='virtual')hint.append(' ',make('button',{textContent:'This was General Cancel',onclick:()=>{window.learnGeneralCancel(bytes.slice());window.generalCancel();say('General Cancel is learned.');}}));};
-document.addEventListener('pointerdown',()=>{if(ctx?.state==='suspended')audio();});
+document.addEventListener('pointerdown',()=>{if(ctx?.state==='suspended'||goActive&&goCtx?.state==='suspended')audio();});
 
 // ---- computer keys A to K play the keyboard that was clicked last
 let keyDivision=2;
@@ -4704,7 +4741,7 @@ function showRoom(){$('voRoomText').textContent=+$('voRoom').value?$('voRoom').v
 $('voRoom').oninput=()=>{showRoom();updateRoom();};showRoom();
 let bufferAtStart=$('soundBuffer').value;
 function showDelay(){
- let ms=ctx?Math.round(((ctx.baseLatency||0)+(ctx.outputLatency||0))*1000):0;
+ let c=goActive?goCtx:ctx,ms=c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0;
  delayInfo.textContent=(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+($('soundBuffer').value!==bufferAtStart?'Reload the page to use the new sound buffer.':'');
 }
 setInterval(()=>{if(studioMode==='virtual'&&!views.mix.hidden)showDelay();},1000);
