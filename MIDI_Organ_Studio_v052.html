@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 33</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 34</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -973,8 +973,8 @@ async function connectMidi(rescan=false){
  midiPending=(async()=>{
   requireMidi();
   let wantSysex=$('midiSysex').checked;
-  // A working connection is kept. It follows device changes by itself.
-  if(!midi||rescan&&!midiCounts()||wantSysex&&!sysex){
+  // Connect MIDI always starts afresh, so that it also repairs a connection that has gone silent.
+  if(!midi||rescan||wantSysex&&!sysex){
    let access;
    midiPermissionMessage='';
    try{access=await requestMidi(wantSysex);}
@@ -5106,8 +5106,8 @@ $('vps').closest('section').after(play);
  teach.append(text,pick,done,close);
  const hint=make('div',{id:'inputHint',className:'teachBar',hidden:true}),hintText=make('span'),hintDo=make('button');hint.append(hintText,hintDo);teach.className='teachBar';
  // The other direction. Without a clear output nothing can reach the organ, so the output is always shown, with a test.
- const out=make('div',{id:'organOutput'}),outText=make('span'),outPick=make('select',{title:'MIDI output that goes to the organ'}),outTest=make('button',{textContent:'Play a test note'}),outFind=make('button',{textContent:'Try every output'}),outYes=make('button',{className:'primary',textContent:'I hear it: use this one',hidden:true}),outReport=make('button',{textContent:'Copy MIDI report',title:'Copies the names and states of your MIDI ports, to send when asking for help'});
- outText.setAttribute('role','status');outPick.setAttribute('aria-label','MIDI output to the organ');out.append('To the organ:',outPick,outTest,outFind,outYes,outReport,outText);
+ const out=make('div',{id:'organOutput'}),outText=make('span'),outPick=make('select',{title:'MIDI output that goes to the organ'}),outTest=make('button',{textContent:'Play a test note'}),outFind=make('button',{textContent:'Try every output'}),outYes=make('button',{className:'primary',textContent:'I hear it: use this one',hidden:true}),outNext=make('button',{textContent:'Silent: try the next one',hidden:true}),outAuto=make('button',{hidden:true}),outReport=make('button',{textContent:'Copy MIDI report',title:'Copies the names and states of your MIDI ports, to send when asking for help'});
+ outText.setAttribute('role','status');outPick.setAttribute('aria-label','MIDI output to the organ');out.append('To the organ:',outPick,outTest,outFind,outYes,outNext,outAuto,outReport,outText);
  let outSignature='',outPort='',outShut=0,finding=null;
  function outputNow(){
   let ports=midi?[...midi.outputs.values()].filter(p=>p.state!=='disconnected'):[],chosen=$('hpPort').value,signature=JSON.stringify(ports.map(p=>[p.id,p.name]));
@@ -5118,15 +5118,20 @@ $('vps').closest('section').after(play);
   let shut=chosen&&midi.outputs.get(chosen)?.connection!=='open';if(!shut){if(outShut&&/could not open/.test(outText.textContent))outText.textContent='';outShut=0;}else outShut=outShut||Date.now();
   outFind.hidden=ports.length<2;outReport.hidden=!midi;
   outPick.hidden=!ports.length;outTest.hidden=!chosen;out.classList.toggle('missing',!!midi&&!chosen);
+  // A remembered choice that does not belong to the input in use may be a mistake, so it is easy to undo.
+  let usual=pairedOutput($('midiInput').value),odd=outputOverride&&usual&&usual!==chosen;
+  outAuto.hidden=!odd;if(odd)outAuto.textContent='Use '+(midi.outputs.get(usual).name||usual)+' instead';
   if(!midi)outText.textContent='connect MIDI first.';
   else if(!ports.length)outText.textContent='the browser lists no MIDI output, so the app cannot send.';
   else if(!chosen)outText.textContent='The app does not know which output goes to your organ, so nothing is sent yet.'+(ports.length>1?' Press Try every output to find it.':'');
+  else if(odd&&!outText.textContent)outText.textContent='This output was chosen by hand and has another number than your input. That is fine if the organ reacts.';
   else if(shut&&Date.now()-outShut>2500)outText.textContent='The browser could not open this output, so nothing arrives. Close other music programs, quit the browser completely and start it again.';
  }
  window.organSent=t=>{if(finding)return;outputNow();if(midi&&$('hpPort').value)outText.textContent=t;};
  // The result of a stop moved on screen is reported in the connection status further down. Repeat it here.
  new MutationObserver(()=>{let t=$('hwConnectStatus').textContent;if(/^(Sent|Selected locally)/.test(t))window.organSent(t);}).observe($('hwConnectStatus'),{childList:true});
  outPick.onchange=()=>{stopFinding();$('hwOutputOverride').value=outPick.value;$('hwOutputOverride').dispatchEvent(new Event('change'));outPick.blur();outputNow();};
+ outAuto.onclick=()=>{outPick.value='';outPick.onchange();};
  outTest.onclick=()=>{
   if(hpTimer!==null)return window.organSent('Stop the MIDI player first.');
   let off=()=>{};
@@ -5134,8 +5139,8 @@ $('vps').closest('section').after(play);
   catch(e){window.organSent('Not sent: '+e.message);}
   setTimeout(off,1000);
  };
- // Plays a note on one output after the other, with a stop, until the player hears the organ.
- function stopFinding(){if(!finding)return;let f=finding;finding=null;clearTimeout(f.timer);f.off();outYes.hidden=true;outFind.textContent='Try every output';}
+ // Plays a note on one output after the other, with a stop. Each sounds until a button is pressed, so that a late press cannot pick the wrong one.
+ function stopFinding(){if(!finding)return;let f=finding;finding=null;f.off();outYes.hidden=outNext.hidden=true;outFind.textContent='Try every output';}
  outFind.onclick=()=>{
   if(finding){stopFinding();outText.textContent='';return;}
   if(hpTimer!==null)return window.organSent('Stop the MIDI player first.');
@@ -5144,13 +5149,13 @@ $('vps').closest('section').after(play);
   let next=()=>{
    if(!finding)return;
    finding.off();
-   if(i>=ports.length){stopFinding();outText.textContent='That was every output. If the organ stayed silent, press Copy MIDI report and send it.';return;}
+   if(i>=ports.length){stopFinding();outText.textContent='That was every output. Switch the organ and the MIDI interface off and on, press Connect MIDI and try once more. If the organ stays silent, press Copy MIDI report and send it.';return;}
    let p=ports[i++],send=b=>{try{p.send(b);return '';}catch(e){return ' ('+e.message+')';}},had=$('hpS51').checked,stop=on=>hardwareStopBytes(51,on);
    if(stop(true))send(stop(true));let error=send([145,60,100]);
    finding.port=p;finding.off=()=>{send([129,60,64]);if(!had&&stop(false))send(stop(false));};
-   outYes.hidden=false;outText.textContent='Playing on '+(p.name||p.id)+', '+i+' of '+ports.length+error+'…';
-   finding.timer=setTimeout(next,3000);
-  };next();
+   outYes.hidden=outNext.hidden=false;outText.textContent='Playing on '+(p.name||p.id)+', '+i+' of '+ports.length+error+'…';
+  };
+  outNext.onclick=next;next();
  };
  outYes.onclick=()=>{let p=finding?.port;stopFinding();if(p){outPick.value=p.id;outPick.onchange();outText.textContent='Your organ is on '+(p.name||p.id)+'. The app remembers it.';}};
  outReport.onclick=async()=>{
