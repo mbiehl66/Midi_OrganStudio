@@ -84,6 +84,10 @@ Drop one or more folders on the page, and the app makes lossless FLAC copies of 
 - **Save MIDI file** writes a standard file with a track for each keyboard and one for the stops. In this app the stops change as recorded. On another organ than the one you recorded, the stops assigned to the same physical switches are used. Other programs see the stops as controllers on channel 5. Only the last recording survives a reload, so save the ones you want to keep.
 - A physical organ reports a stop only when it moves. Before you record on it, switch the stops that are already on off and on once.
 
+### Where the dialogs open
+
+When you choose an organ folder, the app remembers the folder above it, so the next dialog shows all your organs of that kind. Sampled organs, Eminent voices and Aeolus each have their own. For MIDI files it remembers the folder that holds the file. Until you have chosen something, the organ dialogs start in the download folder of that kind. The folders are kept in `settings.json`. This needs the launcher; without it, or if no system dialog is available (on Linux it needs `zenity`), the browser shows its own dialog and decides where it starts.
+
 ### Automatic stop assignment
 
 - **Eminent voices**: under **Sounds**, press **Choose voice folder…** and pick the top folder of your .erm collection, subfolders included. Each stop of your organ gets the voice that fits best by name, pitch and division. **Prefer voices from** gives one subfolder priority, and the other folders fill the gaps. The list below lets you change any voice. The choices stay in this browser and return at the next start.
