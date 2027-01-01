@@ -209,6 +209,20 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   assert(step(end) <= step(l) * 1.1, 'The release jumps');
   assert(Math.abs(end[end.length - 1]) < 1e-6);
   assert.strictEqual(player.voices.size, 0);
+
+  // Voices are stored ahead of time. All stops of a chord then start in one block, and none of many is dropped.
+  const stored = context.AeImport.voice([slow], 60, RATE, {variation: 0});
+  send({type: 'plan', key: 1, plan: stored});
+  send({type: 'on', notes: Array.from({length: 600}, (_, i) => ({id: 100 + i, key: 1, level: 1 / 600}))});
+  run(40);
+  assert.strictEqual(player.voices.size, 600);
+  const ages = new Set([...player.voices.values()].map(v => v.ranks[0].age));
+  assert.strictEqual(ages.size, 1);
+  send({type: 'forget'});
+  assert(rms(run(1)[0]) > 0, 'A sounding note keeps its voice');
+  send({type: 'off', ids: Array.from({length: 600}, (_, i) => 100 + i)});
+  run(100);
+  assert.strictEqual(player.voices.size, 0);
 }
 
 // Automatic balance: the K-weighted meter reads a known tone correctly and each division reaches its target.

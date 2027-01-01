@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 20</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 21</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -2544,8 +2544,8 @@ function onset(time,over,duration,points){
 function speech(amps,curves){
  let first=amps.reduce((m,a,i)=>a>amps[m]?i:m,0),base=curves[first],layers=[];
  let rest=curves.map((c,h)=>amps[h]?c.map((v,i)=>v-base[i]):null),power=(c,h)=>c.reduce((e,v)=>e+v*v,0)*amps[h]**2;
- let limit=1e-4*power(base,first);
- while(layers.length<3){
+ let limit=5e-4*power(base,first);
+ while(layers.length<2){
   let best=-1,most=limit;rest.forEach((c,h)=>{if(c){let p=power(c,h);if(p>most){most=p;best=h;}}});
   if(best<0)break;
   let norm=Math.sqrt(rest[best].reduce((e,v)=>e+v*v,0)),curve=rest[best].map(v=>v/norm);
@@ -2630,26 +2630,39 @@ function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1
   let time=Math.max(.004,quick*(church/quick)**(Math.log(speed)/Math.log(4))*own(.25)),attack=Math.min(1.2,5*time);
   let times=amps.map((a,i)=>time*pace[Math.min(i,7)]*(i?own(.4):1));
   let faint=Math.max(...amps)/400,{base,layers}=speech(amps.map(a=>a<faint?0:a),times.map((t,i)=>amps[i]>=faint?onset(t,over[Math.min(i,7)]*(1+1.5*spit)*own(.5),attack,129):null));
-  let size=Math.max(512,Math.min(2048,2**Math.ceil(Math.log2(amps.length*64)))),[wave,...extra]=waves([amps,...layers.map(l=>l.amps)],size);
+  let size=Math.max(512,Math.min(2048,2**Math.ceil(Math.log2(amps.length*32)))),[wave,...extra]=waves([amps,...layers.map(l=>l.amps)],size);
   // The tongue of a reed never beats quite evenly: two tables with a random sign for each overtone, moved slowly.
   let wander=reed&&variation?waves([0,1].map(()=>amps.map((a,i)=>a*Math.min(.1,.025+.006*i)*variation*(random()<0?-1:1))),size):[];
   let lead=kind==='reed'||kind==='string'?0:.012*clamp((chiff-.55)/.3,0,1)*Math.min(1,(261.6/f)**.35);
+  let air=breath*chiff*(1+2*spit)*Math.min(1,(450/f)**(3-1.5*spit)); // Below .01 nobody hears it.
   ranks.push({freq:f,lead,wander,airy:Math.max(airy,2*f),gust:Math.min(.06,.6*church*Math.min(1,.4+.15*speed)),wave,base,layers:layers.map((l,i)=>({curve:l.curve,wave:extra[i]})),attack,
    glide:sharp*Math.min(1,(300/f)**2),glideTime:time*.8,
    release:release*clamp(.04*(261.6/f)**.35,.02,.085),
-   drift:variation*clamp(readCurve(j.n_ins,n,0),0,10),chiff:breath*chiff*Math.sqrt(sum(amps)/2)*(1+2*spit)*Math.min(1,(450/f)**(3-1.5*spit)),...place(n,ratio)});
+   drift:variation*clamp(readCurve(j.n_ins,n,0),0,10),chiff:air<.01?0:air*Math.sqrt(sum(amps)/2),...place(n,ratio)});
  });
  return {ranks,level:gain};
 }
-// This function is serialized as an AudioWorklet module.
+// This function is serialized as an AudioWorklet module. The page sends each voice once, ahead of time when it can. A
+// note is then a short message, and all stops of a key start in the same block.
 function processor(){
  class AeolusPipes extends AudioWorkletProcessor{
-  constructor(){super();this.voices=new Map();this.port.onmessage=e=>this.receive(e.data);}
+  constructor(){
+   super();this.voices=new Map();this.plans=new Map();
+   this.air=Float32Array.from({length:65536},()=>Math.random()*2-1);this.y=new Float32Array(128);this.at=new Int32Array(128);this.part=new Float32Array(128);
+   this.ahead=[];this.size=0;this.port.onmessage=e=>this.receive(e.data);
+  }
   receive(m){
-   if(m.type==='on'){
-    if(this.voices.size>=256)this.voices.delete(this.voices.keys().next().value);
-    this.voices.set(m.id,{off:false,level:m.plan.level,ranks:m.plan.ranks.map(p=>this.start(p))});
-   }else if(m.type==='off'){let v=this.voices.get(m.id);if(v)v.off=true;}
+   if(m.type==='on'){for(let x of m.notes||[m]){
+    let plan=x.plan||this.plans.get(x.key);if(!plan)continue;
+    if(this.voices.size>=1024){
+     // Give up a pipe that is fading already, if there is one.
+     let gone=this.voices.keys().next().value;for(let [id,v] of this.voices)if(v.off){gone=id;break;}
+     this.voices.delete(gone);
+    }
+    this.voices.set(x.id,{off:false,level:x.level??plan.level,ranks:plan.ranks.map(p=>this.start(p))});
+   }}else if(m.type==='off'){for(let id of m.ids||[m.id]){let v=this.voices.get(id);if(v)v.off=true;}}
+   else if(m.type==='plan')this.plans.set(m.key,m.plan);
+   else if(m.type==='forget'){if(m.key===undefined)this.plans.clear();else this.plans.delete(m.key);}
    else if(m.type==='clear')this.voices.clear();
   }
   start(p){
@@ -2657,60 +2670,84 @@ function processor(){
    // The air noise resonates in the pipe. It is there at once; in stops with an audible chiff the tone comes after it.
    return {p,phase:Math.random(),age:-Math.round(p.lead*sampleRate),frames:p.attack*sampleRate,glide:p.glideTime*sampleRate,last:p.base.length-1,
     left:1,fade:Math.pow(.1,1/(p.release*sampleRate)),dull:1,dim:Math.pow(Math.min(1,12*p.freq/sampleRate),1/(p.release*sampleRate)),held:0,drift:0,
-    ring:new Float32Array(256),at:0,lagL:Math.min(255,Math.max(0,-lag)),lagR:Math.min(255,Math.max(0,lag)),
+    lagL:Math.min(255,Math.max(0,-lag)),lagR:Math.min(255,Math.max(0,lag)),airAt:Math.floor(Math.random()*65536),
     noise:p.chiff>1e-5?new Float32Array(Math.ceil(period)+3):null,noiseAt:0,back:Math.max(1,period-(1-damping)/damping),damping,cut:1-Math.exp(-2*Math.PI*Math.max(200,p.freq)/sampleRate),
     soft:0,low:0,burst:0,band:0,hiss:0,mute:1-Math.exp(-2*Math.PI*Math.min(.3,p.airy/sampleRate)),rising:true,rise:1-Math.exp(-1/(.002*sampleRate)),sink:Math.exp(-1/(p.gust*sampleRate)),
     sway:p.wander.map(()=>({now:0,to:0,left:0}))};
   }
+  // Adds the wave table, with a gain that moves from g by d per frame, to the samples of this stretch.
+  add(wave,g,d,from,to){
+   let y=this.y,at=this.at,part=this.part,mask=wave.length-1;
+   if(d)for(let i=from;i<to;i++){let k=at[i],a=wave[k];y[i]+=g*(a+part[i]*(wave[k+1&mask]-a));g+=d;}
+   else for(let i=from;i<to;i++){let k=at[i],a=wave[k];y[i]+=g*(a+part[i]*(wave[k+1&mask]-a));}
+  }
   // Adds one pipe to the output. Returns false once it is silent.
-  render(s,off,level,l,r){
-   let p=s.p,wave=p.wave,N=wave.length,layers=p.layers,ring=s.ring,noise=s.noise,left=p.left*level,right=p.right*level;
-   let time=l.length/sampleRate/.00145;
+  render(s,off,level,size,[outL,outR]){
+   let p=s.p,N=p.wave.length,y=this.y,at=this.at,part=this.part,time=size/sampleRate/.00145,last=s.last;
+   y.fill(0);
    s.drift+=p.drift*(p.drift*2.5e-5*(Math.random()-.5)*Math.sqrt(time)-5e-4*time*s.drift);
-   for(let from=0;from<l.length;from+=32){
-    let to=Math.min(l.length,from+32),speaking=s.age<s.frames,sounding=s.age>=0,cents=p.glide&&s.age<8*s.glide?p.glide*Math.exp(-Math.max(0,s.age)/s.glide):0;
-    let step=p.freq/sampleRate*(1+s.drift)*(cents?Math.pow(2,cents/1200):1),phase=s.phase,remain=s.left,last=s.last;
-    // Gain of the curve c now, and its change per frame.
-    let gain=0,slope=0,at=0,next=0;
-    if(speaking){at=Math.max(0,s.age)/s.frames*last;next=Math.min(last,Math.max(0,s.age+to-from)/s.frames*last);}
-    let value=(c,x)=>{let k=Math.floor(x);return k>=last?c[last]:c[k]+(x-k)*(c[k+1]-c[k]);};
-    if(speaking){gain=value(p.base,at);slope=(value(p.base,next)-gain)/(to-from);}else gain=1;
-    let extra=this.extra||(this.extra=new Float32Array(32));
-    if(speaking||s.sway.length)extra.fill(0);
-    if(speaking){for(let layer of layers){
-     let g=value(layer.curve,at),d=(value(layer.curve,next)-g)/(to-from),t=layer.wave,ph=phase;if(Math.abs(g)+Math.abs(d)*32<5e-4)continue;
-     for(let i=0;i<to-from;i++){let x=ph*N,k=Math.floor(x),a=t[k];extra[i]+=g*(a+(x-k)*(t[k+1===N?0:k+1]-a));g+=d;ph+=step;if(ph>=1)ph-=1;}
-    }}
-    for(let j=0;j<s.sway.length;j++){
-     let m=s.sway[j],t=p.wander[j],ph=phase;if(m.left<=0){m.left=(.04+.08*Math.random())*sampleRate;m.to=3*(Math.random()-.5);}
-     let goal=m.now+(m.to-m.now)*Math.min(1,(to-from)/(.05*sampleRate)),g=m.now*gain,d=(goal*(gain+slope*(to-from))-g)/(to-from);m.now=goal;m.left-=to-from;
-     for(let i=0;i<to-from;i++){let x=ph*N,k=Math.floor(x),a=t[k];extra[i]+=g*(a+(x-k)*(t[k+1===N?0:k+1]-a));g+=d;ph+=step;if(ph>=1)ph-=1;}
-    }
-    let adding=speaking||s.sway.length>0;
-    for(let i=from;i<to;i++){
-     let x=phase*N,k=Math.floor(x),a=wave[k],y=0;
-     if(sounding||speaking){y=gain*(a+(x-k)*(wave[k+1===N?0:k+1]-a));if(adding)y+=extra[i-from];gain+=slope;phase+=step;if(phase>=1)phase-=1;}
-     if(noise){
-      let b=s.noiseAt-s.back;if(b<0)b+=noise.length;let q=Math.floor(b),u=noise[q],w=noise[q+1===noise.length?0:q+1];
-      s.soft+=s.damping*(u+(b-q)*(w-u)-s.soft);let air=.5*s.soft+Math.random()*2-1;
-      noise[s.noiseAt]=air;s.noiseAt=s.noiseAt+1===noise.length?0:s.noiseAt+1;s.low+=s.cut*(air-s.low);
-      if(s.rising){s.burst+=s.rise*(1.05-s.burst);if(s.burst>=1)s.rising=false;}else s.burst*=s.sink;
-      s.band+=s.mute*(air-s.low-s.band);s.hiss+=s.mute*(s.band-s.hiss);y+=p.chiff*s.burst*s.hiss;
+   for(let from=0;from<size;){
+    let speaking=s.age<s.frames,gliding=p.glide&&s.age<8*s.glide,to=speaking||gliding?Math.min(size,from+32):size,span=to-from;
+    if(s.age>=0||s.age+span>0){
+     let cents=gliding?p.glide*Math.exp(-Math.max(0,s.age)/s.glide):0;
+     let step=p.freq/sampleRate*(1+s.drift)*(cents?Math.pow(2,cents/1200):1)*N,phase=s.phase*N;
+     for(let i=from;i<to;i++){let k=phase|0;at[i]=k;part[i]=phase-k;phase+=step;if(phase>=N)phase-=N;}
+     s.phase=phase/N;
+     // Gain of the curve c now, and its change per frame.
+     let gain=1,slope=0;
+     if(speaking){
+      let now=Math.max(0,s.age)/s.frames*last,next=Math.min(last,Math.max(0,s.age+span)/s.frames*last);
+      let value=(c,x)=>{let k=Math.floor(x);return k>=last?c[last]:c[k]+(x-k)*(c[k+1]-c[k]);};
+      gain=value(p.base,now);slope=(value(p.base,next)-gain)/span;
+      for(let layer of p.layers){
+       let g=value(layer.curve,now),d=(value(layer.curve,next)-g)/span;
+       if(Math.abs(g)+Math.abs(d)*32>=5e-4)this.add(layer.wave,g,d,from,to);
+      }
      }
-     // After key-off the tone dies away in a few hundredths of a second, the overtones first. Then it is silent.
-     if(off){s.dull*=s.dim;s.held+=s.dull*(y-s.held);y=s.held*Math.max(0,remain-.02)/.98;remain*=s.fade;}else s.held=y;
-     ring[s.at]=y;
-     l[i]+=left*ring[(s.at-s.lagL)&255];r[i]+=right*ring[(s.at-s.lagR)&255];s.at=(s.at+1)&255;
+     for(let j=0;j<s.sway.length;j++){
+      let m=s.sway[j];if(m.left<=0){m.left=(.04+.08*Math.random())*sampleRate;m.to=3*(Math.random()-.5);}
+      let goal=m.now+(m.to-m.now)*Math.min(1,span/(.05*sampleRate)),g=m.now*gain;
+      this.add(p.wander[j],g,(goal*(gain+slope*span)-g)/span,from,to);m.now=goal;m.left-=span;
+     }
+     this.add(p.wave,gain,slope,from,to);
     }
-    if(noise&&!s.rising&&s.burst<.01)noise=s.noise=null;
-    s.phase=phase;s.left=remain;s.age+=to-from;
+    s.age+=span;from=to;
    }
-   if(s.left>.02)return true;s.rest=(s.rest||0)+l.length;return s.rest<256; // The ring may still hold the last samples.
+   if(s.noise){
+    let noise=s.noise,length=noise.length,air=this.air,put=s.noiseAt,get=put-s.back,{soft,low,burst,band,hiss,airAt}=s,{damping,cut,mute,rise,sink}=s,loud=p.chiff;if(get<0)get+=length;
+    let whole=Math.floor(get),rest=get-whole;
+    for(let i=0;i<size;i++){
+     let u=noise[whole];if(++whole===length)whole=0;
+     soft+=damping*(u+rest*(noise[whole]-u)-soft);let a=.5*soft+air[airAt];airAt=airAt+1&65535;
+     noise[put]=a;if(++put===length)put=0;low+=cut*(a-low);
+     if(s.rising){burst+=rise*(1.05-burst);if(burst>=1)s.rising=false;}else burst*=sink;
+     band+=mute*(a-low-band);hiss+=mute*(band-hiss);y[i]+=loud*burst*hiss;
+    }
+    s.noiseAt=put;s.soft=soft;s.low=low;s.burst=burst;s.band=band;s.hiss=hiss;s.airAt=airAt;
+    if(!s.rising&&burst<.04)s.noise=null;
+   }
+   // After key-off the tone dies away in a few hundredths of a second, the overtones first. Then it is silent.
+   if(off){
+    let {held,dull,left}=s,{dim,fade}=s;
+    for(let i=0;i<size;i++){dull*=dim;held+=dull*(y[i]-held);y[i]=held*Math.max(0,left-.02)/.98;left*=fade;}
+    s.held=held;s.dull=dull;s.left=left;
+   }else s.held=y[size-1];
+   // The pipe reaches one side a little later than the other.
+   let l=p.left*level,r=p.right*level,a=s.lagL,b=s.lagR;
+   for(let i=0;i<size;i++){let v=y[i];outL[i+a]+=l*v;outR[i+b]+=r*v;}
+   return s.left>.02;
   }
   process(inputs,outputs){
    let [l,r]=outputs[0];if(!r)return true;
-   l.fill(0);r.fill(0);
-   for(let [id,v] of this.voices){v.ranks=v.ranks.filter(s=>this.render(s,v.off,v.level,l,r));if(!v.ranks.length)this.voices.delete(id);}
+   let size=l.length;
+   if(this.size!==size){this.size=size;this.ahead=[0,1].map(()=>new Float32Array(size+256));if(this.y.length<size){this.y=new Float32Array(size);this.at=new Int32Array(size);this.part=new Float32Array(size);}}
+   for(let [id,v] of this.voices){
+    let ranks=v.ranks,kept=0;
+    for(let i=0;i<ranks.length;i++)if(this.render(ranks[i],v.off,v.level,size,this.ahead))ranks[kept++]=ranks[i];
+    ranks.length=kept;if(!kept)this.voices.delete(id);
+   }
+   // What arrives later than this block waits at the front for the next one.
+   [l,r].forEach((out,i)=>{let a=this.ahead[i];out.set(a.subarray(0,size));a.copyWithin(0,size);a.fill(0,Math.max(256,a.length-size));});
    return true;
   }
  }
@@ -3214,15 +3251,15 @@ source.add(opt('Aeolus organ','ae'),2);
 const ae=el('section');ae.id='aeOrganPanel';ae.hidden=true;learn.after(ae);
 ae.innerHTML='<h3>Load an Aeolus organ</h3><p>Choose the unzipped folder, for example aeolus_plugin-master. The organ opens at once. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p><p><button id="aePickFolder" class="primary">Choose Aeolus folder…</button></p><details><summary>Choose separate files</summary><p>Select an organ_config.json together with its pipe files (.json or .ae0).</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeLoad">Load selected files</button></details><input id="aeFolder" type="file" webkitdirectory multiple hidden><p id="aeLoadStatus" role="status"></p><div id="aeVoicing"><h3>Aeolus voicing</h3><label>Brightness <input id="aeBright" type="range" min="-6" max="9" step="0.5" value="0"></label> <output id="aeBrightText"></output><p>Changes the overtones without making the stops louder. At zero they are as strong as in recordings of church organ pipes.</p><label>Natural variation <input id="aeVary" type="range" min="0" max="300" step="10" value="100"></label> <output id="aeVaryText"></output><p>Small differences in tuning and tone from pipe to pipe, and a slow drift in pitch. At zero every pipe is steady and even, as on an electronic organ.</p><label>Chiff <input id="aeChiff" type="range" min="0" max="400" step="10" value="100"></label> <output id="aeChiffText"></output><p>The short breath of air as a pipe starts to speak.</p><label>Attack <input id="aeOnset" type="range" min="50" max="400" step="10" value="100"></label> <output id="aeOnsetText"></output><p>How long a pipe takes to speak. 100% is quick, as on an organ with prompt speech. 400% is as slow as the measured pipes of a large church.</p><label>After key-off <input id="aeRelease" type="range" min="40" max="400" step="20" value="100"></label> <output id="aeReleaseText"></output><p>How long a pipe takes to fall silent. 100% is as long as a pipe itself needs, without the sound of the room.</p></div><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. The app has its own sound engine for the pipe models: overtones, speech, tuning, chiff and position of the pipes follow the files. Tremulants, swell expression and the plugin\'s reverb are not reproduced.</p>';
 const C=AeOrganCore;
-let organ=null,models=new Map(),on=new Set(),links=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,plans=new Map(),selected=[];
+let organ=null,models=new Map(),on=new Set(),links=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,ready=new Map(),planCount=0,selected=[];
 const stopKey=(d,i)=>d+':'+i;
 function blank(){return {divisions:[{name:'Great',stops:[]},{name:'Swell',stops:[]},{name:'Pedal',stops:[]}]};}
 let built=null;
 function initState(x,m){
  built=x;x=fitAeolus(x);
- if(node)node.port.postMessage({type:'clear'});held.clear();sounding.clear();plans.clear();
+ if(node)node.port.postMessage({type:'clear'});held.clear();sounding.clear();
  organ=x;models=m;on=new Set();links=new Set();physical=new Map();
- channels=OrganStops.channels(x.divisions.map(d=>d.name));autoAssign();restoreMap();render();refreshMapping();measureAeolus();applySwitches(true);
+ channels=OrganStops.channels(x.divisions.map(d=>d.name));autoAssign();restoreMap();render();refreshMapping();forgetPlans();measureAeolus();applySwitches(true);
 }
 function render(){
  let box=$('aeDivisions');box.replaceChildren();$('aeAddDiv').replaceChildren();
@@ -3287,21 +3324,48 @@ $('aeAdd').onclick=async()=>{try{
  await initAudio();if(!organ)initState(blank(),new Map());
  let di=+$('aeAddDiv').value||0,d=organ.divisions[di];if(!d)throw Error('Select a division.');
  for(let [k,j] of pipes){models.set(k,j);let added={name:k,pipe:k,type:'flute'};d.stops.push(added);if(built&&built!==organ)(built.divisions.find(b=>b.name===d.name)||built.divisions[0]).stops.push(added);let cc=autoMatch(k,channels[di]);if(cc!==null)physical.set(stopKey(di,d.stops.length-1),cc);}
- plans.clear();render();refreshMapping();$('aeLoadStatus').textContent=pipes.size+' individual pipe stops added.';
+ forgetPlans();render();refreshMapping();$('aeLoadStatus').textContent=pipes.size+' individual pipe stops added.';
  }catch(e){$('aeLoadStatus').textContent=e.message;}};
 function stopKind(stop,refs){
  let k=String(stop.type||'').toLowerCase();if(stop.name!==refs[0]&&['principal','flute','string','reed'].includes(k))return k;
  return {mixture:'principal',gedackt:'flute',rohr:'flute'}[k=PipeLab.family(stop.name||refs[0])]||k;
 }
-function getPlan(refs,stop,n,ch){
+function makePlan(refs,stop,n,ch){
  // The same model in two divisions stands for two sets of pipes, so each gets its own small differences.
- let pipe=[ch,stop.name||'',refs.join()].join('|'),key=[pipe,stop.chiff??'',stop.gain??'',n,ctx.sampleRate].join('|');
- if(plans.has(key))return plans.get(key);
- let sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
+ let pipe=[ch,stop.name||'',refs.join()].join('|'),sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
  let within=(v,most,none)=>Number.isFinite(+(v??NaN))?Math.max(0,Math.min(most,+v)):none;
- let p=AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100,
+ return AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100,
   brightness:+$('aeBright').value,variation:$('aeVary').value/100,release:$('aeRelease').value/100,onset:$('aeOnset').value/100,pipe,kind:stopKind(stop,refs)});
- if(plans.size>=512)plans.delete(plans.keys().next().value);plans.set(key,p);return p;
+}
+// Calculates the voice of one key of a stop and moves it to the audio processor, where it stays. Returns its number and level.
+function getPlan(refs,stop,n,ch){
+ let key=[ch,stop.name||'',refs.join(),stop.chiff??'',stop.gain??'',n].join('|'),known=ready.get(key);
+ if(known)return known;
+ let plan=makePlan(refs,stop,n,ch),moved=new Set(plan.ranks.flatMap(p=>[p.wave,p.base,...p.wander,...p.layers.flatMap(l=>[l.wave,l.curve])].map(a=>a.buffer)));
+ known={key:++planCount,level:plan.level};
+ if(ready.size>=6000){let [old,x]=ready.entries().next().value;ready.delete(old);node.port.postMessage({type:'forget',key:x.key});}
+ node.port.postMessage({type:'plan',key:known.key,plan},[...moved]);ready.set(key,known);return known;
+}
+function forgetPlans(){ready.clear();if(node)node.port.postMessage({type:'forget'});prepared=null;prepare();}
+// Calculating a voice takes about a millisecond, so a big chord would start in pieces. This does it ahead of time in
+// short steps: first the keys of the drawn stops, from the middle outwards, then those of all other stops.
+let prepared=null,preparing=0,pause=new MessageChannel(),nextStep=null;
+pause.port1.onmessage=()=>nextStep?.();
+function prepare(){
+ let now=[...on].join();if(!organ||!node||now===prepared)return;
+ prepared=now;let run=++preparing,all=organ.divisions.flatMap((d,i)=>(d.stops||[]).map((s,j)=>({s,ch:channels[i],drawn:on.has(stopKey(i,j))})));
+ let keys=Array.from({length:61},(_,i)=>62+(i%2?1:-1)*Math.ceil(i/2)).map(n=>n<36?n+61:n),list=[];
+ for(let drawn of [true,false])for(let n of keys)for(let x of all)if(x.drawn===drawn&&!(x.ch===4&&n>67))list.push([x,n]);
+ let at=0;nextStep=()=>{
+  if(run!==preparing)return;
+  let end=performance.now()+3;
+  while(at<list.length&&performance.now()<end){
+   let [{s,ch},n]=list[at++],refs=C.refs(s,n).map(C.key).filter(k=>models.has(k));
+   try{if(refs.length)getPlan(refs,s,n,ch);}catch(e){}
+  }
+  if(at<list.length)pause.port2.postMessage(0);
+ };
+ pause.port2.postMessage(0);
 }
 for(let [id,store,text] of [['aeBright','ae-brightness',v=>v?(v>0?'+':'−')+Math.abs(v)+' dB per octave':'As recorded pipes'],['aeVary','ae-variation',v=>v?v+'%':'none'],['aeChiff','ae-chiff',v=>v?v+'%':'none'],['aeOnset','ae-onset',v=>v+'%'],['aeRelease','ae-release',v=>v+'%']]){
  let slider=$(id);
@@ -3309,14 +3373,14 @@ for(let [id,store,text] of [['aeBright','ae-brightness',v=>v?(v>0?'+':'−')+Mat
  let show=()=>{$(id+'Text').textContent=text(+slider.value);};show();
  slider.oninput=()=>{
   show();try{localStorage.setItem(store,slider.value);}catch(e){}
-  plans.clear();if(node){for(let id of sounding.values())node.port.postMessage({type:'off',id});sounding.clear();reconcile();}
+  forgetPlans();strikeAgain();
  };
 }
-const balanced=(p,n,ch)=>({...p,level:p.level*Balance.gain(ch)});
-window.aeBalance=()=>{if(source.value==='ae'&&node&&sounding.size){for(let id of sounding.values())node.port.postMessage({type:'off',id});sounding.clear();reconcile();}};
+function strikeAgain(){if(!node||!sounding.size)return;node.port.postMessage({type:'off',ids:[...sounding.values()]});sounding.clear();reconcile();}
+window.aeBalance=()=>{if(source.value==='ae')strikeAgain();};
 function measureAeolus(){
  let stops=organ.divisions.flatMap((d,i)=>(d.stops||[]).map(s=>({name:s.name.replace(/\n/g,' '),ch:channels[i],s})));
- return Balance.calibrate('ae',stops,(st,n)=>{let refs=C.refs(st.s,n).map(C.key).filter(k=>models.has(k));if(!refs.length)return null;let p=getPlan(refs,st.s,n,st.ch);return {x:Balance.tone(p.ranks.map(r=>[r.wave,r.freq,p.level]),ctx.sampleRate),rate:ctx.sampleRate};});
+ return Balance.calibrate('ae',stops,(st,n)=>{let refs=C.refs(st.s,n).map(C.key).filter(k=>models.has(k));if(!refs.length)return null;let p=makePlan(refs,st.s,n,st.ch);return {x:Balance.tone(p.ranks.map(r=>[r.wave,r.freq,p.level]),ctx.sampleRate),rate:ctx.sampleRate};});
 }
 function clear(){held.clear();sounding.clear();if(node)node.port.postMessage({type:'clear'});}
 window.aeClear=clear;
@@ -3325,7 +3389,7 @@ window.aeRegistration={id:()=>organ?JSON.stringify(organ.divisions.map(d=>[d.nam
  get:()=>[...on,...[...links].map(k=>'link:'+k)],
  set:keys=>{on=new Set(keys.filter(k=>!k.startsWith('link:')));links=new Set(keys.filter(k=>k.startsWith('link:')).map(k=>k.slice(5)));reconcile();render();}};
 function reconcile(){
- if(!node||!organ||!voEnabled)return;
+ prepare();if(!node||!organ||!voEnabled)return;
  let wanted=new Map();
  for(let h of held){let [ch,n]=h.split(':').map(Number);
   channels.forEach((c,di)=>{if(c!==ch)return;
@@ -3335,11 +3399,15 @@ function reconcile(){
    }
   });
  }
- for(let id of sounding.keys())if(!wanted.has(id)){node.port.postMessage({type:'off',id:sounding.get(id)});sounding.delete(id);}
+ let ended=[],notes=[];
+ for(let [id,voice] of sounding)if(!wanted.has(id)){ended.push(voice);sounding.delete(id);}
+ if(ended.length)node.port.postMessage({type:'off',ids:ended});
  for(let [id,{refs,s,n,ch}] of wanted)if(!sounding.has(id)){
-  try{let voiceId=++strikeCounter;node.port.postMessage({type:'on',id:voiceId,plan:balanced(getPlan(refs,s,n,ch),n,ch)});sounding.set(id,voiceId);
+  try{let {key,level}=getPlan(refs,s,n,ch),voiceId=++strikeCounter;notes.push({id:voiceId,key,level:level*Balance.gain(ch)});sounding.set(id,voiceId);
   }catch(e){$('aeLoadStatus').textContent=e.message;}
  }
+ // One message, so that all stops of a key start together.
+ if(notes.length)node.port.postMessage({type:'on',notes});
 }
 window.aeMidi=bytes=>{
  let cmd=bytes[0]&240,ch=(bytes[0]&15)+1,n=bytes[1],v=bytes[2];
