@@ -20,6 +20,7 @@ FOLDERS = {'eminent': BASE / 'Eminent voices', 'sampled': BASE / 'Sampled organs
 PALO = 'https://familjenpalo.se/sites/default/files/sampleset/packages/'
 PALO_PAGE = 'https://familjenpalo.se/vpo/download/'
 BY_SA = 'Creative Commons BY-SA 2.5 Sweden. Credit Lars Palo and share changes under the same licence.'
+BY_SA_4 = 'Creative Commons BY-SA 4.0. Credit Lars Palo and share changes under the same licence.'
 
 
 def palo(key, name, file, size, licence=BY_SA):
@@ -34,13 +35,13 @@ CATALOG = [
          page='https://www.eminent-orgeln.de/downloads.html',
          licence='The site states no licence. Treat the voices as Eminent property: use them yourself, do not pass them on.'),
     palo('palo-burea-choir', 'Bureå Church choir organ', 'BureaChoir20160108.orgue', '643 MB'),
-    palo('palo-burea', 'Bureå Church', 'BureaChurch.orgue', '818 MB'),
+    palo('palo-burea', 'Bureå Church', 'BureaChurch.orgue', '818 MB',
+         BY_SA.replace('Lars Palo', 'Lars Palo and Graham Goode')),
     palo('palo-pitea', 'Piteå School of Music', 'PiteaMHS20250727.orgue', '1 GB'),
-    palo('palo-bygdsiljum', 'Bygdsiljum Church', 'BygdsiljumChurch.orgue', '1.7 GB'),
-    palo('palo-norrfjarden', 'Norrfjärden Church baroque organ', 'NorrfjardenChurch.orgue', '2 GB',
-         'Creative Commons BY-SA 4.0. Credit Lars Palo and share changes under the same licence.'),
-    palo('palo-jukkasjarvi-ab', 'Jukkasjärvi Church (AB)', 'JukkasjarviChurchAB20241202.orgue', '2.1 GB'),
-    palo('palo-jukkasjarvi-nc', 'Jukkasjärvi Church (NC)', 'JukkasjarviChurchNC20250613.orgue', '2.1 GB'),
+    palo('palo-bygdsiljum', 'Bygdsiljum Church', 'BygdsiljumChurch.orgue', '1.7 GB', BY_SA_4),
+    palo('palo-norrfjarden', 'Norrfjärden Church baroque organ', 'NorrfjardenChurch.orgue', '2 GB', BY_SA_4),
+    palo('palo-jukkasjarvi-ab', 'Jukkasjärvi Church (AB)', 'JukkasjarviChurchAB20241202.orgue', '2.1 GB', BY_SA_4),
+    palo('palo-jukkasjarvi-nc', 'Jukkasjärvi Church (NC)', 'JukkasjarviChurchNC20250613.orgue', '2.1 GB', BY_SA_4),
     dict(id='aeolus-plugin', type='aeolus', name='Aeolus plugin organ (4 divisions, 54 stops)', folder='Aeolus plugin organ',
          url='https://codeload.github.com/Archie3d/aeolus_plugin/zip/refs/heads/master', size='50 MB',
          keep=('Resources/stops/', 'Resources/configs/', 'LICENSE.txt'),

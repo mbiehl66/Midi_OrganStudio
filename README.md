@@ -126,6 +126,6 @@ Use unencrypted GrandOrgue `.organ` definitions with their matching sample files
 
 ## Data and rights
 
-The **Credits** page in the app names the people and projects behind the voices, organs and formats it uses.
+The **Credits** page in the app lists the copyright holders of the voices, organs, software and formats it uses.
 
 Keep organ recordings, manufacturer voices and third-party sample sets outside this repository unless their licenses permit redistribution. This repository is public.
