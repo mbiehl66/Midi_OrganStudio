@@ -101,10 +101,10 @@ assert.deepStrictEqual(consoleOrder(['Pedal', 'Choir', 'Great', 'Swell', 'Solo']
 assert.deepStrictEqual(consoleOrder(['Pedal', 'Great', 'Choir']), ['Great', 'Choir', 'Pedal']);
 assert.deepStrictEqual(consoleOrder(['Great', 'Swell', 'Pedal']), ['Swell', 'Great', 'Pedal']);
 
-// Stops of a division: by size, then flute, principal, string, mutation and reed. Mixtures come last.
+// Stops of a division: by size, then flute, principal, string and mutation. Mixtures follow, and reeds come last.
 const bySize = names => names.map(n => [n, place(n)]).sort(([, a], [, b]) => a[0] - b[0] || b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
-assert.deepStrictEqual(bySize(['Mixture IV', 'Trumpet 8′', 'Octave 2′', 'Gamba 8′', 'Octave 4′', 'Nazard 2⅔′', 'Principal 8′', 'Cornet V', 'Flute 4′', 'Rohrflute 8′', 'Bourdon 16′']),
-  ['Bourdon 16′', 'Rohrflute 8′', 'Principal 8′', 'Gamba 8′', 'Trumpet 8′', 'Flute 4′', 'Octave 4′', 'Nazard 2⅔′', 'Octave 2′', 'Mixture IV', 'Cornet V']);
+assert.deepStrictEqual(bySize(['Mixture IV', 'Trumpet 8′', 'Fagotto 16′', 'Octave 2′', 'Gamba 8′', 'Octave 4′', 'Nazard 2⅔′', 'Principal 8′', 'Cornet V', 'Flute 4′', 'Rohrflute 8′', 'Bourdon 16′']),
+  ['Bourdon 16′', 'Rohrflute 8′', 'Principal 8′', 'Gamba 8′', 'Flute 4′', 'Octave 4′', 'Nazard 2⅔′', 'Octave 2′', 'Mixture IV', 'Cornet V', 'Fagotto 16′', 'Trumpet 8′']);
 assert.deepStrictEqual(bySize(['Oktava', 'Scharf 3 chor', 'Salicional', 'Subbas', 'Gedackt']), ['Subbas', 'Gedackt', 'Salicional', 'Oktava', 'Scharf 3 chor']);
 
 for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.erm', 'Subbas 16′'], ['Fagott16PED.erm', 'Fagott 16′'],

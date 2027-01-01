@@ -1557,8 +1557,8 @@ function ownName(b,st){
  if(st.tablet.name!==b.title){let own=document.createElement('span');own.className='stopOwn';own.textContent=st.tablet.name;b.append(' ',own);}
  b.title=b.title+', played by the switch '+st.tablet.name;
 }
-// Stops by pipe size, the longest first. Within one size: flutes, principals, strings, mutations, reeds. Mixtures come after
-// all sizes, then couplers and tremulants, then key noises. Equal stops keep the order of the organ.
+// Stops by pipe size, the longest first. Within one size: flutes, principals, strings, mutations. Then come the mixtures,
+// the reeds by size, couplers and tremulants, and key noises. Equal stops keep the order of the organ.
 function stopOrder(items,nameOf=x=>x.name){
  if(typeof OrganStops==='undefined'||$('stopLayout').value==='source')return [...items]; // The matcher loads further down the page.
  let place=name=>{let f=stopFamily(name);return f>4?[f-4,0,0]:OrganStops.place(name,['principal','flute','string','mutation','reed'][f]);};
@@ -2972,12 +2972,12 @@ const OrganStops=(()=>{
   let next=3;for(let i of free()){while(out.includes(next)||next===5)next++;out[i]=next;}
   return out;
  }
- // Where a stop stands among the others of its division: [0 for a stop with a pitch and .5 for a mixture, size in feet, family].
+ // Where a stop stands among the others of its division: [0 for flues, .3 for mixtures and .6 for reeds, size in feet, family].
  function place(name,fallback='principal'){
   let d=describe(name),group=d.group||fallback;
-  if(group==='mixture')return [.5,0,0];
+  if(group==='mixture')return [.3,0,0];
   // Without a number on the knob the usual size of such a stop counts.
-  return [0,d.foot||({octave:4,subbass:16,posaune:16,nazard:8/3,quint:8/3})[d.kind]||8,['flute','principal','string','mutation','reed'].indexOf(group)];
+  return [group==='reed'?.6:0,d.foot||({octave:4,subbass:16,posaune:16,nazard:8/3,quint:8/3})[d.kind]||8,['flute','principal','string','mutation'].indexOf(group)];
  }
  // Where a keyboard sits on the console, from the top: Solo and Echo, Swell, Great, Choir and the others, Pedal.
  function level(ch,name){
