@@ -62,7 +62,7 @@ for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
 }
 
 // Automatic stop assignment by name, pitch and division.
-const {pairStops, voicesFor, chooseFiles, channels, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
+const {pairStops, voicesFor, chooseFiles, channels, level, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
 const tablets = [[1, 4, 'Subbass 16′'], [2, 2, 'Diapason 8′'], [3, 2, 'Octave 4′'], [4, 2, 'Trumpet 8′'],
   [5, 1, 'Nazard 2⅔′'], [6, 1, 'Gedackt 8′'], [7, 4, 'Gedackt 8′']].map(([cc, ch, name]) => ({cc, ch, name}));
 const pick = names => {
@@ -94,6 +94,12 @@ assert(!lent.has(3) && !lent.has(4) && !lent.has(5));
 assert.deepStrictEqual(channels(['Pedal', 'Hauptwerk', 'Schwellwerk']), [4, 2, 1]);
 assert.deepStrictEqual(channels(['Pedal', 'Huvudverk', 'Svällverk']), [4, 2, 1]);
 assert.deepStrictEqual(channels(['Manual III', 'Manual II', 'Manual I', 'Pedal']), [1, 3, 2, 4]);
+
+// The manuals from top to bottom: Swell, Great, Choir, and then the pedal.
+const consoleOrder = names => channels(names).map((ch, i) => [ch, names[i]]).sort((a, b) => level(...a) - level(...b) || a[0] - b[0]).map(x => x[1]);
+assert.deepStrictEqual(consoleOrder(['Pedal', 'Choir', 'Great', 'Swell', 'Solo']), ['Solo', 'Swell', 'Great', 'Choir', 'Pedal']);
+assert.deepStrictEqual(consoleOrder(['Pedal', 'Great', 'Choir']), ['Great', 'Choir', 'Pedal']);
+assert.deepStrictEqual(consoleOrder(['Great', 'Swell', 'Pedal']), ['Swell', 'Great', 'Pedal']);
 
 for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.erm', 'Subbas 16′'], ['Fagott16PED.erm', 'Fagott 16′'],
   ['Nasard2 2#3.erm', 'Nasard 2⅔′'], ['MixtuurIV.erm', 'Mixtuur IV'], ['VoixCeleste8.erm', 'Voix Celeste 8′'],
