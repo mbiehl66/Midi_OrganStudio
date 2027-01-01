@@ -63,6 +63,48 @@ for (const [bytes, type, channel, text] of [
   [[0xfe], 'clock', 0, 'Active sensing'],
 ]) assert.deepStrictEqual(describe(bytes), {type, channel, text});
 
+// Recordings: what is written as a MIDI file is read back, with its stops, and quantization moves the keys only.
+{
+  const {MidiTake, parseSMF} = new Function(between('const MidiTake=', 'let txLines=') + 'return {MidiTake,parseSMF};')();
+  const note = (ch, n, start, end) => ({ch, n, v: 64, start, end}), stop = (t, ...stops) => ({t, organ: 'x', keys: stops, stops});
+  // 120 beats a minute: a beat is 500 ms and a sixteenth 125 ms.
+  const take = (notes, stops = [stop(-Infinity, 51)], rest = {}) => MidiTake.finish({name: 'Übung', bpm: 120, beats: 4, unit: 4, length: 3000, names: {1: 'Swell', 2: 'Great', 4: 'Pedal'}, switches: [50, 51, 59], notes, stops, controls: [], ...rest});
+  const read = t => parseSMF(MidiTake.write(t).buffer);
+  const played = take([note(2, 60, 20, 540), note(2, 62, 530, 1010), note(4, 36, -40, 1000), note(3, 64, 1480, 1560)], [stop(-900, 50), stop(-200, 51), stop(1470, 51, 59)]);
+  const file = read(played), at = f => f.events.map(e => [Math.round(e.ms), e.stops ? 'stops ' + e.stops.stops : e.key.split(':')[1] + ':' + e.n + (e.on ? ' on' : ' off')]);
+  assert.deepStrictEqual(at(file).filter(x => !/off/.test(x[1])), [[0, 'stops 51'], [0, '4:36 on'], [20, '2:60 on'], [530, '2:62 on'], [1470, 'stops 51,59'], [1480, '3:64 on']]);
+  assert.deepStrictEqual(file.events.filter(e => e.stops).map(e => e.stops.organ), ['x', 'x']);
+  assert(file.stops && file.names.join() === 'Übung,Great,Channel 3,Pedal' && !file.tracks.some(k => k.endsWith(':5')));
+  assert.deepStrictEqual(Object.values(MidiTake.keyboards(file)), [2, 3, 4]);
+  // Any other program finds the stops as switch messages: the whole state first, then the changes.
+  const hex = Buffer.from(MidiTake.write(played)).toString('hex');
+  assert(hex.includes('b4320000b4334000b43b00') && hex.split('b43b40').length === 2);
+
+  const q = MidiTake.quantize(played, .25), of = n => q.notes.find(x => x.n === n);
+  assert.deepStrictEqual(q.notes.map(n => n.start), [0, 0, 500, 1500]);
+  assert(of(60).end === 510 && of(62).end === 980 && of(64).end === 1580, 'Legato keeps its overlap, other notes their length');
+  const moved = take([note(2, 60, 0, 400), note(2, 62, 520, 900)], [stop(-1, 51), stop(510, 59)]);
+  assert.deepStrictEqual([MidiTake.quantize(moved, .25).stops[1].t, q.stops[1].t], [500, 1470], 'A stop change stays ahead of the key that follows it');
+  assert.strictEqual(played.notes[1].start, 20, 'The recording itself stays as played');
+  assert.deepStrictEqual(MidiTake.quantize(played, .25, true).notes.map(n => n.end), [1000, 500, 1000, 1625]);
+  // Triplets, and a key struck twice within one step of the grid.
+  assert.deepStrictEqual(MidiTake.quantize(take([note(2, 60, 0, 90), note(2, 62, 180, 300), note(2, 64, 320, 400)]), 1 / 3).notes.map(n => Math.round(n.start)), [0, 167, 333]);
+  const twice = MidiTake.quantize(take([note(2, 60, 480, 500), note(2, 60, 515, 600), note(2, 60, 980, 1200)]), .5).notes;
+  assert.deepStrictEqual(twice.map(n => n.start), [500, 1000]);
+  assert(twice[0].end <= 1000 && twice[0].end > 500);
+  // A pickup played during the count-in gets a bar of its own. In 6/8 the tempo counts eighths.
+  assert.deepStrictEqual(take([note(2, 60, -500, 0), note(2, 62, 0, 400)]).notes.map(n => n.start), [1500, 2000]);
+  assert.deepStrictEqual(at(read(take([note(2, 60, 1000, 1500)], [stop(-1, 51)], {beats: 6, unit: 8}))).map(x => x[0]), [0, 1000, 1500]);
+
+  // The fourth track is the pedal if nothing else is.
+  const keyboards = (tracks, names = [], stops = false) => Object.values(MidiTake.keyboards({tracks, names, stops}));
+  assert.deepStrictEqual(keyboards(['1:1', '2:2', '3:3']), [1, 2, 4]);
+  assert.deepStrictEqual(keyboards(['0:1', '1:1', '2:1', '3:1']), [1, 1, 1, 4]);
+  assert.deepStrictEqual(keyboards(['0:1', '0:2', '0:4']), [1, 2, 4]);
+  assert.deepStrictEqual(keyboards(['1:1', '2:2', '3:3', '4:4']), [1, 2, 0, 4]);
+  assert.deepStrictEqual(keyboards(['1:1', '2:3'], ['', 'Man.', 'Pedaal']), [1, 4]);
+}
+
 // WavPack samples unpack to the exact WAV file they were made from, including its loop markers.
 const {createHash} = require('crypto');
 const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Run the decoder on') +

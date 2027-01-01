@@ -68,11 +68,21 @@ Drop one or more folders on the page, and the app makes lossless FLAC copies of 
 
 - **Console**: stops by division from the pedal on the left to the Swell on the right, numbered combinations and one on-screen keyboard per division. The Great sits in the middle, the Swell above it, the Choir below it if the organ has one, and the pedalboard at the bottom. Within a division the stops go by pipe size, the longest first, and within one size from flutes to principals, strings and mutations. Then come the mixtures, the reeds and the couplers. **Stop arrangement** can restore the original order. To store a combination press **Set**, then a number. Each organ keeps its own combinations. With Eminent voices each stop shows the loaded voice, with the name of the physical switch below it.
   - A stop must be on before a key sounds. The console says so when a key stays silent. The organ reports a switch only when it moves, so a stop that was already on when you connected must be switched off and on once.
-  - The keyboards light every key that is down, whether you play it at the organ, on the screen or from a MIDI file. **MIDI player** and **Physical organ** show the same keyboards.
+  - The keyboards light every key that is down, whether you play it at the organ, on the screen or from a MIDI file. **MIDI** and **Physical organ** show the same keyboards.
   - The computer keys A to K play the keyboard you clicked last, at first the Great.
 - **Sounds**: load or assign voices and organs.
 - **Volume and voicing**: balance, tone and response. **Balance** gives every instrument the same volume: on loading, the app measures a principal 8′ on each manual and a flute 16′ or 8′ in the pedal, or the nearest stop, and sets each division to match. Its three sliders are your own balance and apply to all instruments. Eminent voices stop at key-off without added reverb, because the organ supplies its own. Under **Response** you can choose slower attacks, the original releases, some added room or, if the sound crackles, a longer sound buffer. Sampled organs keep their recorded releases.
 - **Physical stop control**: let the real organ's stops operate the virtual ones.
+
+### MIDI: player and recorder
+
+**Play and record on** chooses between the virtual organ and your physical organ, for both parts of the screen.
+
+- **MIDI player**: a file plays each track on one keyboard, which you can change. Channels 1, 2 and 4 are the Swell, Great and Pedal. If a file has nothing on channel 4, its fourth track, or a track named pedal, goes to the Pedal.
+- **MIDI recorder**: **Record** takes down every key and every stop change, from the organ or the screen. You can open the **Virtual organ** screen meanwhile to change stops there. The metronome has a tempo, a time signature, a volume and a count-in of one or two bars. In 6/8 and the like the tempo counts eighths. Keys played during the count-in are kept as a pickup. Without count-in and metronome, bar 1 begins with your first key.
+- **Quantize keys to** moves the keys to the nearest quarter, eighth, sixteenth, thirty-second or triplet. It follows the metronome's tempo, so play to the metronome. The recording itself stays as played: try another value and press **Play recording** again. A key released as the next one goes down moves with it, so legato stays legato. **Key releases too** puts the releases on the grid as well.
+- **Save MIDI file** writes a standard file with a track for each keyboard and one for the stops. In this app the stops change as recorded. On another organ than the one you recorded, the stops assigned to the same physical switches are used. Other programs see the stops as controllers on channel 5. Only the last recording survives a reload, so save the ones you want to keep.
+- A physical organ reports a stop only when it moves. Before you record on it, switch the stops that are already on off and on once.
 
 ### Automatic stop assignment
 
@@ -91,7 +101,7 @@ Matches are labelled exact, close or loose. A physical stop without a reasonable
 - Compact division-based stop layout, automatic and editable physical-stop mapping, and saved ERM organ configurations.
 - A MIDI file plays on when you open another screen; pause it in the navigation bar.
 - **MIDI sniffer** in **Utilities**: lists every message from all connected MIDI inputs and every message the app sends, with the note, controller or stop it stands for. It can filter by direction, type, channel or text, show each different message once with a count, and export the recording. Clock and active sensing are hidden at first. SysEx appears only if you tick **Request SysEx** in **MIDI settings** and connect again. It sees this app's own traffic, not what other programs exchange.
-- Separate MIDI player and physical-organ MIDI mode; register editor and calibration controls.
+- MIDI player and recorder, and a separate physical-organ MIDI mode; register editor and calibration controls.
 - Aeolus voices use the app's own sound engine. It follows the pipe files for the character of each stop, tuning differences, drift and position. High overtones and the time a pipe takes to speak are corrected to what recordings of a church organ show, because the files alone sound dull and start with a click. Pipes speak at least four times as fast as in that church; **Attack** at 400% brings its times back. The shape of the start and the end of a note follow measurements of 146 recorded pipes (Lars Palo's set of Bureå Church; no recordings are included). Reeds are moved most of the way towards the recorded reeds of that organ: a weaker fundamental, stronger and less even overtones, and a slight wavering that **Natural variation** controls. **After key-off** sets how long a pipe takes to fall silent; the sound of the room is left to your organ or to **Added room reverb**. Tremulants, swell expression and the reverb of the plugin are not reproduced. Encrypted Hauptwerk packages are not supported.
 
 The complete browser application source is [MIDI_Organ_Studio_v052.html](MIDI_Organ_Studio_v052.html). The launcher injects the optional local ERM bank in memory, without changing the tracked source. All existing conversion and library utilities remain available.
