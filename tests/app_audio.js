@@ -280,15 +280,13 @@ const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), 
       send({type: 'clear'});
       return (Math.max(...levels) - Math.min(...levels)) / (Math.max(...levels) + Math.min(...levels));
     };
-    // The speed that is set: 4 beats a second cross the mean level 8 times.
+    // The speed that is set: in one second of sound, nearly all of the swing is at 4 beats a second.
     send({type: 'tremulant', division: 0, depth: .15, hz: 4});
     send({type: 'on', id: 9, division: 0, plan: context.AeImport.voice([slow], 60, RATE, {variation: 0})});
     run(500);
     const [y] = run(375), level = Array.from({length: 75}, (_, i) => rms(y.slice(i * 640, i * 640 + 640))), mean = level.reduce((a, b) => a + b) / 75;
-    // The short windows do not hold whole waves, so the level ripples a little. A crossing counts once it is clear of that.
-    let side = 0, crossings = 0;
-    for (const v of level) { const now = v > mean * 1.04 ? 1 : v < mean * .96 ? -1 : side; if (side && now !== side) crossings++; side = now; }
-    assert(Math.abs(crossings - 8) <= 1, 'The tremulant crosses the mean level ' + crossings + ' times');
+    const beat = hz => Math.hypot(...[Math.cos, Math.sin].map(f => level.reduce((a, v, i) => a + v * f(2 * Math.PI * hz * i / 75), 0))) * 2 / 75 / mean;
+    assert(Math.abs(beat(4) - .15) < .02 && beat(6) < .03, 'The tremulant must beat 4 times a second');
     send({type: 'clear'});
     assert(Math.abs(swing(true, 0) - .15) < .02 && swing(true, 1) < .02 && swing(false, 0) < .02);
   }
