@@ -836,12 +836,15 @@ for(let id of ['ermSwellDb','ermPedalDb','ermLowDb'])$(id).oninput=ermBalanceApp
 $('ermBalanceReset').onclick=()=>{$('ermSwellDb').value=-2;$('ermPedalDb').value=12;$('ermLowDb').value=0;ermBalanceApply();};
 // The tremulant of a division: its level swings 5.5 times a second. Off until its gain is raised.
 function tremulantLfo(ch){if(voLfo[ch])return;let l=ctx.createOscillator(),a=ctx.createGain();l.frequency.value=5.5;a.gain.value=0;l.connect(a).connect(divisionBus(ch).gain);l.start();a.rate=l.frequency;voLfo[ch]=a;}
+// The volume. Pleno is played 4.4 dB lower, because full chords on so many stops would otherwise overload and distort.
+let plenoOn=false;
+const voLevel=()=>+$('voGain').value/100*(plenoOn?.6:1);
 // Auto Bass: while no pedal is down, the lowest key on the Great plays the pedal too, as far up as a pedalboard goes.
 function autoBassKey(held){
  let low=128;for(let k of held){let [ch,n]=k.split(':').map(Number);if(ch===4)return null;if(ch===2&&n<low)low=n;}
  return low<=65?'4:'+low:null;
 }
-function voInit(){audio();if(voBus)return;voBus=ctx.createGain();voBus.gain.value=+$('voGain').value/100;goRoute();for(let ch of [1,2,4]){let g=ctx.createGain(),trim=ctx.createGain(),eq=null;
+function voInit(){audio();if(voBus)return;voBus=ctx.createGain();voBus.gain.value=voLevel();goRoute();for(let ch of [1,2,4]){let g=ctx.createGain(),trim=ctx.createGain(),eq=null;
  g.connect(trim);
  if(ch===4){eq=ctx.createBiquadFilter();eq.type='lowshelf';eq.frequency.value=65;eq.gain.value=0;trim.connect(eq).connect(voBus);}else trim.connect(voBus);
  ermTrimNodes[ch]={g:trim,eq};voDiv[ch]=g;if(ch!==4)tremulantLfo(ch);}ermBalanceApply();initDcsTables();window.measureErm?.();}
@@ -1679,7 +1682,7 @@ $('goUse').onclick=async()=>{
 $('goBack').onclick=goReturn;
 $('goClear').onclick=()=>{goSilence();for(let b of $('goStops').querySelectorAll('button')){if(b.getAttribute('aria-pressed')==='true')b.click();}};
 
-function voReset(){window.aeClear?.();goSilence();voHeld.clear();for(let id of [...voSound.keys()])voRelease(id,true);if(voBus){voBus.gain.cancelScheduledValues(ctx.currentTime);voBus.gain.setValueAtTime(0,ctx.currentTime);voBus.gain.setTargetAtTime(+$('voGain').value/100,ctx.currentTime,.01);}voReport();}
+function voReset(){window.aeClear?.();goSilence();voHeld.clear();for(let id of [...voSound.keys()])voRelease(id,true);if(voBus){voBus.gain.cancelScheduledValues(ctx.currentTime);voBus.gain.setValueAtTime(0,ctx.currentTime);voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.01);}voReport();}
 function voReport(){$('voStatus').textContent=voHeld.size||voSound.size?voHeld.size+' keys · '+voSound.size+' pipes sounding':'Ready';}
 // Voice data, voicing point and options for one stop and key.
 function voVoice(st,n,base){
@@ -1694,7 +1697,7 @@ function voSet(st,on){st.on=on;st.check.checked=on;voReconcile();}
 function voSelect(st,full=$('voStops').parentElement.open){let sel=st.select;sel.replaceChildren();if(!st.entry)sel.append(new Option('Unassigned',''));for(let x of full?library:library.filter(x=>x===st.entry)){let o=document.createElement('option');o.value=x.id;o.textContent=x.path;sel.append(o);}if(st.entry&&!library.includes(st.entry)){let o=document.createElement('option');o.value='custom';o.textContent=st.entry.path;sel.append(o);sel.value='custom';}else if(st.entry)sel.value=st.entry.id;if(document.body.dataset.studioMode==='virtual')nameTile(st);}
 for(let ch of [4,2,1]){let col=document.createElement('div');let h=document.createElement('h3');h.textContent={4:'Pedal',2:'Great',1:'Swell'}[ch];col.append(h);for(let st of voStops.filter(x=>x.ch===ch)){let row=document.createElement('div');row.style.marginBottom='9px';let label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';st.check=check;check.onchange=()=>voSet(st,check.checked);label.append(check,document.createTextNode(' '+st.name));row.append(label);if(st.file){let sel=document.createElement('select');sel.style.width='100%';st.select=sel;voSelect(st);sel.onfocus=()=>voSelect(st,true);sel.onchange=()=>{let x=library.find(x=>x.id===sel.value);if(x){st.entry=x;st.cached=null;nameTile(st);}};row.append(sel);let edit=document.createElement('button');edit.textContent='Edit';edit.onclick=()=>choose(st.entry);let apply=document.createElement('button');apply.textContent='Apply edited voice';apply.onclick=()=>{st.entry={path:'Custom / '+st.name,data:to64(encode(words))};st.cached=null;voSelect(st);};row.append(edit,apply);}col.append(row);} $('voStops').append(col);}
 $('voStops').parentElement.addEventListener('toggle',()=>{for(let st of voStops)if(st.select)voSelect(st);});
-$('voEnable').onclick=()=>{if(voEnabled){voReset();voEnabled=false;}else{hpStop();voInit();stopAll();voEnabled=true;} $('voEnable').textContent=voEnabled?'Disable virtual organ':'Enable virtual organ';voReport();};$('voPanic').onclick=()=>{voReset();panic();};$('voClear').onclick=()=>{for(let st of voStops){st.on=false;st.check.checked=false;}voReconcile();};$('voGain').oninput=()=>{let v=+$('voGain').value;$('voGainText').textContent=v+'%';if(voBus)voBus.gain.setTargetAtTime(v/100,ctx.currentTime,.02);};
+$('voEnable').onclick=()=>{if(voEnabled){voReset();voEnabled=false;}else{hpStop();voInit();stopAll();voEnabled=true;} $('voEnable').textContent=voEnabled?'Disable virtual organ':'Enable virtual organ';voReport();};$('voPanic').onclick=()=>{voReset();panic();};$('voClear').onclick=()=>{for(let st of voStops){st.on=false;st.check.checked=false;}voReconcile();};$('voGain').oninput=()=>{let v=+$('voGain').value;$('voGainText').textContent=v+'%';if(voBus)voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.02);};
 $('voSave').onclick=()=>download(JSON.stringify({format:'Eminent virtual organ v1',gain:+$('voGain').value,ermBalance:{swell:+$('ermSwellDb').value,pedal:+$('ermPedalDb').value,low:+$('ermLowDb').value},stops:voStops.map(st=>({cc:st.cc,on:st.on,entry:st.entry?{path:st.entry.path,data:st.entry.data}:null}))},null,2),'Organ-Studio-setup.json','application/json');$('voLoad').onclick=()=>$('voFile').click();$('voFile').onchange=async()=>{try{let p=JSON.parse(await $('voFile').files[0].text());if(p.format!=='Eminent virtual organ v1'||!Array.isArray(p.stops))throw Error('Invalid setup');let updates=voStops.map(st=>{let x=p.stops.find(x=>x.cc===st.cc);if(!x||typeof x.on!=='boolean'||(st.file&&!x.entry))throw Error('Incomplete setup');if(st.file)decode(from64(x.entry.data));return [st,x];});voReset();for(let [st,x] of updates){st.on=x.on;st.check.checked=x.on;if(st.file){st.entry=x.entry;st.cached=null;voSelect(st);}}$('voGain').value=Math.max(0,Math.min(800,Number(p.gain)||0));$('voGain').oninput();if(p.ermBalance){for(let [key,id,min,max] of [['swell','ermSwellDb',-24,24],['pedal','ermPedalDb',-24,24],['low','ermLowDb',0,18]]){let v=Number(p.ermBalance[key]);if(Number.isFinite(v))$(id).value=Math.max(min,Math.min(max,v));}ermBalanceApply();}voReconcile();paintStops();voReport();}catch(e){status(e.message,true);}finally{$('voFile').value='';}};
 function voMidi(bytes){if(!voEnabled)return false;if((bytes[0]&240)===144&&bytes[2]){audio();setTimeout(()=>window.explainSilence?.((bytes[0]&15)+1),60);}if($('virtualSource')?.value==='ae')return window.aeMidi?.(bytes)??true;if(goActive){if((bytes[0]&255)===180&&window.routeVirtualPhysical){window.routeVirtualPhysical(bytes[1],bytes[2]>0);return true;}return goMidi(bytes);}let cmd=bytes[0]&240,ch=(bytes[0]&15)+1,n=bytes[1],val=bytes[2];if(cmd===176&&ch===5){if(window.routeVirtualPhysical)window.routeVirtualPhysical(n,val>0);else {let st=voStops.find(x=>x.cc===n);if(st)voSet(st,val>0);}return true;}if([1,2,4].includes(ch)){if(cmd===144&&val)voHeld.add(ch+':'+n);else if(cmd===128||cmd===144)voHeld.delete(ch+':'+n);else if(cmd===176&&[120,123].includes(n)){for(let k of [...voHeld])if(k.startsWith(ch+':'))voHeld.delete(k);}else return true;voReconcile();}return true;}
 window.addEventListener('blur',()=>{if(voEnabled&&hpTimer===null)voReset();});
@@ -2986,6 +2989,22 @@ const OrganStops=(()=>{
   return own?items.flatMap((x,j)=>key(x)===own?[j]:[]):[i];
  }
  const wholeName=name=>/\d/.test(name)?String(name).replace(/\s*\b(bass?|dis[ck]?k?ant|desc\w*|treble)\b/i,'').trim():name;
+ // Organo pleno: a full, clear sound instead of every stop at once. Each division gets one stop per pitch from 8' to 2', principals
+ // first, with one mixture and a trumpet; the Great and the pedal also a 16', the pedal a 16' reed. Celestes, solo reeds, cornets,
+ // thirds and fifths, doubled stops and 32' stay out, because they blur or colour the chord.
+ function pleno(items){
+  let out=new Set(),facts=items.map((x,i)=>({i,ch:x.ch,d:describe(x.name)}));
+  let add=x=>{if(x)for(let i of halves(items,x.i))out.add(i);return !!x;};
+  for(let ch of new Set(items.map(x=>x.ch))){
+   let own=facts.filter(x=>x.ch===ch),pedal=ch===4;
+   let find=(group,foot,kinds)=>own.find(x=>x.d.group===group&&x.d.kind!=='celeste'&&(!kinds||kinds.includes(x.d.kind))&&(foot===null||x.d.foot===foot));
+   for(let foot of pedal?[16,8,4]:ch===2?[16,8,4,2]:[8,4,2])add(find('principal',foot)||find('flute',foot)||foot===8&&find('string',foot));
+   add(find('mixture',null,['mixture'])||find('mixture',null,['scharf']));
+   if(pedal)add(find('reed',16,['posaune','trumpet'])||find('reed',16,['fagotto'])||find('reed',8,['trumpet','posaune']));
+   else add(find('reed',8,['trumpet'])||find('reed',8,['posaune']));
+  }
+  return out;
+ }
  // MIDI channels for the divisions of an organ: main manual 2, swell 1, pedal 4, then the others.
  function channels(names){
   let out=names.map(n=>/ped[ai]/i.test(plain(n))?4:0),free=()=>out.map((c,i)=>c?-1:i).filter(i=>i>=0);
@@ -3005,7 +3024,7 @@ const OrganStops=(()=>{
   if(m){let part=m[3]?({'2/3':'⅔','1/3':'⅓','3/5':'⅗','4/5':'⅘','1/2':'½','1/7':'⅐'})[m[3]+'/'+m[4]]||' '+m[3]+'/'+m[4]:'';t=m[1].trim()+' '+m[2]+part+'′';}
   return t+(variant?' ('+variant+')':'');
  }
- return {describe,similarity,word,chooseFiles,pairStops,voicesFor,halves,wholeName,channels,voiceName};
+ return {pleno,describe,similarity,word,chooseFiles,pairStops,voicesFor,halves,wholeName,channels,voiceName};
 })();
 
 </script><script>
@@ -3535,6 +3554,13 @@ function mappingItems(){
  }):[];
  return voStops.map(s=>({key:String(s.cc),name:s.name,ch:s.ch,get:()=>s.physicalCC??null,set:v=>{s.physicalCC=v;if(s.mapSelect)s.mapSelect.value=v??'';},base:!s.custom,cc:s.cc}));
 }
+// The stops and couplers of the Pleno button, as the combinations store them: the other manuals are coupled to the Great, and the Great to the pedal.
+window.plenoStops=()=>{
+ let items=mappingItems(),coupler=x=>x.coupler||Object.keys(couplerTablets).find(k=>source.value==='erm'&&couplerTablets[k]===x.cc);
+ let stops=items.filter(x=>!coupler(x)&&(source.value!=='erm'||voStops.some(s=>s.cc===x.cc&&s.entry))),chosen=OrganStops.pleno(stops),keys=stops.filter((x,i)=>chosen.has(i)).map(x=>x.key);
+ if(keys.length)for(let x of items)if(/^(2:(?!2$|4$)\d+|4:2)$/.test(coupler(x)||''))keys.push(x.key);
+ return source.value==='ae'?keys:keys.map(Number);
+};
 function mappingSignature(items){return JSON.stringify(items.filter(x=>!x.added).map(x=>[x.key,x.name,x.ch]));}
 function persistGo(){let key=source.value==='erm'?'':mapKey();if(key)try{localStorage.setItem(key,JSON.stringify(mappingItems().filter(x=>x.added||x.get()!==null).map(x=>[x.key,x.get()])));}catch(e){$('mapStatus').textContent='Browser storage unavailable; export assignments.';}}
 function refreshMapping(){
@@ -3684,7 +3710,7 @@ details>summary{padding:8px 0}
 .viewTabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
 .viewTabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:9px 14px}.viewTabs button[aria-selected=true]{border-color:var(--accent);font-weight:650}
 #pistons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
-#pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}#pistons .lit,#pistons #consoleHand[aria-pressed=true],#pistons [id^=intonation-][aria-pressed=true]{background:#ffd672;color:#231a13;border-color:#a4916c}
+#pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}#pistons .lit,#pistons #consolePleno[aria-pressed=true],#pistons #consoleHand[aria-pressed=true],#pistons [id^=intonation-][aria-pressed=true]{background:#ffd672;color:#231a13;border-color:#a4916c}
 #pistonNote{color:var(--muted);margin-left:6px}
 #organView{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}#organView[hidden]{display:none}#organView span{color:var(--muted);margin:0 6px}#organView button{padding:6px 11px}#organView [aria-pressed=true]{background:#1f2a2f;color:#fff;border-color:#1f2a2f}
 #organVoiceRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 16px}#organVoiceRows select{display:block;width:100%;margin-top:3px}#organVoiceRows .match{margin-left:6px}
@@ -3787,6 +3813,16 @@ const handButton=make('button',{id:'consoleHand',textContent:'HR',title:'Hand re
  if(recalled?.id!==registration.id())return cancelButton.click();
  registration.set(recalled.hand);recalled=null;paintButtons();say('');
 }});
+// Pleno works like a combination: HR, or pressing it again, goes back to the stops set by hand. Auto Bass stays as it is.
+const isBass=k=>source.value==='organ'?!!goItems()[k]?.autoBass:k===(source.value==='ae'?'control:bass':40);
+const plenoButton=make('button',{id:'consolePleno',textContent:'Pleno',title:'Organo pleno: a majestic full organ of principals, mixtures and trumpets, without the stops that blur it. Press again for your own stops.',onclick:()=>{
+ if(!registration.loaded()){note.textContent='Load an organ first.';return;}
+ let id=registration.id();if(recalled?.id===id&&recalled.piston==='pleno')return handButton.click();
+ let keys=window.plenoStops(),now=registration.get();
+ if(!keys.length)return say('This organ has no stops with a voice that suit a full organ.');
+ if(recalled?.id!==id)recalled={id,hand:now};
+ recalled.piston='pleno';registration.set([...keys,...now.filter(isBass)]);note.textContent='';say('');paintButtons();
+}});
 const intonationButtons=['ro','barok'].map(kind=>make('button',{id:'intonation-'+kind,textContent:{ro:'RO',barok:'Barok'}[kind],title:intonationNames[kind]+' intonation. Press again for the normal sound.',onclick:()=>{
  let off=window.intonation.now()===kind,count=window.intonation.set(off?'':kind);paintButtons();
  if(off)say('');
@@ -3797,10 +3833,12 @@ const intonationButtons=['ro','barok'].map(kind=>make('button',{id:'intonation-'
 function paintButtons(){
  let here=recalled?.id===registration.id()?recalled.piston:0;
  for(let b of pistons.querySelectorAll('[data-piston]'))b.classList.toggle('lit',+b.dataset.piston===here);
+ plenoButton.setAttribute('aria-pressed',String(here==='pleno'));
+ if(plenoOn!==(here==='pleno')){plenoOn=!plenoOn;if(voBus)voBus.gain.setTargetAtTime(voLevel(),ctx.currentTime,.05);}
  handButton.setAttribute('aria-pressed',String(!here));
  for(let b of intonationButtons)b.setAttribute('aria-pressed',String(b.id==='intonation-'+window.intonation.now()));
 }
-pistons.append(cancelButton,handButton,...intonationButtons,note);paintButtons();
+pistons.append(plenoButton,cancelButton,handButton,...intonationButtons,note);paintButtons();
 
 // ---- stops
 const empty=(kind,text,...buttons)=>forSource(make('div',{className:'consoleEmpty'},make('p',{textContent:text}),...buttons),kind);

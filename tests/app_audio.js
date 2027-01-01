@@ -223,6 +223,15 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   assert.strictEqual(player.voices.size, 0);
 }
 
+// Pleno draws one clear stop per pitch and leaves out celestes, solo reeds, mutations and 32' stops.
+{
+  const {pleno} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
+  const draw = (ch, ...names) => [...pleno(names.map(name => ({name, ch})))].map(i => names[i]).sort().join();
+  assert.strictEqual(draw(2, 'Bourdon 16', 'Principal 8', 'Flute 8', 'Octave 4', 'Flute 4', 'Fifteenth 2', 'Nazard 2 2/3', 'Cornet V', 'Mixture IV', 'Trumpet 8'), 'Bourdon 16,Fifteenth 2,Mixture IV,Octave 4,Principal 8,Trumpet 8');
+  assert.strictEqual(draw(3, 'Gedackt 8', 'Celeste 8', 'Cromorne 8', 'Flute 4', 'Tierce 1 3/5'), 'Flute 4,Gedackt 8');
+  assert.strictEqual(draw(4, 'Bombarde 32', 'Subbass 16', 'Octave 8', 'Trombone 16'), 'Octave 8,Subbass 16,Trombone 16');
+}
+
 // Auto Bass takes the lowest key of the Great, unless it is too high or a pedal is down.
 {
   const key = new Function(between('function autoBassKey', 'function voInit') + ';return autoBassKey;')();
