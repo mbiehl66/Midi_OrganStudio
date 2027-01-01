@@ -1,0 +1,9 @@
+MIDI Organ Studio
+Copyright © 2026–2027 Markus Biehl
+
+Parts of the Aeolus sound engine in MIDI_Organ_Studio_v052.html (pitch drift,
+placement of the pipes, reading of the pipe files and the chiff) follow the
+Aeolus plugin, https://github.com/Archie3d/aeolus_plugin
+Copyright © 2021 Arthur Benilov
+Copyright © 2003–2013 Fons Adriaensen
+The Aeolus plugin is licensed under the GNU General Public License, version 3.
