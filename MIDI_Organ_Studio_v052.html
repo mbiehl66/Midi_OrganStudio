@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 29</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 30</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -1203,11 +1203,18 @@ function goResolve(path,base=''){
  }
  return local;
 }
-function goImage(path){
- if(!path)return null;
- let f=goFiles.get(path);if(!f)return null;
- if(!goImageURLs.has(path))goImageURLs.set(path,URL.createObjectURL(f));
- return goImageURLs.get(path);
+const goImage=path=>goImageURLs.get(path)||null;
+// Get the stop pictures ready before the organ is drawn. Files from the launcher are not files of the browser, so they are read first.
+// An organ plays without its pictures, so one that cannot be read is left out.
+async function goLoadImages(organ){
+ let paths=new Set([...organ.stops,...organ.couplers||[]].flatMap(s=>[s.imageOff,s.imageOn]).filter(p=>goFiles.has(p)&&!goImageURLs.has(p)));
+ let files=goFiles,epoch=goEpoch;
+ await Promise.all([...paths].map(async path=>{
+  try{
+   let f=files.get(path),blob=f instanceof Blob?f:new Blob([await f.arrayBuffer()]);
+   if(epoch===goEpoch)goImageURLs.set(path,URL.createObjectURL(blob));
+  }catch(e){console.warn('Stop picture not loaded: '+path);}
+ }));
 }
 const goHeld=new Set(),goPlaying=new Map();
 function goPath(s){
@@ -2038,7 +2045,7 @@ async function goLoadFiles(files){
 $('goUse').onclick=async()=>{
  try{
   let file=goDefs[+$('goDefinition').value];if(!file)throw Error('Choose a definition first.');
-  let organ=await goDefinition(file);
+  let organ=await goDefinition(file);await goLoadImages(organ);
   if(goActive)goReturn();
   goBuilt=organ;goFile=file;goOrgan=window.fitSampled?.(organ)??organ;goActive=true;goSilence();voReset();voEnabled=true;goRoute();
   $('visualStops').hidden=true;$('goBack').hidden=false;$('goClear').hidden=false;

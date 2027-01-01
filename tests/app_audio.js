@@ -229,6 +229,17 @@ const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), 
   assert(level(short, 12800 + 1000) > .1); assert(short.slice(12800 + 4900).every(x => !x));
 }
 
+// Stop pictures load from files of the browser and from files of the launcher, and a broken one does not stop the organ.
+{
+  const images = new Function('goFiles', 'goImageURLs', 'goEpoch', 'console', between('const goImage=', 'const goHeld=') + 'return [goLoadImages,goImage];');
+  const served = {arrayBuffer: async () => new ArrayBuffer(4)}, broken = {arrayBuffer: async () => { throw Error('gone'); }};
+  const [load, image] = images(new Map([['a', new Blob(['x'])], ['b', served], ['c', broken]]), new Map(), 1, {warn() {}});
+  load({stops: [{imageOff: 'a', imageOn: 'b'}, {imageOff: 'c', imageOn: null}], couplers: [{imageOff: 'missing'}]}).then(() => {
+    assert(image('a') && image('b'));
+    assert.strictEqual(image('c'), null); assert.strictEqual(image('missing'), null); assert.strictEqual(image(null), null);
+  });
+}
+
 // Aeolus ranks keep the levels of their pipe models, and ranks far above the keyboard are played.
 {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]), context = {};
