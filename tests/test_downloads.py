@@ -150,6 +150,46 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(self.get(path, X_Organ_Token=token)[0], 200)
         self.assertEqual(self.get('/api/folder', {'type': 'sampled', 'path': str(self.root)})[0], 403)
 
+    def open(self, kind, chosen):
+        starts = []
+
+        def dialog(start, prompt, midi):
+            starts.append((start, midi))
+            if isinstance(chosen, Exception):
+                raise chosen
+            return chosen and str(chosen)
+        with mock.patch.object(organ_downloads, 'pick_folder', dialog):
+            status, body = self.get('/api/open', {'type': kind}, X_Organ_Token=self.studio.token)
+        return status, json.loads(body), starts[0] if starts else None
+
+    def test_each_kind_remembers_its_main_folder(self):
+        for kind in ('sampled', 'eminent', 'aeolus'):
+            organ = self.root / kind / 'One organ'
+            organ.mkdir(parents=True)
+            (organ / 'a.txt').write_text(kind)
+            status, found, _ = self.open(kind, organ)
+            self.assertEqual((status, found['name'], [f['path'] for f in found['files']]), (200, 'One organ', ['a.txt']))
+            self.assertEqual(self.get('/files/%s/a.txt' % found['id'], X_Organ_Token=self.studio.token)[1], kind.encode())
+        songs = self.root / 'songs'
+        songs.mkdir()
+        (songs / 'a.mid').write_bytes(b'MThd')
+        (songs / 'private.txt').write_text('no')
+        found = self.open('midi', songs / 'a.mid')[1]
+        self.assertEqual(found['files'], [{'path': 'a.mid', 'size': 4}])
+        for name, status in (('a.mid', 200), ('private.txt', 404)):
+            self.assertEqual(self.get('/files/%s/%s' % (found['id'], name), X_Organ_Token=self.studio.token)[0], status)
+        self.studio.downloads.__init__(self.root / 'settings.json')  # As after a restart.
+        for kind in ('sampled', 'eminent', 'aeolus'):
+            self.assertEqual(self.open(kind, None)[1:], ({'cancelled': True}, (self.root / kind, False)))
+        self.assertEqual(self.open('midi', None)[2], (songs, True))
+
+    def test_open_without_a_dialog_or_folder(self):
+        self.assertEqual(self.open('sampled', OSError('none'))[1], {'dialog': False})
+        self.assertEqual(self.open('other', None)[0], 400)
+        self.studio.downloads.main_folders['aeolus'] = str(self.root / 'unplugged' / 'Aeolus')
+        self.assertEqual(self.open('aeolus', None)[2], (self.root, False))
+        self.assertEqual(self.get('/api/open', {'type': 'midi'})[0], 403)
+
     def test_files_stay_inside_the_organ_folder(self):
         token = self.studio.token
         self.assertEqual(self.get('/files/%s/A%%20%%231.wav' % ITEM, X_Organ_Token=token)[1], b'sound')

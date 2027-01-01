@@ -48,6 +48,9 @@ CATALOG = [
          page='https://github.com/Archie3d/aeolus_plugin', licence='GNU GPL version 3.'),
 ]
 ITEMS = {item['id']: item for item in CATALOG}
+# What the page can open from the disk, with the title of the dialog.
+SOURCES = {'sampled': 'Choose the folder of a sampled organ', 'eminent': 'Choose the folder of Eminent voices',
+           'aeolus': 'Choose the folder of an Aeolus organ', 'midi': 'Choose a MIDI file'}
 MAX_UNPACKED = 20 * 1024 ** 3
 
 
@@ -164,17 +167,27 @@ def unpack(archive_path, dest, keep=None, check=lambda: None):
                 shutil.copyfileobj(source, out, 1 << 20)
 
 
-def pick_folder(start, prompt='Choose the download folder'):
-    """Show the system folder dialog. Returns None if cancelled; raises OSError if there is none."""
+def pick_folder(start, prompt='Choose the download folder', midi=False):
+    """Show the system dialog for a folder, or for a MIDI file. Returns None if cancelled; raises OSError if there is none."""
     if sys.platform == 'darwin':
-        script = 'on run argv\nactivate\nPOSIX path of (choose folder with prompt item 1 of argv default location POSIX file (item 2 of argv))\nend run'
+        what = 'file of type {"mid", "midi", "public.midi-audio"}' if midi else 'folder'
+        script = 'on run argv\nactivate\nPOSIX path of (choose ' + what + ' with prompt item 1 of argv default location POSIX file (item 2 of argv))\nend run'
         command = ['osascript', '-e', script, prompt, str(start)]
     elif sys.platform == 'win32':
         script = ('[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;'
                   '$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.SelectedPath=$env:ORGAN_START;$d.Description=$env:ORGAN_PROMPT;'
                   '$w=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};'
                   "if($d.ShowDialog($w) -eq 'OK'){$d.SelectedPath}")
+        if midi:
+            script = ('[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;'
+                      '$d=New-Object System.Windows.Forms.OpenFileDialog;$d.InitialDirectory=$env:ORGAN_START;$d.Title=$env:ORGAN_PROMPT;'
+                      "$d.Filter='MIDI files|*.mid;*.midi|All files|*.*';"
+                      '$w=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};'
+                      "if($d.ShowDialog($w) -eq 'OK'){$d.FileName}")
         command = ['powershell', '-NoProfile', '-STA', '-Command', script]
+    elif midi:
+        command = ['zenity', '--file-selection', '--title=' + prompt, '--filename=' + str(start) + '/',
+                   '--file-filter=MIDI files | *.mid *.midi *.MID *.MIDI', '--file-filter=All files | *']
     else:
         command = ['zenity', '--file-selection', '--directory', '--title=' + prompt, '--filename=' + str(start) + '/']
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -183,6 +196,14 @@ def pick_folder(start, prompt='Choose the download folder'):
     if sys.platform == 'darwin' and result.returncode and '-128' not in errors:  # -128 is the Cancel button.
         raise OSError(errors)
     return result.stdout.decode('utf-8', 'replace').strip() or None
+
+
+def existing(folder):
+    """The folder, or the nearest one above it that exists, for example while a disk is not connected."""
+    folder = Path(folder)
+    while not folder.is_dir() and folder != folder.parent:
+        folder = folder.parent
+    return folder
 
 
 class Downloads:
@@ -203,11 +224,14 @@ class Downloads:
                     if k in allowed and isinstance(v, str)}
         self.folders = {**{k: str(v) for k, v in FOLDERS.items()}, **paths('folders', FOLDERS)}
         self.installed = paths('installed', ITEMS)
+        self.main_folders = paths('main_folders', SOURCES)  # Where the next dialog of each kind starts.
+        self.opened = {}
 
     def save(self):
         self.settings.parent.mkdir(parents=True, exist_ok=True)
         part = self.settings.with_suffix('.tmp')
-        part.write_text(json.dumps({'folders': self.folders, 'installed': self.installed}, indent=2), encoding='utf-8')
+        part.write_text(json.dumps({'folders': self.folders, 'installed': self.installed,
+                                    'main_folders': self.main_folders}, indent=2), encoding='utf-8')
         part.replace(self.settings)
 
     def set_folder(self, kind, text):
@@ -226,19 +250,45 @@ class Downloads:
     def choose_folder(self, kind):
         if kind not in FOLDERS:
             raise ValueError('Unknown file type.')
-        start = Path(self.folders[kind])
-        while not start.is_dir() and start != start.parent:
-            start = start.parent
         try:
-            chosen = pick_folder(start)
+            chosen = pick_folder(existing(self.folders[kind]))
         except OSError:
             raise ValueError('No folder dialog is available. Type the folder path instead.')
         if chosen:
             self.set_folder(kind, chosen)
 
+    def open(self, kind):
+        """Let the user choose an organ folder or MIDI file, and remember the folder that holds it."""
+        if kind not in SOURCES:
+            raise ValueError('Unknown file type.')
+        midi = kind == 'midi'
+        start = existing(self.main_folders.get(kind) or self.folders.get(kind) or Path.home())
+        try:
+            chosen = pick_folder(start, SOURCES[kind], midi)
+        except OSError:
+            return {'dialog': False}  # The page then shows the dialog of the browser.
+        if not chosen:
+            return {'cancelled': True}
+        chosen = Path(chosen)
+        with self.lock:
+            self.main_folders[kind] = str(chosen.parent)
+            try:
+                self.save()
+            except OSError:
+                pass  # The organ can be played even if its folder cannot be remembered.
+            key = 'opened-%d' % len(self.opened)
+            # Of a MIDI file's folder only the file itself is served.
+            self.opened[key] = chosen
+        if midi:
+            files = [{'path': chosen.name, 'size': chosen.stat().st_size}]
+        else:
+            os.listdir(chosen)  # Say so if the system denies access; the search below would find nothing.
+            files = self.files(key)
+        return {'id': key, 'name': chosen.name, 'files': files}
+
     def path(self, key):
-        """Installed folder of an item, or None if it is missing."""
-        value = self.installed.get(key)
+        """Folder of an installed or opened organ, or None if it is missing."""
+        value = self.opened.get(key) or self.installed.get(key)
         return Path(value) if value and Path(value).is_dir() else None
 
     def state(self):
@@ -310,6 +360,9 @@ class Downloads:
                 for p in sorted(root.rglob('*')) if p.is_file() and not p.is_symlink()]
 
     def file(self, key, name):
+        opened = self.opened.get(key)
+        if opened and opened.is_file():
+            return opened if name == opened.name else None
         root = self.path(key)
         if not root:
             return None
