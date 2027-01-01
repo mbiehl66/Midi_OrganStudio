@@ -125,13 +125,90 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   }
   const curve = v => ({values: Array(11).fill(v)}), pipe = (volume, fn, levels) => ({fn, fd: 1, n_vol: curve(volume), h_lev: levels.map(curve)});
   const rms = t => Math.sqrt(t.reduce((s, x) => s + x * x, 0) / t.length);
-  const plan = context.AeImport.voice([pipe(-20, 1, [0, -6]), pipe(-30, 16, [0])], 48, 48000);
+  const plan = context.AeImport.voice([pipe(-20, 1, [0, -6]), pipe(-30, 16, [0])], 48, 48000, {variation: 0});
   assert.strictEqual(plan.ranks.length, 2);
   assert(Math.abs(plan.ranks[1].freq / plan.ranks[0].freq - 16) < 1e-6);
-  assert(Math.abs(rms(plan.ranks[0].a) - .1 * Math.sqrt((1 + 10 ** -.6) / 2)) < 1e-3);
-  assert(Math.abs(rms(plan.ranks[1].a) - 10 ** -1.5 / Math.SQRT2) < 1e-3);
-  const bright = context.AeImport.voice([pipe(-20, 1, [0, -6])], 48, 48000, {brightness: 6});
-  assert(Math.abs(rms(bright.ranks[0].a) - rms(plan.ranks[0].a)) < 1e-3, 'Brightness must not change the loudness');
+  assert(Math.abs(rms(plan.ranks[0].wave) - .1 * Math.sqrt((1 + 10 ** -.6) / 2)) < 1e-3);
+  assert(Math.abs(rms(plan.ranks[1].wave) - 10 ** -1.5 / Math.SQRT2) < 1e-3);
+  const bright = context.AeImport.voice([pipe(-20, 1, [0, -6])], 48, 48000, {brightness: 6, variation: 0});
+  assert(Math.abs(rms(bright.ranks[0].wave) - rms(plan.ranks[0].wave)) < 1e-3, 'Brightness must not change the loudness');
+
+  // Tones rise quickly, then settle; overtones lead the fundamental and shoot over, as in recorded pipes.
+  const slow = {...pipe(-20, 1, [0, -12]), n_ran: curve(.5), h_ran: [curve(3), curve(3)], n_ins: curve(2), n_dct: curve(.04)};
+  const [rank] = context.AeImport.voice([slow], 60, RATE, {variation: 0, onset: 4, kind: 'principal'}).ranks;
+  const part = (table, h) => table.reduce((s, v, i) => s + v * Math.sin(2 * Math.PI * h * i / table.length), 0) * 2 / table.length;
+  const gain = (h, i) => (rank.base[i] * part(rank.wave, h) + rank.layers.reduce((s, l) => s + l.curve[i] * part(l.wave, h), 0)) / part(rank.wave, h);
+  const last = rank.base.length - 1, reach = (h, level) => rank.base.findIndex((v, i) => gain(h, i) >= level) / last * rank.attack * 1000;
+  assert(Math.abs(reach(1, .5) - 70) < 10 && reach(1, .9) > 2 * reach(1, .5), 'A tone must rise quickly and then settle');
+  assert(reach(2, .5) < 45 && Math.max(...rank.base.map((v, i) => gain(2, i))) > 1.1, 'Overtones must lead');
+  assert(Math.abs(gain(1, 0)) < 1e-4 && Math.abs(gain(2, 0)) < 1e-4, 'A note must start gently');
+  // Unless slowed down, every pipe speaks promptly; only the largest need a wave or two to get going.
+  const half = (n, kind) => { const [q] = context.AeImport.voice([slow], n, RATE, {variation: 0, kind}).ranks; return q.base.findIndex(v => v >= .5) / (q.base.length - 1) * q.attack * 1000; };
+  for (const kind of ['principal', 'flute', 'string', 'reed']) assert(half(60, kind) < 21 && half(84, kind) < 14 && half(36, kind) < 30, kind + ' speaks too slowly');
+  assert(Math.abs(gain(1, last) - 1) < 1e-4 && Math.abs(gain(2, last) - 1) < 1e-4);
+
+  // A dull principal gets the overtones of a recorded pipe. A reed moves towards the
+  // recorded maximum between 250 and 1000 Hz: less fundamental, more above it, and not louder.
+  const overtone = (kind, h) => { const w = context.AeImport.voice([slow], 48, RATE, {variation: 0, kind}).ranks[0].wave; return 20 * Math.log10(Math.abs(part(w, h) / part(w, 1)) + 1e-9); };
+  assert(overtone('principal', 8) > -36 && overtone('principal', 8) < -28);
+  assert(overtone('reed', 4) > -6 && overtone('reed', 8) > -12 && overtone('reed', 8) < 2 && overtone('reed', 30) < -25);
+  const reed = variation => context.AeImport.voice([slow], 48, RATE, {variation, kind: 'reed'}).ranks[0];
+  assert(rms(reed(0).wave) < .1);
+  assert.strictEqual(reed(0).wander.length, 0);
+  assert.strictEqual(reed(1).wander.length, 2);
+  assert(rms(reed(1).wander[0]) < .1 * rms(reed(1).wave), 'A reed may only waver slightly');
+
+  // The stops differ in chiff, but far less than in the files.
+  assert(context.AeImport.puff(2.1) / context.AeImport.puff(.17) < 3 && context.AeImport.puff(0) === 0);
+
+  // Pipes differ a little from each other, and a pipe is the same each time it plays.
+  const tuned = (pipe, n = 60) => context.AeImport.voice([slow], n, RATE, {pipe}).ranks[0].freq;
+  assert.strictEqual(tuned('Great'), tuned('Great'));
+  assert.notStrictEqual(tuned('Great'), tuned('Swell'));
+  assert(Math.abs(1200 * Math.log2(tuned('Great') / tuned('Swell'))) < 12);
+
+  // The player reaches the level of the model, stands off centre, releases without a jump and drops the voice.
+  let Pipes;
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', '(' + context.AeImport.processor.toString() + ')();')(
+    class { constructor() { this.port = {}; } }, (name, c) => { Pipes = c; }, RATE);
+  const player = new Pipes(), send = data => player.port.onmessage({data}), run = blocks => {
+    const l = new Float32Array(blocks * 128), r = new Float32Array(blocks * 128);
+    for (let i = 0; i < blocks; i++) player.process([], [[l.subarray(i * 128, i * 128 + 128), r.subarray(i * 128, i * 128 + 128)]]);
+    return [l, r];
+  };
+  // A stop with an audible chiff sounds its breath at once and the tone just after it; others have no gap.
+  const ahead = (chiff, kind) => context.AeImport.voice([slow], 60, RATE, {chiff, variation: 0, kind}).ranks[0].lead;
+  assert(ahead(.7, 'flute') > .005 && ahead(.7, 'flute') < .02 && ahead(.5, 'flute') === 0 && ahead(1, 'reed') === 0);
+  // Chiff stops have a clearly stronger breath, also in the treble. The lowest pedal pipes and other stops do not.
+  const puffed = (chiff, n, kind = 'flute') => context.AeImport.voice([slow], n, RATE, {chiff, variation: 0, kind}).ranks[0].chiff / chiff;
+  assert(puffed(.68, 60) > 2.5 * puffed(.5, 60) && puffed(.68, 84) > 5 * puffed(.5, 84));
+  assert(Math.abs(puffed(.68, 24) / puffed(.5, 24) - 1) < .01 && Math.abs(puffed(.68, 60, 'reed') / puffed(.5, 60, 'reed') - 1) < .01);
+  // The breath at the start is a short, soft puff: what it adds is dark and gone within about a tenth of a second.
+  {
+    const note = chiff => { send({type: 'on', id: 9, plan: context.AeImport.voice([slow], 60, RATE, {chiff, variation: 0, kind: 'flute'})}); const [x] = run(150); send({type: 'clear'}); return x; };
+    const random = Math.random; let seed = 1;
+    Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const breath = (() => { const plan = context.AeImport.voice([slow], 60, RATE, {chiff: .6, variation: 0, kind: 'flute'}), [p] = plan.ranks; p.wave.fill(0); p.layers = []; send({type: 'on', id: 9, plan}); const [x] = run(150); send({type: 'clear'}); return x; })();
+    const tone = note(0);
+    Math.random = random;
+    const part = (from, to) => rms(breath.slice(from * RATE, to * RATE)), jumps = breath.map((v, i) => i ? v - breath[i - 1] : 0);
+    assert(part(0, .08) > rms(tone) * 1e-3 && part(0, .08) < rms(tone) * .05, 'The breath must stay far below the tone');
+    assert(part(0, .008) > part(0, .08) * .5, 'The breath must be there at once');
+    assert(part(.15, .2) < part(0, .08) * .1, 'The breath must not blow on');
+    assert(rms(jumps) < rms(breath) * .4, 'The breath must be dark, not a hiss');
+  }
+  send({type: 'on', id: 1, plan: context.AeImport.voice([slow], 40, RATE, {chiff: 1, variation: 0})});
+  run(400);
+  const [l, r] = run(200), step = x => x.reduce((m, v, i) => i ? Math.max(m, Math.abs(v - x[i - 1])) : 0, 0);
+  assert(Math.abs(Math.hypot(rms(l), rms(r)) - .1 * Math.sqrt((1 + 10 ** -1.2) / 2)) < 2e-3);
+  assert(rms(l) > 1.3 * rms(r), 'An even key stands on the left');
+  send({type: 'off', id: 1});
+  const [end] = run(100), quiet = Math.ceil(.11 * RATE);
+  assert(end.slice(quiet).every(v => Math.abs(v) < 1e-6), 'The sound must not linger after key-off');
+  assert(rms(end.slice(RATE * .06, RATE * .07)) < rms(l) * .15 && rms(end.slice(0, RATE * .01 | 0)) > rms(l) * .5, 'A pipe dies away, neither cut nor lingering');
+  assert(step(end) <= step(l) * 1.1, 'The release jumps');
+  assert(Math.abs(end[end.length - 1]) < 1e-6);
+  assert.strictEqual(player.voices.size, 0);
 }
 
 // Automatic balance: the K-weighted meter reads a known tone correctly and each division reaches its target.
