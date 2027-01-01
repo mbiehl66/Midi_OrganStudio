@@ -16,8 +16,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 BASE = Path.home() / 'MIDI Organ Studio'
-FOLDERS = {'eminent': BASE / 'Eminent voices', 'sampled': BASE / 'Sampled organs', 'aeolus': BASE / 'Aeolus',
-           'flac': BASE / 'FLAC'}
+FOLDERS = {'eminent': BASE / 'Eminent voices', 'sampled': BASE / 'Sampled organs', 'aeolus': BASE / 'Aeolus'}
 PALO = 'https://familjenpalo.se/sites/default/files/sampleset/packages/'
 PALO_PAGE = 'https://familjenpalo.se/vpo/download/'
 BY_SA = 'Creative Commons BY-SA 2.5 Sweden. Credit Lars Palo and share changes under the same licence.'
@@ -52,7 +51,7 @@ ITEMS = {item['id']: item for item in CATALOG}
 MAX_UNPACKED = 20 * 1024 ** 3
 
 
-class Cancelled(ValueError):
+class Cancelled(Exception):
     pass
 
 
@@ -165,22 +164,24 @@ def unpack(archive_path, dest, keep=None, check=lambda: None):
                 shutil.copyfileobj(source, out, 1 << 20)
 
 
-def pick_folder(start):
+def pick_folder(start, prompt='Choose the download folder'):
     """Show the system folder dialog. Returns None if cancelled; raises OSError if there is none."""
-    prompt = 'Choose the download folder'
     if sys.platform == 'darwin':
         script = 'on run argv\nactivate\nPOSIX path of (choose folder with prompt item 1 of argv default location POSIX file (item 2 of argv))\nend run'
         command = ['osascript', '-e', script, prompt, str(start)]
     elif sys.platform == 'win32':
         script = ('[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;'
-                  '$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.SelectedPath=$env:ORGAN_START;'
+                  '$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.SelectedPath=$env:ORGAN_START;$d.Description=$env:ORGAN_PROMPT;'
                   '$w=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};'
                   "if($d.ShowDialog($w) -eq 'OK'){$d.SelectedPath}")
         command = ['powershell', '-NoProfile', '-STA', '-Command', script]
     else:
         command = ['zenity', '--file-selection', '--directory', '--title=' + prompt, '--filename=' + str(start) + '/']
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            env={**os.environ, 'ORGAN_START': str(start)})
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            env={**os.environ, 'ORGAN_START': str(start), 'ORGAN_PROMPT': prompt})
+    errors = result.stderr.decode('utf-8', 'replace').strip()
+    if sys.platform == 'darwin' and result.returncode and '-128' not in errors:  # -128 is the Cancel button.
+        raise OSError(errors)
     return result.stdout.decode('utf-8', 'replace').strip() or None
 
 

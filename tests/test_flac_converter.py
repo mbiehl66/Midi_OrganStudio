@@ -1,11 +1,13 @@
 import hashlib
 import io
 import json
+import os
 import random
 import shutil
 import struct
 import subprocess
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -14,7 +16,6 @@ from unittest import mock
 import flac_converter
 import organ_downloads
 from flac_converter import MANIFEST, Converter
-from organ_downloads import Downloads
 from tools.convert_flac import wav_info
 
 
@@ -39,94 +40,101 @@ class Base(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.out = self.root / 'out'
-        downloads = Downloads(self.root / 'settings.json')
-        downloads.set_folder('flac', str(self.out))
-        self.converter = Converter(downloads, self.root / 'ffmpeg')
-        self.src = self.root / 'Organ'
-        (self.src / 'Flute').mkdir(parents=True)
-
-    def convert(self, source):
-        """Send a folder as the page does: WAV files last."""
-        self.converter.find()
-        names = [p.relative_to(source).as_posix() for p in source.rglob('*') if p.is_file()]
-        key = self.converter.begin(source.name, len(names))
-        for name in sorted(names, key=flac_converter.is_wav):
-            data = (source / name).read_bytes()
-            self.converter.receive(key, name, io.BytesIO(data), len(data))
-        self.converter.finish(key)
-        return self.converter.jobs[key]
+        self.converter = Converter(self.root / 'ffmpeg')
 
 
 @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg is not installed')
 class ConvertTests(Base):
-    def decode(self, path, codec):
-        return subprocess.run(['ffmpeg', '-v', 'error', '-i', str(path), '-f', codec[4:], '-c:a', codec, '-'],
-                              check=True, capture_output=True).stdout
+    def setUp(self):
+        super().setUp()
+        self.organ = self.root / 'Organ'
+        (self.organ / 'Flute').mkdir(parents=True)
 
-    def test_folder_becomes_a_lossless_copy(self):
+    def run_job(self, to):
+        job = self.converter.jobs[self.converter.start(to, self.organ)]
+        for _ in range(3000):
+            if not job['active']:
+                return job
+            time.sleep(.01)
+        self.fail('still running')
+
+    def files(self):
+        return {p.relative_to(self.organ).as_posix(): p.read_bytes() for p in self.organ.rglob('*') if p.is_file()}
+
+    def test_folder_is_replaced_and_restored_exactly(self):
         for bits, channels in ((8, 1), (16, 2), (24, 2)):
-            data, pcm = wav(bits, channels, loop=(100, 399), cues=(50, 420))
-            (self.src / 'Flute' / ('%d.WAV' % bits)).write_bytes(data)
-        (self.src / 'A.organ').write_text('[Organ]')
-        before = {p: p.read_bytes() for p in self.src.rglob('*') if p.is_file()}
-        job = self.convert(self.src)
-        self.assertEqual((job['message'], job['converted'], job['copied'], job['kept']), ('Ready', 3, 1, []))
-        copy = self.out / 'Organ FLAC'
-        self.assertEqual(sorted(p.relative_to(copy).as_posix() for p in copy.rglob('*') if p.is_file()),
-                         ['A.organ', 'Flute/16.flac', 'Flute/24.flac', 'Flute/8.flac', MANIFEST])
-        for bits, channels in ((8, 1), (16, 2), (24, 2)):
-            codec = 'pcm_u8' if bits == 8 else 'pcm_s%dle' % bits
-            self.assertEqual(self.decode(copy / 'Flute' / ('%d.flac' % bits), codec), wav(bits, channels)[1])
-        marks = json.loads((copy / MANIFEST).read_text())['loops']
-        self.assertEqual(marks['Flute/24.flac'], {'start': .1, 'end': .4, 'release': .42})
-        self.assertEqual({p: p.read_bytes() for p in before}, before)
-        again = self.convert(self.src)
-        self.assertEqual(Path(again['path']).name, 'Organ FLAC 2')
+            (self.organ / 'Flute' / ('%d.wav' % bits)).write_bytes(wav(bits, channels, loop=(100, 399), cues=(50, 420))[0])
+        plain = wav()[0]
+        (self.organ / 'CAPITALS.WAV').write_bytes(plain)
+        (self.organ / 'odd.wav').write_bytes(wav(8, 1, 501)[0] + chunk(b'LIST', b'INFOICMT' + b'a note'))
+        (self.organ / 'junk.wav').write_bytes(plain + b'xyz')  # Bytes after the last chunk.
+        (self.organ / 'short.wav').write_bytes(plain[:-7])  # Ends before its header says.
+        (self.organ / 'A.organ').write_text('Pipe001=Flute\\16.wav')
+        os.utime(str(self.organ / 'odd.wav'), (1e9, 1e9))
+        before = self.files()
+        job = self.run_job('flac')
+        self.assertEqual((job['message'], job['converted'], job['kept']), ('Ready', 7, []))
+        self.assertEqual(sorted(self.files()), ['A.organ', 'CAPITALS.FLAC', 'Flute/16.flac', 'Flute/24.flac', 'Flute/8.flac',
+                                                'junk.flac', 'odd.flac', 'short.flac'])
+        job = self.run_job('wav')
+        self.assertEqual((job['message'], job['converted'], job['kept']), ('Ready', 7, []))
+        self.assertEqual(self.files(), before)
+        self.assertEqual((self.organ / 'odd.wav').stat().st_mtime, 1e9)
 
-    def test_recordings_flac_cannot_hold_stay_wav(self):
-        files = {'float.wav': wav(32, fmt=3)[0], 'deep.wav': wav(32)[0], 'broken.wav': b'nonsense', 'same.wav': wav()[0]}
+    @unittest.skipUnless(shutil.which('flac'), 'flac is not installed')
+    def test_flac_program_restores_the_file_too(self):
+        data = wav(24, 2, loop=(100, 399), cues=(50, 420))[0]
+        (self.organ / 'a.wav').write_bytes(data)
+        self.run_job('flac')
+        subprocess.run(['flac', '-ds', '--keep-foreign-metadata', str(self.organ / 'a.flac')], check=True)
+        self.assertEqual((self.organ / 'a.wav').read_bytes(), data)
+
+    def test_files_that_cannot_be_converted_stay(self):
+        files = {'float.wav': wav(32, fmt=3)[0], 'deep.wav': wav(32)[0], 'broken.wav': b'nonsense', 'empty.wav': wav(frames=0)[0],
+                 'same.wav': wav()[0], 'same.flac': b'other'}
         for name, data in files.items():
-            (self.src / name).write_bytes(data)
-        (self.src / 'same.flac').write_bytes(b'other')
-        job = self.convert(self.src)
-        self.assertEqual((job['converted'], len(job['kept'])), (0, 4))
-        for name, data in files.items():
-            self.assertEqual((self.out / 'Organ FLAC' / name).read_bytes(), data)
-        self.assertEqual((self.out / 'Organ FLAC' / 'same.flac').read_bytes(), b'other')
+            (self.organ / name).write_bytes(data)
+        job = self.run_job('flac')
+        self.assertEqual((job['converted'], len(job['kept'])), (0, 5))
+        self.assertEqual(self.files(), files)
 
-    def test_files_sent_by_the_browser(self):
-        self.converter.find()
-        key = self.converter.begin('Organ', 3)
-        earlier = json.dumps({'format': 'Eminent FLAC loops v1', 'loops': {'old.flac': {'start': 1, 'end': 2}}}).encode()
-        for name, data in ((MANIFEST, earlier), ('x/A.organ', b'[Organ]'), ('x/a.wav', wav(loop=(100, 399))[0])):
-            self.converter.receive(key, name, io.BytesIO(data), len(data))
-        self.converter.finish(key)
-        copy = self.out / 'Organ FLAC'
-        self.assertEqual(sorted(json.loads((copy / MANIFEST).read_text())['loops']), ['old.flac', 'x/a.flac'])
-        self.assertEqual((copy / 'x/A.organ').read_bytes(), b'[Organ]')
-        self.assertEqual([p.name for p in self.out.iterdir()], ['Organ FLAC'])
+    def test_damaged_or_tagged_flac_stays(self):
+        for name in ('good', 'damaged', 'tagged'):
+            (self.organ / (name + '.wav')).write_bytes(wav(frames=20000)[0])
+        self.run_job('flac')
+        path = self.organ / 'damaged.flac'
+        data = bytearray(path.read_bytes())
+        data[len(data) // 2] ^= 255
+        path.write_bytes(data)
+        tagged = self.organ / 'tagged.flac'
+        subprocess.run(['ffmpeg', '-v', 'error', '-i', str(tagged), '-metadata', 'title=x', '-c', 'copy', str(self.root / 't.flac')], check=True)
+        shutil.copy(str(self.root / 't.flac'), str(tagged))
+        job = self.run_job('wav')
+        self.assertEqual(sorted(k.split(':')[0] for k in job['kept']), ['damaged.flac', 'tagged.flac'])
+        self.assertEqual(sorted(self.files()), ['damaged.flac', 'good.wav', 'tagged.flac'])
 
-    def test_problems_leave_nothing_behind(self):
-        self.converter.find()
-        key = self.converter.begin('Organ', 2)
-        self.converter.receive(key, 'a.organ', io.BytesIO(b'x'), 1)
-        for name in ('../a.wav', '/a.wav', 'x//a', ''):
+    def test_flac_from_elsewhere_gets_its_listed_markers(self):
+        data, pcm = wav()
+        (self.organ / 'a.wav').write_bytes(data)
+        subprocess.run(['ffmpeg', '-v', 'error', '-i', str(self.organ / 'a.wav'), str(self.organ / 'Flute/a.flac')], check=True)
+        (self.organ / 'a.wav').unlink()
+        (self.organ / MANIFEST).write_text(json.dumps({'loops': {'Flute/a.flac': {'start': .1, 'end': .4, 'release': .42}}}))
+        self.assertEqual(self.run_job('wav')['converted'], 1)
+        made = self.organ / 'Flute/a.wav'
+        self.assertEqual(wav_info(made), {'start': .1, 'end': .4, 'release': .42})
+        self.assertIn(pcm, made.read_bytes())
+
+    def test_a_failed_check_keeps_the_original(self):
+        data = wav()[0]
+        (self.organ / 'a.wav').write_bytes(data)
+        with mock.patch.object(flac_converter.filecmp, 'cmp', return_value=False):
+            self.assertEqual(len(self.run_job('flac')['kept']), 1)
+        self.assertEqual(self.files(), {'a.wav': data})
+
+    def test_whole_disk_and_home_are_refused(self):
+        for folder in (Path(self.organ.anchor), Path.home(), self.organ / 'missing'):
             with self.assertRaises(ValueError):
-                self.converter.receive(key, name, io.BytesIO(b'x'), 1)
-        with self.assertRaises(ValueError):
-            self.converter.finish(key)  # One file has not arrived.
-        cancelled = self.converter.begin('Organ', 2)
-        self.converter.cancel(cancelled)
-        with self.assertRaises(ValueError):
-            self.converter.receive(cancelled, 'a.wav', io.BytesIO(b'x'), 1)
-        short = self.converter.begin('Organ', 1)
-        with self.assertRaises(OSError):
-            self.converter.receive(short, 'a.wav', io.BytesIO(b'x'), 9)
-        self.assertEqual(list(self.out.iterdir()), [])
-        for name in ('', '..', 'a/b'):
-            with self.assertRaises(ValueError):
-                self.converter.begin(name)
+                self.converter.start('flac', folder)
 
 
 class InstallTests(Base):

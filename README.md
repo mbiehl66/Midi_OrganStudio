@@ -57,11 +57,14 @@ Rights stay with the publishers. Eminent's site states no licence for its voices
 
 #### FLAC converter
 
-Drop one or more folders on the page, and the app makes lossless FLAC copies of their WAV files, subfolders included. **Choose folder…** does the same from a dialog. If the browser asks whether to upload the files, press **Upload**: they stay on your computer. The page must come from the launcher (`http://127.0.0.1:8765/`); opened as a file it cannot convert.
+Drop an organ folder on **WAV to FLAC**, and every WAV file in it, subfolders included, is replaced by a smaller FLAC file with the same sound. All other files stay, so the folder remains a complete organ. **FLAC to WAV** turns it back.
 
-- The copy of `Organ` is `Organ FLAC` in the folder shown on the page (`~/MIDI Organ Studio/FLAC` at first). Originals are never changed. Other files are copied too, so the copy is complete.
-- Each FLAC file is decoded again and its audio compared with the original. WAV files that FLAC cannot hold without loss, such as floating-point recordings, stay WAV and are listed.
-- Loop and release markers go into `Organ-Studio-FLAC-loops.json`, which this app reads. Other programs do not.
+- A file is deleted only after its replacement is checked. Each new FLAC file is converted back and must equal the original WAV file byte for byte. FLAC files are checked against their own checksum.
+- The FLAC files hold everything that was in the WAV files, with loops and release markers, in the form that `flac --keep-foreign-metadata` uses.
+- Files that cannot be converted without loss stay as they are and are listed: 32-bit and floating-point WAV, WavPack files named `.wav` (they are already compressed), and FLAC files with tags or pictures.
+- This app plays an organ from either format, although its `.organ` file names WAV files. Other organ programs may not, so convert back for them.
+- Chrome and Edge ask whether the page may save changes to the folder. They do not allow whole system folders such as Documents, only folders inside them. Firefox cannot change a dropped folder: use **Choose folder…** there, which opens a dialog from the launcher.
+- The page must come from the launcher (`http://127.0.0.1:8765/`); opened as a file it cannot convert.
 - The app uses the ffmpeg on your computer. If there is none, the first conversion downloads one (20 to 70 MB) from the [imageio-ffmpeg](https://pypi.org/project/imageio-ffmpeg/) packages, checks its checksum and keeps it beside `settings.json`. ffmpeg is under the GPL.
 
 ### Virtual organ screen
