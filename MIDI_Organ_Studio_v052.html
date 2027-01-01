@@ -2992,7 +2992,7 @@ const OrganStops=(()=>{
  // Organo pleno: a full, clear sound instead of every stop at once. Each division gets one stop per pitch from 8' to 2', principals
  // first, with one mixture and a trumpet; the Great and the pedal also a 16', the pedal a 16' reed. Celestes, solo reeds, cornets,
  // thirds and fifths, doubled stops and 32' stay out, because they blur or colour the chord.
- function pleno(items){
+ describe.pleno=function(items){
   let out=new Set(),facts=items.map((x,i)=>({i,ch:x.ch,d:describe(x.name)}));
   let add=x=>{if(x)for(let i of halves(items,x.i))out.add(i);return !!x;};
   for(let ch of new Set(items.map(x=>x.ch))){
@@ -3004,7 +3004,7 @@ const OrganStops=(()=>{
    else add(find('reed',8,['trumpet'])||find('reed',8,['posaune']));
   }
   return out;
- }
+ };
  // MIDI channels for the divisions of an organ: main manual 2, swell 1, pedal 4, then the others.
  function channels(names){
   let out=names.map(n=>/ped[ai]/i.test(plain(n))?4:0),free=()=>out.map((c,i)=>c?-1:i).filter(i=>i>=0);
@@ -3024,7 +3024,7 @@ const OrganStops=(()=>{
   if(m){let part=m[3]?({'2/3':'⅔','1/3':'⅓','3/5':'⅗','4/5':'⅘','1/2':'½','1/7':'⅐'})[m[3]+'/'+m[4]]||' '+m[3]+'/'+m[4]:'';t=m[1].trim()+' '+m[2]+part+'′';}
   return t+(variant?' ('+variant+')':'');
  }
- return {pleno,describe,similarity,word,chooseFiles,pairStops,voicesFor,halves,wholeName,channels,voiceName};
+ return {describe,similarity,word,chooseFiles,pairStops,voicesFor,halves,wholeName,channels,voiceName};
 })();
 
 </script><script>
@@ -3557,7 +3557,7 @@ function mappingItems(){
 // The stops and couplers of the Pleno button, as the combinations store them: the other manuals are coupled to the Great, and the Great to the pedal.
 window.plenoStops=()=>{
  let items=mappingItems(),coupler=x=>x.coupler||Object.keys(couplerTablets).find(k=>source.value==='erm'&&couplerTablets[k]===x.cc);
- let stops=items.filter(x=>!coupler(x)&&(source.value!=='erm'||voStops.some(s=>s.cc===x.cc&&s.entry))),chosen=OrganStops.pleno(stops),keys=stops.filter((x,i)=>chosen.has(i)).map(x=>x.key);
+ let stops=items.filter(x=>!coupler(x)&&(source.value!=='erm'||voStops.some(s=>s.cc===x.cc&&s.entry))),chosen=OrganStops.describe.pleno(stops),keys=stops.filter((x,i)=>chosen.has(i)).map(x=>x.key);
  if(keys.length)for(let x of items)if(/^(2:(?!2$|4$)\d+|4:2)$/.test(coupler(x)||''))keys.push(x.key);
  return source.value==='ae'?keys:keys.map(Number);
 };
