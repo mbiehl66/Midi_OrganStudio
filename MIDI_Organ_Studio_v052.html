@@ -595,7 +595,8 @@ function recordMidi(direction,device,bytes){
  logVersion++;logs.push(entry);if(logs.length>110000)logs.splice(0,10000);
  let key=direction+'|'+entry.port+'|'+entry.hex,times=(sniffOnce.get(key)?.times||0)+1;
  sniffOnce.delete(key);sniffOnce.set(key,{entry,times}); // The latest comes last.
- if(sniffOnce.size>5000)sniffOnce.delete(sniffOnce.keys().next().value);
+ // In blocks, because Firefox is about 100 times slower when the oldest are dropped one by one.
+ if(sniffOnce.size>6000)for(let old of [...sniffOnce.keys()].slice(0,1000))sniffOnce.delete(old);
 }
 // A message in plain words: its type for the filter, its channel (0 if it has none) and its meaning.
 function describeMidi(b){
