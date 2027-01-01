@@ -15,7 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test
-        run: cd app && cargo test --locked
+        # The optimized build, as in the app. A debug build stops on Intel: coremidi 0.9.2 reads MIDI packets there from addresses
+        # that are not aligned. Intel processors allow that, but the extra checks of a debug build do not.
+        run: cd app && cargo test --release --locked
       - name: Build
         run: app/build-mac.sh --universal
       - name: Start the app and play a pipe in it
