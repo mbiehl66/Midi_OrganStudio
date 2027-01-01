@@ -3358,6 +3358,7 @@ function startMatch(pool,least){
  $('ermCollection').parentElement.hidden=dirs.size<2;
  matchVoices('',least);
 }
+window.loadVoiceFiles=loadVoiceFiles;
 async function loadVoiceFiles(files,folder){
  let status=$('ermImportStatus'),pool=[],bad=0,unread=0,known=new Map(library.map(x=>[x.path,x]));
  files=[...files].filter(f=>/\.erm$/i.test(f.name)&&!f.name.startsWith('._'));
@@ -3871,17 +3872,36 @@ for(let box of types){
  input.onchange=()=>act('folder',{type,path:input.value});
  box.querySelector('.downloadFolder').append(label,input,button('Choose…',()=>act('choose',{type})));
 }
-// Read an installed file through the launcher only when the app needs it.
-async function remoteFiles(id){
- return (await api('files?id='+encodeURIComponent(id))).map(f=>{
+// Read a file through the launcher only when the app needs it.
+const remoteFiles=async id=>servedFiles(id,id,await api('files?id='+encodeURIComponent(id)));
+function servedFiles(id,folder,files){
+ return files.map(f=>{
   let get=async()=>{
    let r=await fetch('/files/'+id+'/'+f.path.split('/').map(encodeURIComponent).join('/'),{headers});
    if(!r.ok)throw Error('Could not read '+f.path);return r;
   };
-  return {name:f.path.split('/').pop(),webkitRelativePath:id+'/'+f.path,size:f.size,
+  return {name:f.path.split('/').pop(),webkitRelativePath:folder+'/'+f.path,size:f.size,
    text:async()=>(await get()).text(),arrayBuffer:async()=>(await get()).arrayBuffer()};
  });
 }
+// Organ folders and MIDI files open in a dialog of the launcher, which starts in the folder used last for that kind.
+// A browser does not let the page choose where its own dialog starts. It is used only if the launcher cannot show one.
+let browserDialog=false;
+window.openFromDisk=async(kind,input,pick,status,load)=>{
+ if(browserDialog){input.click();return;}
+ if(pick.disabled)return;
+ pick.disabled=true;
+ try{
+  let found=await api('open',{type:kind});
+  if(found.dialog===false){browserDialog=true;input.click();}
+  else if(!found.cancelled)await load(servedFiles(found.id,found.name,found.files));
+ }catch(e){$(status).textContent=e.message;}
+ finally{pick.disabled=false;}
+};
+const fromDisk=(kind,pick,input,status,load)=>{$(pick).onclick=()=>window.openFromDisk(kind,$(input),$(pick),status,load);};
+fromDisk('sampled','goBrowse','goFolder','goStatus',files=>{if(!files.length)throw Error('This folder is empty.');return goLoadFiles(files);});
+fromDisk('eminent','ermFolderPick','ermFolder','ermImportStatus',files=>window.loadVoiceFiles(files,true));
+fromDisk('aeolus','aePickFolder','aeFolder','aeLoadStatus',async files=>{$('aeLoadStatus').textContent='Loading…';if(await window.aeLoadFiles(files))window.showOrganView?.('console');});
 async function use(item){
  try{
   if(item.type==='eminent'){location.reload();return;}
@@ -4317,6 +4337,12 @@ const files=make('div',{id:'playerFiles'},make('label',{},'MIDI file ',$('hpFile
 let destination=labelOf('playerDestination');destination.firstChild.nodeValue='Play on ';
 for(let p of player.querySelectorAll(':scope>p'))if(!p.id&&!p.querySelector('[id]'))p.remove();
 player.querySelector('h2').after(files,$('hpStatus'),transport,$('hpSeek'),destination);
+if(window.openFromDisk){ // With the launcher, a button whose dialog starts in the folder of the last MIDI file.
+ const input=$('hpFile'),name=make('span',{id:'hpFileName'}),pick=make('button',{id:'hpBrowse',textContent:'Choose MIDI file…'});
+ pick.onclick=()=>window.openFromDisk('midi',input,pick,'hpStatus',async([file])=>{hpLoad(await file.arrayBuffer(),file.name);name.textContent=file.name;$('hpStatus').textContent='';});
+ input.addEventListener('change',()=>{name.textContent=input.files[0]?.name||'';});
+ input.hidden=true;input.parentElement.replaceWith(make('div',{},pick,' ',name,input));
+}
 $('hpSeek').setAttribute('aria-label','Position');$('hpPlay').className='primary';$('hpStop').textContent='Stop';
 $('playerDestination').addEventListener('change',drawKeys);
 
