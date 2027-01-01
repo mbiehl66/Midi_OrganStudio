@@ -12,7 +12,7 @@ Requirements: Python 3 (standard library only; Python 3.8+ recommended), and a W
 - Windows: double-click `Launch Organ Studio.bat`, or run `py -3 launch.py`.
 - Linux: run `python3 launch.py`.
 
-The launcher opens http://127.0.0.1:8765/. If the default browser lacks Web MIDI, copy the address into a supported browser. Grant MIDI permission when prompted. Keep the terminal running; Ctrl+C stops the server. If port 8765 is occupied, use `python3 launch.py --port 0` (on Windows use `py -3`) and open the printed address. A separate installer is unnecessary for this browser application.
+At every start a window lists the browsers on your computer. Choose one and press **Open**; your last choice is already selected. Safari is not listed because it has no MIDI. **Cancel** opens nothing and leaves the app running at http://127.0.0.1:8765/. If the window cannot be shown (on Linux it needs `zenity`), the default browser opens. `--no-browser` skips the window. Grant MIDI permission when prompted. Keep the terminal running; Ctrl+C stops the server. If port 8765 is occupied, use `python3 launch.py --port 0` (on Windows use `py -3`) and open the printed address. A separate installer is unnecessary for this browser application.
 
 ### MIDI permission
 
