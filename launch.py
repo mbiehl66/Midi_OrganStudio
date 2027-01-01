@@ -7,12 +7,13 @@ import re
 import secrets
 import shutil
 import sys
-import webbrowser
+import threading
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from browser_choice import open_app
 from flac_converter import Converter
 from organ_downloads import Downloads
 
@@ -203,7 +204,8 @@ def serve(studio, port, open_browser):
         print('Use a Web MIDI-capable browser (Chromium/Chrome or Firefox). Ctrl+C stops the server.', flush=True)
         print('Switch the organ or MIDI interface on before opening the browser. In Firefox, tick "Remember this decision" when it asks about MIDI.', flush=True)
         if open_browser:
-            webbrowser.open(url)
+            # In a thread, so that the app already answers while the window is open.
+            threading.Thread(target=open_app, args=(url, SETTINGS.parent / 'browser.txt'), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -214,7 +216,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--library', type=Path, help='Official Register ZIP or extracted ERM directory')
     p.add_argument('--port', type=int, default=8765, help='Loopback port; use 0 for an available port')
-    p.add_argument('--no-browser', action='store_true')
+    p.add_argument('--no-browser', action='store_true', help='Start without asking for a browser or opening one')
     args = p.parse_args()
     source = args.library or Downloads(SETTINGS).path('eminent-register') or (DEFAULT if DEFAULT.is_dir() else None)
     if source is not None:
