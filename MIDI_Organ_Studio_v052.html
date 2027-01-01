@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 31</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 32</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -907,6 +907,7 @@ function monitorMidi(){
    It keeps an answer only if "Remember" is ticked, separately for standard MIDI and SysEx and for each address. */
 const isFirefox=/Firefox\//.test(navigator.userAgent);
 async function midiPermission(sysex){
+ if(window.organNative)return sysex?'prompt':'granted'; // The application asks nobody.
  try{return (await navigator.permissions.query({name:'midi',sysex})).state;}catch(e){return '';}
 }
 function midiHelp(title,steps=[],retry=true,details=''){
@@ -1093,6 +1094,7 @@ function ermBalanceApply(){
   if(nodes.eq)nodes.eq.gain.setTargetAtTime(enabled?+$('ermLowDb').value:0,ctx.currentTime,.025);
  }
  for(let [ch,g] of goDivisions)g.gain.setTargetAtTime(Balance.gain(ch),goCtx.currentTime,.025);
+ goNativeMix();
 }
 for(let id of ['ermSwellDb','ermPedalDb','ermLowDb'])$(id).oninput=ermBalanceApply;
 $('ermBalanceReset').onclick=()=>{$('ermSwellDb').value=-2;$('ermPedalDb').value=12;$('ermLowDb').value=0;ermBalanceApply();};
@@ -1122,6 +1124,8 @@ let goBuilt=null,goFile=null;let goActive=false,goFiles=new Map(),goDefs=[],goOr
 let goPackageRoots=[],goImageURLs=new Map();
 // Sampled organs have an audio output of their own, because a browser fixes the length of the sound buffer when it opens one.
 // The Eminent voices need the shortest, for a quick response. A full organ of recordings needs a reserve, or it drops out.
+// In the application (folder app) the recordings are played by its own program instead, and the page only tells it the settings.
+const organNative=window.organNative||null;
 let goCtx=null,goBus=null,goOutput=null,goMeter=null,goRoom=null,goLimiter=null,goMeterData=null;
 const goDivisions=new Map(),goLfo=new Map();
 function goAudio(){
@@ -1141,11 +1145,21 @@ function goAudio(){
  toneFilters().connect(goOutput).connect(goMeter).connect(goRoom).connect(goLimiter).connect(guard).connect(goCtx.destination);
  return goCtx;
 }
+// The settings of the sampled organ for the application, as goAudio and its divisions have them for a browser.
+function goNativeMix(){
+ if(!organNative)return;
+ let db=v=>10**(v/20),on=goActive?(goOrgan?.couplers||[]).filter(c=>c.tremulant&&c.on):[],[low,high]=goTone(),divisions=[];
+ for(let [ch,i] of goOutputs){let t=on.find(c=>c.from===ch);divisions[i]??={gain:Balance.gain(ch),depth:t?t.depth/200:0,hz:(t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ};}
+ organNative.post({type:'mix',volume:voLevel(),trim:db(Number($('goTrimDb').value)),low,high,divisions});
+}
+// Recordings are decoded at the rate at which they will be played.
+let goNativeDecoder=null;
+const goDecoder=()=>organNative?goNativeDecoder||=new OfflineAudioContext(2,1,organNative.rate):goAudio();
 function goDivision(ch){
  if(!goDivisions.has(ch)){let g=goCtx.createGain();g.gain.value=Balance.gain(ch);g.connect(goBus);goDivisions.set(ch,g);}
  return goDivisions.get(ch);
 }
-function setVolume(time){for(let bus of [voBus,goBus])bus?.gain.setTargetAtTime(voLevel(),bus.context.currentTime,time);}
+function setVolume(time){for(let bus of [voBus,goBus])bus?.gain.setTargetAtTime(voLevel(),bus.context.currentTime,time);goNativeMix();}
 // Room for the loudest chord so far. Without it the limiter would push down everything that sounds at each full chord and let it
 // come back afterwards, which is heard as an interruption. The level goes down once and stays, until the volume is changed.
 let goRoomDb=0;
@@ -1153,7 +1167,7 @@ function goMakeRoom(peak){
  let need=Math.min(40,20*Math.log10(Math.max(peak,1e-6))+4);if(need<=goRoomDb+.1)return;
  goRoomDb=need;goRoom.gain.setTargetAtTime(10**(-goRoomDb/20),goCtx.currentTime,.03);
 }
-function goResetRoom(){goRoomDb=0;goRoom?.gain.setTargetAtTime(1,goCtx.currentTime,.05);}
+function goResetRoom(){organNative?.post({type:'room'});goRoomDb=0;goRoom?.gain.setTargetAtTime(1,goCtx.currentTime,.05);}
 // Count dropouts. Chrome reports them. Elsewhere the clock of the sound falls behind the clock of the computer by each one.
 let goDropouts=0,goDropoutStart=null,goLag=null;
 function goWatch(now=performance.now()){
@@ -1194,8 +1208,9 @@ function toneFilters(){
  toneIn=goCtx.createBiquadFilter();toneIn.type='lowshelf';toneIn.frequency.value=250;toneOut=goCtx.createBiquadFilter();toneOut.type='highshelf';toneOut.frequency.value=2200;
  goBus.connect(toneIn).connect(toneOut);setTone();return toneOut;
 }
+const goTone=()=>({ro:[1.5,-6],barok:[-1,4]})[window.intonation?.now()]||[0,0];
 function setTone(){
- if(!toneIn)return;let [low,high]=({ro:[1.5,-6],barok:[-1,4]})[window.intonation?.now()]||[0,0];
+ goNativeMix();if(!toneIn)return;let [low,high]=goTone();
  toneIn.gain.setTargetAtTime(low,goCtx.currentTime,.03);toneOut.gain.setTargetAtTime(high,goCtx.currentTime,.03);
 }
 function goRoute(){
@@ -1203,23 +1218,31 @@ function goRoute(){
  if(!voBus||!ctx)return;
  voBus.disconnect();
  if(!goActive){voBus.connect(master);goCtx?.suspend().catch(()=>{});return;}
+ if(organNative){organNative.post({type:'opened'});organNative.post({type:'buffer',long:playSetting('soundBuffer')==='safe'});return;}
  goAudio().resume().catch(()=>{});goResetRoom();goDropouts=0;goDropoutStart=null;
 }
+function goShowLevel(peak,room,text){
+ if($('goLatency').textContent!==text)$('goLatency').textContent=text;
+ $('goLevel').textContent='Sample peak · '+(peak>0.00001?(20*Math.log10(peak)).toFixed(1)+' dB':'no signal')+(room>.5?' · level lowered by '+room.toFixed(1)+' dB to leave room for full chords':'');
+}
 function goUpdateLevel(){
+ if(goActive&&organNative){
+  let s=organNative.status;if(!s)return;
+  goShowLevel(s.peak,s.room,s.error?'No sound output: '+s.error:s.device+' · sound buffer '+(s.buffer*1000).toFixed(1)+' ms · '+s.voices+' pipes · dropouts since this organ was opened: '+s.dropouts);return;
+ }
  if(!goActive||!goMeter)return;
  goWatch();
  let ms=v=>Number.isFinite(v)?(v*1000).toFixed(1)+' ms':'unavailable';
  let latency='Sound buffer '+ms(goCtx.baseLatency)+' · output '+ms(goCtx.outputLatency)+' · dropouts since this organ was opened: '+goDropouts;
- if($('goLatency').textContent!==latency)$('goLatency').textContent=latency;
  goMeter.getFloatTimeDomainData(goMeterData);
  let peak=0;for(let v of goMeterData)peak=Math.max(peak,Math.abs(v));
- goMakeRoom(peak);
- $('goLevel').textContent='Sample peak · '+(peak>0.00001?(20*Math.log10(peak)).toFixed(1)+' dB':'no signal')+(goRoomDb>.5?' · level lowered by '+goRoomDb.toFixed(1)+' dB to leave room for full chords':'');
+ goMakeRoom(peak);goShowLevel(peak,goRoomDb,latency);
 }
 $('goTrimDb').oninput=()=>{
  let db=Number($('goTrimDb').value);
  $('goTrimText').textContent=(db>0?'+':'')+db+' dB';
- if(goOutput){goOutput.gain.setTargetAtTime(10**(db/20),goCtx.currentTime,.025);goResetRoom();}
+ if(goOutput){goOutput.gain.setTargetAtTime(10**(db/20),goCtx.currentTime,.025);}
+ goResetRoom();goNativeMix();
 };
 
 let goFlacLoops=new Map(),goFlacReleases=new Map();
@@ -1389,10 +1412,11 @@ function makeSampleSound({channels,rate,loop,mark,tail,cents,smooth,hz}){
 let goEngine=null,goEngineStarting=null;
 const goOutputs=new Map(),GO_OUTPUTS=8; // Each division has its own output, for its balance and tremulant.
 function goStartEngine(){
+ if(organNative)return goEngineStarting||=Promise.resolve(goEngine={port:{postMessage:m=>organNative.post(m)}});
  return goEngineStarting||=startSoundEngine('sample-organ','('+sampleOrganProcessor+')();',GO_OUTPUTS,goAudio()).then(node=>goEngine=node);
 }
 function goOutputOf(ch){
- if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(goDivision(ch),i);}
+ if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(organNative)goNativeMix();else if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(goDivision(ch),i);}
  return goOutputs.get(ch);
 }
 function goSilence(){goHeld.clear();goPlaying.clear();goEngine?.port.postMessage({type:'silence'});}
@@ -1660,7 +1684,7 @@ async function goDecode(path){
  let head=goFlacHead(raw)||raw,loop=goLoopInfo(head)||goFlacLoops.get(actual)||null;
  let mark=goReleaseMark(head,loop?.end||0)??goFlacReleases.get(actual)??null;
  if(mark<(loop?.end||0))mark=null;
- let buffer=await goAudio().decodeAudioData(raw);
+ let buffer=await goDecoder().decodeAudioData(raw);
  if(mark!==null&&mark>buffer.duration-.05)mark=null;
  if(loop&&(loop.end>buffer.duration||loop.start>=loop.end))loop=null;
  return {buffer,loop,mark};
@@ -1679,7 +1703,7 @@ function goLoadSound(key,{ref,pipe,hz}){
    let sound=await sampleWork('sound',{channels:data(d.buffer),rate:d.buffer.sampleRate,loop:d.loop,mark:pipe.ownRelease?d.mark:null,
     tail:tail?{channels:data(tail.buffer),from:tail.mark||0}:null,cents:goCents(ref,pipe),smooth:$('goSmooth').checked,hz});
    if(epoch!==goEpoch||goSounds.get(key)!==entry)return;
-   entry.bytes=sound.data.byteLength;goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
+   entry.bytes=sound.data.byteLength;await goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
   })();
   goSounds.set(key,entry);
   entry.promise.catch(()=>{if(goSounds.get(key)===entry)goSounds.delete(key);});
@@ -1937,7 +1961,7 @@ function goFreeMemory(){
 function goTremulants(){
  let set=(a,t,depth)=>{let now=a.context.currentTime;a.rate.setTargetAtTime((t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ,now,.05);a.gain.setTargetAtTime(depth,now,.15);};
  for(let ch of Object.keys(voLfo).map(Number))set(voLfo[ch],null,!goActive&&voEnabled&&voState(ch===1?75:ch===2?60:-1)?.15:0);
- if(!goCtx)return;
+ goNativeMix();if(!goCtx)return;
  let on=goActive?(goOrgan.couplers||[]).filter(c=>c.tremulant&&c.on):[];for(let t of on)if(!goLfo.has(t.from))goLfo.set(t.from,makeTremulant(goDivision(t.from)));
  for(let [ch,a] of goLfo){let t=on.find(c=>c.from===ch);set(a,t,t?t.depth/200:0);}
 }
@@ -4741,8 +4765,9 @@ function showRoom(){$('voRoomText').textContent=+$('voRoom').value?$('voRoom').v
 $('voRoom').oninput=()=>{showRoom();updateRoom();};showRoom();
 let bufferAtStart=$('soundBuffer').value;
 function showDelay(){
- let c=goActive?goCtx:ctx,ms=c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0;
- delayInfo.textContent=(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+($('soundBuffer').value!==bufferAtStart?'Reload the page to use the new sound buffer.':'');
+ let c=goActive&&goCtx||ctx,ms=goActive&&organNative?Math.round((organNative.status?.buffer||0)*1000):c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0;
+ organNative?.post({type:'buffer',long:$('soundBuffer').value==='safe'});
+ delayInfo.textContent=(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+(!(goActive&&organNative)&&$('soundBuffer').value!==bufferAtStart?'Reload the page to use the new sound buffer.':'');
 }
 setInterval(()=>{if(studioMode==='virtual'&&!views.mix.hidden)showDelay();},1000);
 

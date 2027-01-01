@@ -122,6 +122,16 @@ The complete browser application source is [MIDI_Organ_Studio_v052.html](MIDI_Or
 
 JavaScript syntax, audio-table and local HTTP/ERM loading tests pass, and the app has been started and played with simulated MIDI in headless Chromium. Physical MIDI, audio, macOS/Windows launcher execution and compatibility with older browser versions remain to be verified. No hardware ERM programming is implemented.
 
+## Mac app (in development)
+
+The folder `app` holds a version that needs no browser. It has the same interface in a window of its own, and a program in Rust behind it:
+
+- **MIDI** goes straight to the Mac, in both directions. No permission is asked, and devices may be plugged in later.
+- **Sampled organs** are played by the program itself, with a sound buffer of about 5 ms. The page still loads and prepares the recordings.
+- Eminent and Aeolus voices are still made by the page, as in a browser.
+
+To build it on a Mac, install [Rust](https://rustup.rs) and the Xcode command line tools, and run `app/build-mac.sh`. Python 3 is still needed, for the downloads and the FLAC converter. The app is not signed by Apple, so at the first start click **Open Anyway** in System Settings under Privacy & Security. It keeps its own settings, apart from those of the browser.
+
 ## FLAC conversion on the command line
 
 The app converts folders under **Utilities**. This separate script uses Python 3 and the `flac` command-line tool. On macOS, Homebrew can install these with `brew install python flac`.

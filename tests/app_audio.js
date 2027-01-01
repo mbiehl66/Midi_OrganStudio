@@ -232,8 +232,8 @@ const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), 
 // A full chord lowers the level of a sampled organ once, and it stays there. Dropouts are counted with and without the browser's help.
 {
   const room = {value: 1, setTargetAtTime(v) { this.value = v; }}, context = {currentTime: 0, state: 'running'};
-  const level = new Function('goRoom', 'goCtx', between('let goRoomDb=0;', '// GO harmonic numbers')
-    + ';return {goMakeRoom,goResetRoom,goWatch,count:()=>goDropouts};')({gain: room}, context);
+  const level = new Function('goRoom', 'goCtx', 'organNative', between('let goRoomDb=0;', '// GO harmonic numbers')
+    + ';return {goMakeRoom,goResetRoom,goWatch,count:()=>goDropouts};')({gain: room}, context, null);
   level.goMakeRoom(.1); assert.strictEqual(room.value, 1);
   level.goMakeRoom(1.2); const low = room.value;
   assert(1.2 * low < 10 ** (-2 / 20), 'the full chord still reaches the limiter');

@@ -1,0 +1,37 @@
+name: Mac app
+on:
+  push:
+    branches: [claude/rust-app]
+  pull_request:
+    paths: ['app/**', '*.html', '*.py', '.github/workflows/mac-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: cd app && cargo test --locked
+      - name: Build
+        run: app/build-mac.sh --universal
+      - name: Start the app and wait for its page
+        run: |
+          "app/target/MIDI Organ Studio.app/Contents/MacOS/organ-studio" --test-loop 2> log.txt &
+          for i in $(seq 40); do grep -q 'Page ready' log.txt && break; sleep 1; done
+          sleep 3; screencapture -x screen.png || true
+          cat log.txt; grep -q 'Page ready' log.txt
+          kill %1; sleep 1; ! pgrep -f until-closed
+      - name: Pack
+        if: always()
+        run: cd app/target && ditto -c -k --keepParent "MIDI Organ Studio.app" ../../MIDI-Organ-Studio-Mac.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MIDI-Organ-Studio-Mac
+          path: |
+            MIDI-Organ-Studio-Mac.zip
+            screen.png
+            log.txt

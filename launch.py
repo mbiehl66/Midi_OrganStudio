@@ -3,6 +3,7 @@
 import argparse
 import base64
 import json
+import os
 import re
 import secrets
 import shutil
@@ -224,7 +225,10 @@ def main():
     p.add_argument('--library', type=Path, help='Official Register ZIP or extracted ERM directory')
     p.add_argument('--port', type=int, default=8765, help='Loopback port; use 0 for an available port')
     p.add_argument('--no-browser', action='store_true', help='Start without asking for a browser or opening one')
+    p.add_argument('--until-closed', action='store_true', help='Stop when the program that started this one ends')
     args = p.parse_args()
+    if args.until_closed:
+        threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
     source = args.library or Downloads(SETTINGS).path('eminent-register') or (DEFAULT if DEFAULT.is_dir() else None)
     if source is not None:
         source = source.expanduser()

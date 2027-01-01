@@ -1,0 +1,302 @@
+//! The connection between the page and this program: three WebSockets on this computer only.
+//! "play" brings notes and settings, "bulk" brings recordings, "events" tells the page what happens here.
+
+use crate::audio::Audio;
+use crate::midi::Midi;
+use crate::player::{Command, Division, Mix, Sound, DIVISIONS};
+use serde_json::{json, Value};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+use tungstenite::protocol::WebSocketConfig;
+use tungstenite::{Message, WebSocket};
+
+/// The pages that listen for events.
+#[derive(Default)]
+pub struct Listeners(Mutex<Vec<mpsc::Sender<String>>>);
+
+impl Listeners {
+    pub fn emit(&self, v: Value) {
+        let text = v.to_string();
+        self.0.lock().unwrap().retain(|l| l.send(text.clone()).is_ok());
+    }
+}
+
+pub struct Bridge {
+    pub audio: Arc<Audio>,
+    pub midi: Arc<Midi>,
+    pub listeners: Arc<Listeners>,
+    pub token: String,
+}
+
+pub fn token() -> String {
+    let mut bytes = [0u8; 24];
+    getrandom::fill(&mut bytes).expect("no random numbers");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Bridge {
+    /// Answers the page from now on. Returns the port.
+    pub fn listen(self: Arc<Self>) -> std::io::Result<u16> {
+        let server = TcpListener::bind(("127.0.0.1", 0))?;
+        let port = server.local_addr()?.port();
+        std::thread::spawn(move || {
+            for stream in server.incoming().flatten() {
+                let me = self.clone();
+                std::thread::spawn(move || me.answer(stream));
+            }
+        });
+        Ok(port)
+    }
+
+    fn answer(&self, stream: TcpStream) -> Option<()> {
+        stream.set_nodelay(true).ok()?;
+        // Look at the request line first. Only the page knows the token.
+        stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+        let mut head = [0u8; 2048];
+        let (mut n, until) = (0, Instant::now() + Duration::from_secs(5));
+        while !head[..n].contains(&b'\n') {
+            let m = stream.peek(&mut head).ok()?;
+            if m == 0 || m == head.len() && !head.contains(&b'\n') || Instant::now() > until {
+                return None;
+            }
+            if m == n {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            n = m;
+        }
+        let line = String::from_utf8_lossy(&head[..n]).lines().next()?.to_string();
+        let path = line.split(' ').nth(1)?.to_string();
+        let (what, rest) = path.trim_start_matches('/').split_once('/')?;
+        let (key, text) = rest.split_once('?').unwrap_or((rest, ""));
+        if key != self.token {
+            return None;
+        }
+        if what == "ask" {
+            return self.ask(stream, text);
+        }
+        let config = WebSocketConfig::default().max_message_size(Some(2 << 30)).max_frame_size(Some(2 << 30));
+        let socket = tungstenite::accept_with_config(stream, Some(config)).ok()?;
+        socket.get_ref().set_read_timeout(None).ok()?;
+        match what {
+            "play" => self.play(socket),
+            "bulk" => self.bulk(socket),
+            "events" => self.events(socket),
+            _ => None,
+        }
+    }
+
+    /// A question of the page (confirm and alert), which a window of this program does not show by itself.
+    fn ask(&self, mut stream: TcpStream, text: &str) -> Option<()> {
+        let mut request = [0u8; 16384];
+        let _ = stream.read(&mut request);
+        let (kind, text) = text.split_once('=')?;
+        let yes = dialog(&decode(text), kind == "confirm");
+        let body = if yes { "yes" } else { "no" };
+        write!(stream, "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).ok()
+    }
+
+    fn play(&self, mut socket: WebSocket<TcpStream>) -> Option<()> {
+        loop {
+            match socket.read() {
+                Ok(Message::Text(text)) => {
+                    if let Ok(m) = serde_json::from_str::<Value>(&text) {
+                        self.receive(&m);
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    // The page was closed or loaded again.
+                    self.audio.engine.lock().unwrap().send(vec![Command::Silence]);
+                    return None;
+                }
+            }
+        }
+    }
+
+    fn receive(&self, m: &Value) -> Option<()> {
+        let list = |key: &str| m[key].as_array().cloned().unwrap_or_default();
+        let number = |v: &Value, or: f64| v.as_f64().unwrap_or(or) as f32;
+        let commands = match m["type"].as_str()? {
+            "midi" => {
+                let data: Vec<u8> = list("data").iter().filter_map(|v| v.as_u64()).map(|v| v as u8).collect();
+                self.midi.send(m["port"].as_str()?, &data);
+                return None;
+            }
+            "log" => {
+                eprintln!("{}", m["text"].as_str()?);
+                return None;
+            }
+            "buffer" => {
+                self.audio.set_long(m["long"].as_bool()?);
+                return None;
+            }
+            "opened" => {
+                self.audio.dropouts.store(0, Relaxed);
+                vec![Command::Room]
+            }
+            "play" => {
+                let mut all: Vec<Command> = list("off").iter().map(|id| Command::Stop(hash(id))).collect();
+                let engine = self.audio.engine.lock().unwrap();
+                all.extend(list("on").iter().filter_map(|n| {
+                    let sound = engine.sounds.get(n["key"].as_str()?)?.clone();
+                    Some(Command::Start { id: hash(&n["id"]), sound, out: n["out"].as_u64()? as usize, level: number(&n["level"], 0.) })
+                }));
+                all
+            }
+            "level" => list("levels").iter().map(|n| Command::Level { id: hash(&n["id"]), level: number(&n["level"], 0.) }).collect(),
+            "silence" => vec![Command::Silence],
+            "room" => vec![Command::Room],
+            "mix" => {
+                let mut mix = Mix {
+                    volume: number(&m["volume"], 1.).clamp(0., 16.),
+                    trim: number(&m["trim"], 1.).clamp(0., 16.),
+                    low_db: number(&m["low"], 0.).clamp(-24., 24.),
+                    high_db: number(&m["high"], 0.).clamp(-24., 24.),
+                    ..Mix::default()
+                };
+                for (d, v) in mix.divisions.iter_mut().zip(list("divisions")).take(DIVISIONS) {
+                    *d = Division { gain: number(&v["gain"], 1.).clamp(0., 16.), depth: number(&v["depth"], 0.).clamp(0., 1.), hz: number(&v["hz"], 5.5).clamp(0.1, 20.) };
+                }
+                vec![Command::Mix(mix)]
+            }
+            _ => return None,
+        };
+        self.audio.engine.lock().unwrap().send(commands);
+        None
+    }
+
+    fn bulk(&self, mut socket: WebSocket<TcpStream>) -> Option<()> {
+        loop {
+            match socket.read().ok()? {
+                Message::Binary(bytes) => {
+                    let fine = read_sound(&bytes).map(|(key, sound)| self.audio.engine.lock().unwrap().sounds.insert(key, Arc::new(sound))).is_some();
+                    socket.send(Message::text(if fine { "ok" } else { "failed" })).ok()?;
+                }
+                Message::Text(text) => {
+                    let m: Value = serde_json::from_str(&text).ok()?;
+                    let mut gone = vec![]; // Freed after the lock, because that can take a while.
+                    let mut engine = self.audio.engine.lock().unwrap();
+                    match m["type"].as_str() {
+                        Some("forget") => gone.extend(m["keys"].as_array()?.iter().filter_map(|k| engine.sounds.remove(k.as_str()?))),
+                        Some("clear") => {
+                            engine.send(vec![Command::Silence]);
+                            gone.extend(engine.sounds.drain().map(|(_, s)| s));
+                        }
+                        _ => {}
+                    }
+                    drop(engine);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn events(&self, mut socket: WebSocket<TcpStream>) -> Option<()> {
+        let (send, receive) = mpsc::channel();
+        send.send(self.midi.list().to_string()).ok()?;
+        self.listeners.0.lock().unwrap().push(send);
+        let mut next = Instant::now();
+        loop {
+            let now = Instant::now();
+            if now >= next {
+                next = now + Duration::from_millis(50);
+                socket.send(Message::text(self.status().to_string())).ok()?;
+            }
+            match receive.recv_timeout(next.saturating_duration_since(Instant::now())) {
+                Ok(text) => socket.send(Message::text(text)).ok()?,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => return None,
+            }
+        }
+    }
+
+    fn status(&self) -> Value {
+        let (a, info) = (&self.audio, self.audio.info.lock().unwrap());
+        let buffer = a.buffer.load(Relaxed) as f64 / info.device_rate.max(1) as f64;
+        json!({"type": "status", "peak": a.meter.take_peak(), "room": a.meter.room_db(), "voices": a.meter.voices.load(Relaxed),
+            "dropouts": a.dropouts.load(Relaxed), "load": a.load.swap(0, Relaxed) as f64 / 1000., "buffer": buffer, "device": info.device, "error": info.error})
+    }
+}
+
+fn hash(v: &Value) -> u64 {
+    let mut h = DefaultHasher::new();
+    match v.as_str() {
+        Some(s) => s.hash(&mut h),
+        None => v.to_string().hash(&mut h),
+    }
+    h.finish()
+}
+
+/// A recording: the length of a JSON text, the text, and then its numbers, all aligned to four bytes.
+fn read_sound(b: &[u8]) -> Option<(String, Sound)> {
+    let n = u32::from_le_bytes(b.get(..4)?.try_into().ok()?) as usize;
+    let head: Value = serde_json::from_slice(b.get(4..4usize.checked_add(n)?)?).ok()?;
+    let rest = b.get(4 + n..)?;
+    let cut = head["steps"].as_u64()?.checked_mul(4)? as usize;
+    let (steps, data) = (rest.get(..cut)?, rest.get(cut..)?);
+    let size = |key: &str| head[key].as_u64().map(|v| v as usize);
+    let sound = Sound {
+        data: data.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect(),
+        channels: size("channels")?,
+        body: size("body")?,
+        turn: size("loop"), // -1 is none
+        grid: size("grid")?,
+        steps: steps.chunks_exact(4).map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
+        scale: head["scale"].as_f64()? as f32,
+    };
+    sound.valid().then_some((head["key"].as_str()?.to_string(), sound))
+}
+
+fn decode(s: &str) -> String {
+    let (b, mut out, mut i) = (s.as_bytes(), vec![], 0);
+    while i < b.len() {
+        let hex = (b[i] == b'%').then(|| s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+        out.push(hex.unwrap_or(b[i]));
+        i += if hex.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn dialog(text: &str, choice: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let buttons = if choice { "{\"Cancel\", \"OK\"}" } else { "{\"OK\"}" };
+        let show = format!("display dialog (item 1 of argv) with title \"MIDI Organ Studio\" buttons {buttons} default button \"OK\"");
+        let run = std::process::Command::new("/usr/bin/osascript").args(["-e", "on run argv", "-e", &show, "-e", "end run", "--", text]).output();
+        return run.is_ok_and(|o| o.status.success()); // Cancel is an error there.
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        println!("{}: {text}", if choice { "Question, answered with yes" } else { "Message" });
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_recordings_and_refuses_broken_ones() {
+        let make = |body: u64, turn: i64| {
+            let mut head = json!({"key": "a|b", "channels": 2, "body": body, "loop": turn, "grid": 1024, "scale": 0.5, "steps": 1}).to_string();
+            while head.len() % 4 > 0 {
+                head.push(' ');
+            }
+            let mut b = (head.len() as u32).to_le_bytes().to_vec();
+            b.extend(head.bytes());
+            b.extend(7i32.to_le_bytes());
+            b.extend([1i16, 2, 3, -4].iter().flat_map(|x| x.to_le_bytes()));
+            b
+        };
+        let (key, s) = read_sound(&make(2, 1)).unwrap();
+        assert_eq!((key.as_str(), s.data.as_slice(), s.turn, s.steps.as_slice()), ("a|b", &[1, 2, 3, -4][..], Some(1), &[7][..]));
+        assert_eq!(read_sound(&make(2, -1)).unwrap().1.turn, None);
+        assert!(read_sound(&make(3, 1)).is_none() && read_sound(&make(2, 2)).is_none() && read_sound(&make(2, 1)[..40]).is_none() && read_sound(&[]).is_none());
+        assert_eq!(decode("a%20%C3%A9%3F%"), "a é?%");
+    }
+}

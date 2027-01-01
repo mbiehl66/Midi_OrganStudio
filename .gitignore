@@ -11,3 +11,4 @@ __pycache__/
 *.organ
 *.zip
 *.app/
+app/target/
