@@ -232,19 +232,21 @@ const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), 
 // A full chord lowers the level of a sampled organ once, and it stays there. Dropouts are counted with and without the browser's help.
 {
   const room = {value: 1, setTargetAtTime(v) { this.value = v; }}, context = {currentTime: 0, state: 'running'};
-  const level = new Function('goRoom', 'goCtx', 'organNative', between('let goRoomDb=0;', '// GO harmonic numbers')
-    + ';return {goMakeRoom,goResetRoom,goWatch,count:()=>goDropouts};')({gain: room}, context, null);
+  const level = new Function('goRoom', 'goCtx', 'performance', 'organNative', between('let goRoomDb=0;', '// GO harmonic numbers')
+    + ';return {goMakeRoom,goResetRoom,soundWatch};')({gain: room}, context, {now: () => 0}, null);
   level.goMakeRoom(.1); assert.strictEqual(room.value, 1);
   level.goMakeRoom(1.2); const low = room.value;
   assert(1.2 * low < 10 ** (-2 / 20), 'the full chord still reaches the limiter');
   level.goMakeRoom(.1); assert.strictEqual(room.value, low);
   level.goResetRoom(); assert.strictEqual(room.value, 1);
-  let now = 0;
-  const run = (seconds, lost) => { for (let i = 0; i < seconds * 20; i++) { now += 50; context.currentTime += .05; if (i === 10) now += lost; level.goWatch(now); } };
-  run(10, 0); assert.strictEqual(level.count(), 0);
-  run(10, 40); assert.strictEqual(level.count(), 1);
-  context.playbackStats = {underrunEvents: 5}; level.goWatch(now); assert.strictEqual(level.count(), 0);
-  context.playbackStats = {underrunEvents: 7}; level.goWatch(now); assert.strictEqual(level.count(), 2);
+  let now = 0, watch = level.soundWatch(context);
+  const run = (seconds, lost) => { for (let i = 0; i < seconds * 20; i++) { now += 50; context.currentTime += .05; if (i === 10) now += lost; watch.look(now); } };
+  run(10, 0); assert.strictEqual(watch.count, 0);
+  run(10, 40); assert.strictEqual(watch.count, 1); assert(!watch.often(now), 'one dropout is not often');
+  run(10, 15); assert.strictEqual(watch.count, 2); assert(watch.often(now));
+  run(70, 0); assert(!watch.often(now), 'old dropouts still count');
+  context.playbackStats = {underrunEvents: 5}; watch = level.soundWatch(context); watch.look(now); assert.strictEqual(watch.count, 0);
+  context.playbackStats = {underrunEvents: 7}; watch.look(now); assert.strictEqual(watch.count, 2); assert(!watch.often(now), 'the start counts');
 }
 
 // Stop pictures load from files of the browser and from files of the launcher, and a broken one does not stop the organ.

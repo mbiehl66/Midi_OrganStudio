@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 33</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 34</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -45,7 +45,7 @@
 <label>Virtual stop <select id="ermImportStop"></select></label>
 <label>ERM voice <input id="ermImportFile" type="file" accept=".erm"></label>
 <p id="ermImportStatus" role="status"></p></details>
-<span hidden><label>At key-off <select id="ermRelease"><option value="stop">Stop at once</option><option value="voice">Original release of the voice</option></select></label><label>Added room reverb <input id="voRoom" type="range" min="0" max="60" value="0"><span id="voRoomText">none</span></label><label>Sound buffer <select id="soundBuffer"><option value="short">Shortest, for the quickest response</option><option value="safe">Longer, if the sound crackles</option></select></label></span><label>Pipe attack <select id="pipeAttack"><option value="0.25">Fast (25% of original)</option><option value="0.45">Responsive (45%)</option><option value="0.7">Moderate (70%)</option><option value="1">Original calibration</option></select></label><label>Sound engine <select id="sampleEngine"><option value="erm">ERM synthesis</option><option value="sample">WAV / FLAC sample ranks</option></select></label><div id="samplePanel" hidden><p>Import WAV or FLAC files named MIDI note numbers (e.g. 60.wav). Assign a rank to a sounding stop. Nearest recorded pitch is transposed; no native ODF or SFZ import yet.</p><select id="sampleStop"></select><input id="sampleFiles" type="file" accept=".wav,.flac" multiple><span id="sampleStatus"></span></div><details id="calPanel"><summary>Shared synthesis calibration</summary>
+<span hidden><label>At key-off <select id="ermRelease"><option value="stop">Stop at once</option><option value="voice">Original release of the voice</option></select></label><label>Added room reverb <input id="voRoom" type="range" min="0" max="60" value="0"><span id="voRoomText">none</span></label><label>Sound buffer <select id="soundBuffer"><option value="short">Quick, and longer by itself if the sound breaks up</option><option value="safe">Long from the start</option></select></label></span><label>Pipe attack <select id="pipeAttack"><option value="0.25">Fast (25% of original)</option><option value="0.45">Responsive (45%)</option><option value="0.7">Moderate (70%)</option><option value="1">Original calibration</option></select></label><label>Sound engine <select id="sampleEngine"><option value="erm">ERM synthesis</option><option value="sample">WAV / FLAC sample ranks</option></select></label><div id="samplePanel" hidden><p>Import WAV or FLAC files named MIDI note numbers (e.g. 60.wav). Assign a rank to a sounding stop. Nearest recorded pitch is transposed; no native ODF or SFZ import yet.</p><select id="sampleStop"></select><input id="sampleFiles" type="file" accept=".wav,.flac" multiple><span id="sampleStatus"></span></div><details id="calPanel"><summary>Shared synthesis calibration</summary>
 <p>The table engine reads Sound A and Sound B from the assigned Eminent file at the selected voicing point. A shared calibration adjusts harmonic balance and speech envelopes. The oscillator fallback is used if AudioWorklet is unavailable. Recorded measurements below are an archive for analysis. New captures are archived for review and do not automatically change the approved match.</p>
 <div class="row"><label>Stop <select id="calStop"></select></label><label>MIDI note <input id="calNote" type="number" min="36" max="96" value="60"></label></div>
 <div class="row"><button id="calDevices">Choose audio input</button><select id="calInput"><option value="">System default</option></select></div>
@@ -225,10 +225,20 @@ function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx
  wet.gain.setTargetAtTime(room/100*.8,ctx.currentTime,room?.05:.003);
  if(liveRoute.roomOn!==!!room){liveRoute.roomOn=!!room;if(room)liveRoute.cabOut.connect(liveRoute.conv);else liveRoute.cabOut.disconnect(liveRoute.conv);}
 }if(limiter){let d=$('engine').value==='dcs',l=$('engine').value==='legacy';normalPath.gain.value=d?0:1;dcsPath.gain.value=d?1:0;limiter.threshold.value=d?-1:l?-12:-4;limiter.knee.value=d?0:l?8:4;limiter.ratio.value=d?20:l?12:5;}}
-function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:playSetting('soundBuffer')==='safe'?'interactive':organNative?.015:0});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
-function meter(now=0){if(document.hidden){meterFrame=0;return;}meterFrame=requestAnimationFrame(meter);if(now-meterTime<45)return;meterTime=now;goUpdateLevel();
+// The sound buffer: short for a quick response, and longer once the sound has broken up. What was needed is remembered.
+const SOUND_BUFFERS=[.006,.012,.025,.05,.1],SOUND_BUFFER_KEY='organ-sound-buffer-v1',firstBuffer=()=>playSetting('soundBuffer')==='safe'?3:0;
+let soundBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(SOUND_BUFFER_KEY));if(v?.from===firstBuffer()&&SOUND_BUFFERS[v.level])return v.level;}catch(e){}return firstBuffer();})();
+function setSoundBuffer(level){soundBuffer=level;try{localStorage.setItem(SOUND_BUFFER_KEY,JSON.stringify({from:firstBuffer(),level}));}catch(e){}}
+// The application lengthens its own buffer, in frames. The page remembers it.
+const NATIVE_BUFFER_KEY='organ-native-buffer-v1',nativeFirst=()=>playSetting('soundBuffer')==='safe'?1024:256;
+let nativeBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(NATIVE_BUFFER_KEY));if(v?.from===nativeFirst())return v.frames;}catch(e){}return nativeFirst();})();
+let nativeBufferSet=0; // Its next reports can still be from before.
+function setNativeBuffer(frames){nativeBuffer=frames;nativeBufferSet=performance.now();try{localStorage.setItem(NATIVE_BUFFER_KEY,JSON.stringify({from:nativeFirst(),frames}));}catch(e){}}
+organNative?.post({type:'buffer',frames:nativeBuffer});
+function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:SOUND_BUFFERS[soundBuffer]});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());let mine=ctx;ctxWatch=soundWatch(mine);liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
+function meter(now=0){if(document.hidden||ctx!==mine){meterFrame=0;return;}meterFrame=requestAnimationFrame(meter);if(now-meterTime<45)return;meterTime=now;goUpdateLevel();watchSound();
  if(studioMode!=='edit')return; // The editor meters are not on screen.
- analyser.getFloatTimeDomainData(data);$('meter').style.width=Math.min(100,peakOf(data)*100)+'%';rt.preSafety.getFloatTimeDomainData(peakData);let pre=peakOf(peakData);if(pre>=.98)peakWarn=true;$('peakInfo').textContent=`Preview pre-safety peak: ${pre.toFixed(3)} FS${peakWarn?' · ≥0.98 FS observed; reduce preview volume (not an organ overload measurement).':''}`;}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!meterFrame)meter();});meter();}if(ctx.state==='suspended')ctx.resume().catch(e=>status(e.message,true));if(goActive&&goCtx?.state==='suspended')goCtx.resume().catch(()=>{});return ctx;}
+ analyser.getFloatTimeDomainData(data);$('meter').style.width=Math.min(100,peakOf(data)*100)+'%';rt.preSafety.getFloatTimeDomainData(peakData);let pre=peakOf(peakData);if(pre>=.98)peakWarn=true;$('peakInfo').textContent=`Preview pre-safety peak: ${pre.toFixed(3)} FS${peakWarn?' · ≥0.98 FS observed; reduce preview volume (not an organ overload measurement).':''}`;}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!meterFrame&&ctx===mine)meter();});meter();}if(ctx.state==='suspended')ctx.resume().catch(e=>status(e.message,true));if(goActive&&goCtx?.state==='suspended')goCtx.resume().catch(()=>{});return ctx;}
 function noteVP(n){switch($('mapping').value){case 'fixed':return vp;case 'pedal8':return Math.max(1,Math.min(8,Math.floor((n-36)/4)+1));case 'pedal15':return Math.max(1,Math.min(15,Math.floor((n-36)/2)+1));default:return Math.max(1,Math.min(15,Math.floor((n-36)/4)+1));}}
 function coeff(v,curve){if(!v)return 0;let x=v/255;switch(curve){case 'log30cal':return Math.expm1(Math.log(10)*30/20*x)/Math.expm1(Math.log(10)*30/20);case 'log40cal':case 'log60cal':{let k=Math.log(10)*(curve==='log40cal'?40:60)/20;return Math.expm1(k*x)/Math.expm1(k);}case 'log55cal':return Math.expm1(Math.log(10)*55.18887925974864/20*x)/Math.expm1(Math.log(10)*55.18887925974864/20);case 'p125':return x**1.25;case 'p150':return x**1.5;case 'p175':return x**1.75;case 'power':return x*x;case 'db30':return Math.expm1(Math.log(10)*1.5*x)/Math.expm1(Math.log(10)*1.5);case 'db':return Math.pow(10,(x-1)*3);default:return x;}}
 function hz(n){return 440*Math.pow(2,(n-69)/12)/2;}
@@ -376,7 +386,7 @@ const DCS_PROCESSOR_SOURCE='('+dcsProcessor.toString()+')();';
 // The file supplies harmonic magnitudes at the selected voicing point.
 const dcsTableNodes={},dcsTableCache=new Map(),tableFileIds=new WeakMap(),DCS_TABLE_LIMIT=2048;
 let nextTableFileId=0,nextTableId=0;
-let dcsTableStarting=false,dcsTableFailed=false;
+let dcsTablesReady=null,dcsTableStarting=false,dcsTableFailed=false;
 const DCS_TABLE_SIZE=4096;
 const dcsFft=(()=>{
  const N=DCS_TABLE_SIZE,bits=Math.log2(N),rev=new Uint16Array(N),cos=new Float64Array(N/2),sin=new Float64Array(N/2);
@@ -444,7 +454,7 @@ function initDcsTables(){
   organNative.echo(impulse(new OfflineAudioContext(2,1,organNative.rate)));goNativeMix();
   $('voStatus').textContent='Eminent table engine ready';if(voEnabled)voReconcile();return;
  }
- Promise.all([1,2,4].map(async ch=>[ch,await startSoundEngine('eminent-dcs-table',DCS_PROCESSOR_SOURCE)])).then(list=>{
+ return dcsTablesReady=Promise.all([1,2,4].map(async ch=>[ch,await startSoundEngine('eminent-dcs-table',DCS_PROCESSOR_SOURCE)])).then(list=>{
   for(let [ch,node] of list){node.connect(voDiv[ch]);dcsTableNodes[ch]=node;}
   $('voStatus').textContent='Eminent table engine ready';
  if(voEnabled)voReconcile();
@@ -1133,10 +1143,10 @@ let goPackageRoots=[],goImageURLs=new Map();
 // The Eminent voices need the shortest, for a quick response. A full organ of recordings needs a reserve, or it drops out.
 let goCtx=null,goBus=null,goOutput=null,goMeter=null,goRoom=null,goLimiter=null,goMeterData=null;
 const goDivisions=new Map(),goLfo=new Map();
-function goAudio(){
+function goAudio(rate){
  if(goCtx)return goCtx;
- goCtx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:playSetting('soundBuffer')==='safe'?.05:.015});
- goBus=goCtx.createGain();goBus.gain.value=voLevel();
+ goCtx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:Math.max(.015,SOUND_BUFFERS[soundBuffer]),...(rate?{sampleRate:rate}:{})});
+ goWatch=soundWatch(goCtx);goBus=goCtx.createGain();goBus.gain.value=voLevel();
  goOutput=goCtx.createGain();goOutput.gain.value=10**(Number($('goTrimDb').value)/20);
  goMeter=goCtx.createAnalyser();goMeter.fftSize=2048;goMeterData=new Float32Array(2048);
  goRoom=goCtx.createGain();
@@ -1178,18 +1188,65 @@ function goMakeRoom(peak){
  goRoomDb=need;goRoom.gain.setTargetAtTime(10**(-goRoomDb/20),goCtx.currentTime,.03);
 }
 function goResetRoom(){organNative?.post({type:'room'});goRoomDb=0;goRoom?.gain.setTargetAtTime(1,goCtx.currentTime,.05);}
-// Count dropouts. Chrome reports them. Elsewhere the clock of the sound falls behind the clock of the computer by each one.
-let goDropouts=0,goDropoutStart=null,goLag=null;
-function goWatch(now=performance.now()){
- let stats=goCtx.playbackStats,events=stats?.underrunEvents??stats?.fallbackFramesEvents;
- if(goCtx.state!=='running'){goLag=null;return;}
- if(events!==undefined){goDropoutStart??=events;goDropouts=events-goDropoutStart;return;}
- let lag=now-goCtx.currentTime*1000;
- if(!goLag||now-goLag.seen>1000)goLag={start:now,low:lag,before:null};
- goLag.seen=now;goLag.low=Math.min(goLag.low,lag);
- if(now-goLag.start<2000)return;
- if(goLag.before!==null&&goLag.low-goLag.before>10)goDropouts++;
- goLag={start:now,seen:now,low:lag,before:goLag.low};
+// Counts the dropouts of an audio output. Chrome reports them. Elsewhere the clock of the sound falls behind the clock of the
+// computer by each one. The times are kept, to see whether they come often.
+function soundWatch(context){
+ let first=null,lag=null,watch={count:0,times:[],began:null,
+  look(now=performance.now()){
+   let stats=context.playbackStats,events=stats?.underrunEvents??stats?.fallbackFramesEvents,before=watch.count;
+   if(context.state!=='running'){lag=null;watch.began=null;return;}
+   watch.began??=now;
+   if(events!==undefined){first??=events;watch.count=events-first;}
+   else{
+    let late=now-context.currentTime*1000;
+    if(!lag||now-lag.seen>1000)lag={start:now,low:late,before:null};
+    lag.seen=now;lag.low=Math.min(lag.low,late);
+    if(now-lag.start>=2000){if(lag.before!==null&&lag.low-lag.before>6)watch.count++;lag={start:now,seen:now,low:late,before:lag.low};}
+   }
+   if(watch.count>before)watch.times.push(now);
+  },
+  // True after two dropouts within a minute. The first seconds of an output do not count.
+  often(now=performance.now()){watch.times=watch.times.filter(t=>now-t<60000&&t-watch.began>3000);return watch.times.length>1;}
+ };
+ return watch;
+}
+let ctxWatch=null,goWatch=null,goDropoutStart=0,renewing=false;
+function watchSound(now=performance.now()){
+ if(renewing)return;
+ ctxWatch?.look(now);if(goActive)goWatch?.look(now);
+ if(goActive&&goOrgan?.stops.some(st=>st.loading)){if(goWatch)goWatch.times=[];if(ctxWatch)ctxWatch.times=[];return;} // Loading keeps the computer busy for a moment.
+ let used=organNative&&$('virtualSource')?.value!=='ae'?null:goActive?goWatch:ctxWatch;
+ if(!used?.often(now)||soundBuffer>=SOUND_BUFFERS.length-1||window.clockRunning?.())return;
+ // The buffer of the sampled organs starts at the third length.
+ let level=soundBuffer+1;while(goActive&&level<SOUND_BUFFERS.length-1&&SOUND_BUFFERS[level]<=.015)level++;
+ setSoundBuffer(level);renewSound();
+}
+// A browser fixes the length of the sound buffer when it opens an output. So open another, move everything there and go on playing.
+async function renewSound(){
+ if(renewing||!ctx)return;renewing=true;
+ try{
+  let old=ctx,ready=voBus&&!goActive;stopAll();
+  for(let id of [...voSound.keys()])voRelease(id,true);
+  ctx=null;voBus=null;voDiv={};voLfo={};ermTrimNodes={};
+  for(let ch of Object.keys(dcsTableNodes))delete dcsTableNodes[ch];
+  dcsTableCache.clear();dcsWarmEpoch++;dcsTableStarting=false;
+  for(let name of [...soundEngines.keys()])if(name!=='sample-organ')soundEngines.delete(name);
+  old.close().catch(()=>{});audio();
+  if(ready||goActive||voEnabled)voInit();
+  await Promise.all([dcsTablesReady,window.aeRenew?.(),window.labRenew?.()]);
+  if(goCtx&&goEngine&&!goEngine.page)await goRenew();
+ }catch(e){status('Sound output: '+e.message,true);}
+ finally{renewing=false;voReconcile();}
+}
+// The recordings move to the new output, so they need not be loaded again.
+async function goRenew(){
+ await Promise.allSettled([...goSounds.values()].map(s=>s.promise));
+ let old=goCtx,engine=goEngine;
+ let sounds=await new Promise((resolve,reject)=>{engine.port.onmessage=e=>resolve(e.data);setTimeout(()=>reject(Error('the recordings did not move')),5000);engine.port.postMessage({type:'move'});});
+ goCtx=null;goDivisions.clear();goLfo.clear();goOutputs.clear();goEngine=null;goEngineStarting=null;soundEngines.delete('sample-organ');
+ goAudio(old.sampleRate);old.close().catch(()=>{});await goStartEngine();
+ for(let [key,sound] of sounds)goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
+ goPlaying.clear();goRoute();goTremulants();if(goActive)goRefresh();
 }
 // GO harmonic numbers are 8 for unison, 16 for the octave above,
 // and 4 for the octave below. Use a stop-name fallback when absent.
@@ -1228,8 +1285,8 @@ function goRoute(){
  if(!voBus||!ctx)return;
  voBus.disconnect();
  if(!goActive){voBus.connect(master);goCtx?.suspend().catch(()=>{});return;}
- if(organNative){organNative.post({type:'opened'});organNative.post({type:'buffer',long:playSetting('soundBuffer')==='safe'});return;}
- goAudio().resume().catch(()=>{});goResetRoom();goDropouts=0;goDropoutStart=null;
+ if(organNative){organNative.post({type:'opened'});return;}
+ goAudio().resume().catch(()=>{});goResetRoom();goDropoutStart=goWatch.count;
 }
 function goShowLevel(peak,room,text){
  if($('goLatency').textContent!==text)$('goLatency').textContent=text;
@@ -1237,14 +1294,14 @@ function goShowLevel(peak,room,text){
 }
 function goUpdateLevel(){
  goNativeMix(); // Follows every control, and sends only what has changed.
+ if(organNative?.status?.asked>nativeBuffer&&performance.now()-nativeBufferSet>500)setNativeBuffer(organNative.status.asked);
  if(goActive&&organNative){
   let s=organNative.status;if(!s)return;
   goShowLevel(s.peak,s.room,s.error?'No sound output: '+s.error:s.device+' · sound buffer '+(s.buffer*1000).toFixed(1)+' ms · '+s.voices+' pipes · dropouts since this organ was opened: '+s.dropouts);return;
  }
  if(!goActive||!goMeter)return;
- goWatch();
  let ms=v=>Number.isFinite(v)?(v*1000).toFixed(1)+' ms':'unavailable';
- let latency='Sound buffer '+ms(goCtx.baseLatency)+' · output '+ms(goCtx.outputLatency)+' · dropouts since this organ was opened: '+goDropouts;
+ let latency='Sound buffer '+ms(goCtx.baseLatency)+' · output '+ms(goCtx.outputLatency)+' · dropouts since this organ was opened: '+(goWatch.count-goDropoutStart);
  goMeter.getFloatTimeDomainData(goMeterData);
  let peak=0;for(let v of goMeterData)peak=Math.max(peak,Math.abs(v));
  goMakeRoom(peak);goShowLevel(peak,goRoomDb,latency);
@@ -1315,6 +1372,7 @@ function sampleOrganProcessor(){
   receive(m){
    if(m.type==='sound')this.sounds.set(m.key,m.sound);
    else if(m.type==='forget')for(let k of m.keys)this.sounds.delete(k);
+   else if(m.type==='move'){this.voices=[];this.keys.clear();let all=[...this.sounds],seen=new Set(all.map(([,s])=>s.data.buffer));this.sounds.clear();this.port.postMessage(all,[...seen]);}
    else if(m.type==='clear'){this.sounds.clear();this.keys.clear();this.voices=[];}
    else if(m.type==='silence'){for(let v of this.voices)this.fade(v,0,.005,true);this.keys.clear();}
    else if(m.type==='level')for(let {id,level} of m.levels){let v=this.keys.get(id);if(v)this.fade(v,level*v.sound.scale,.02);}
@@ -1927,7 +1985,7 @@ async function goSound(st,n){
 }
 const goBalance=()=>Balance.calibrate('organ',goOrgan.stops,goSound);
 function goRefresh(){
- if(!goActive||!goOrgan||!ctx)return;
+ if(!goActive||!goOrgan||!ctx||!goEngine)return;
  let want=new Map(),couplers=goOrgan.couplers||[];
  let bass=couplers.some(c=>c.autoBass&&c.on)?autoBassKey(goHeld):null;
  for(let key of goCoupledKeys(bass?[...goHeld,bass]:goHeld,couplers)){
@@ -2136,7 +2194,7 @@ function voVoice(st,n,base){
  if(st.ch===4&&st.pedalRows>8)v=Math.max(1,Math.min(15,Math.floor((n-36)/2)+1));
  return {a,v,opt:{...base,dcs:true,legacy:false,limitMapping:st.ch===4?'pedal8':'manual'}};
 }
-function voReconcile(){if(!voEnabled)return;let bass=voState(40)?autoBassKey(voHeld):null,target=new Set(voHeld);if(bass)target.add(bass);for(let k of [...target]){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=(organNative?1024:256))continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);goNativeMix();voReport();}
+function voReconcile(){if(!voEnabled||renewing)return;let bass=voState(40)?autoBassKey(voHeld):null,target=new Set(voHeld);if(bass)target.add(bass);for(let k of [...target]){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=(organNative?1024:256))continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);goNativeMix();voReport();}
 function voSet(st,on){st.on=on;st.check.checked=on;voReconcile();}
 // Listing the whole library in every stop is slow, so the lists are filled when the assignment panel is open.
 function voSelect(st,full=$('voStops').parentElement.open){let sel=st.select;sel.replaceChildren();if(!st.entry)sel.append(new Option('Unassigned',''));for(let x of full?library:library.filter(x=>x===st.entry)){let o=document.createElement('option');o.value=x.id;o.textContent=x.path;sel.append(o);}if(st.entry&&!library.includes(st.entry)){let o=document.createElement('option');o.value='custom';o.textContent=st.entry.path;sel.append(o);sel.value='custom';}else if(st.entry)sel.value=st.entry.id;if(document.body.dataset.studioMode==='virtual')nameTile(st);}
@@ -3021,6 +3079,7 @@ async function init(){
  })();
  try{await loading;}finally{loading=null;}
 }
+window.labRenew=async()=>{if(!ready)return;ready=false;for(let ch of Object.keys(nodes))delete nodes[ch];cache.clear();await init();};
 sel.addEventListener('change',async()=>{
  panel.hidden=sel.value!=='lab';
  if(sel.value!=='lab')return;
@@ -4044,6 +4103,7 @@ function measureAeolus(){
 }
 function clear(){held.clear();sounding.clear();if(node)node.port.postMessage({type:'clear'});}
 window.aeClear=clear;
+window.aeRenew=async()=>{if(!node)return;preparing++;node=null;sounding.clear();ready.clear();await initAudio();applyTremulants();prepared=null;reconcile();};
 window.aeDivisionInfo=()=>organ?organ.divisions.map((d,i)=>({name:d.name,ch:channels[i]})):[];
 window.aeRegistration={id:()=>organ?JSON.stringify(organ.divisions.map(d=>[d.name,(d.stops||[]).map(s=>s.name)])):'',
  get:()=>[...on,...[...links].map(k=>'link:'+k),...[...controls].map(k=>'control:'+k)],
@@ -4774,14 +4834,15 @@ for(let id of ['pipeAttack','ermRelease','voRoom','soundBuffer']){
 }
 function showRoom(){$('voRoomText').textContent=+$('voRoom').value?$('voRoom').value+'%':'none';}
 $('voRoom').oninput=()=>{showRoom();updateRoom();};showRoom();
-let bufferAtStart=$('soundBuffer').value;
+$('soundBuffer').addEventListener('change',()=>{if(organNative){setNativeBuffer(nativeFirst());organNative.post({type:'buffer',frames:nativeBuffer});}setSoundBuffer(firstBuffer());renewSound().then(showDelay);});
 function showDelay(){
- if(organNative){
-  organNative.post({type:'buffer',long:$('soundBuffer').value==='safe'});let n=organNative.status;
-  delayInfo.textContent=!n?'':n.error?'No sound output: '+n.error:'Sound on '+n.device+' with a buffer of '+(n.buffer*1000).toFixed(1)+' ms · '+n.dropouts+' dropouts so far. Bluetooth and TV sound add a delay.';return;
+ if(organNative&&source.value!=='ae'){
+  let n=organNative.status;
+  delayInfo.textContent=!n?'':n.error?'No sound output: '+n.error:(n.asked>nativeFirst()?'The sound broke up, so the buffer was made longer. ':'')+'Sound on '+n.device+' with a buffer of '+(n.buffer*1000).toFixed(1)+' ms. Bluetooth and TV sound add a delay. Dropouts so far: '+n.dropouts+'.';return;
  }
- let c=goActive?goCtx:ctx,ms=c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0;
- delayInfo.textContent=(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+($('soundBuffer').value!==bufferAtStart?'Reload the page to use the new sound buffer.':'');
+ let c=goActive?goCtx:ctx,watch=goActive?goWatch:ctxWatch;if(!c)return;
+ let ms=Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000);
+ delayInfo.textContent=(soundBuffer>firstBuffer()?'The sound broke up, so the buffer was made longer. ':'')+(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+'Dropouts with this buffer: '+(watch?.count||0)+'.';
 }
 setInterval(()=>{if(studioMode==='virtual'&&!views.mix.hidden)showDelay();},1000);
 
@@ -4861,7 +4922,7 @@ $('playerDestination').addEventListener('change',drawKeys);
  const tempo=()=>{let bpm=Math.max(20,Math.min(300,+$('recTempo').value||80)),[beats,unit]=$('recTime').value.split('/').map(Number);return {bpm,beats,unit};};
 
  // ---- metronome. Clicks are placed on the clock of the sound card a little ahead, so they stay even while the page is busy.
- let clock=null;
+ let clock=null;window.clockRunning=()=>!!clock;
  function startClock(from,sound){
   let {bpm,beats,unit}=tempo(),out=ctx.createGain();out.connect(ctx.destination);
   clock={at:from,step:60/bpm,beats,group:unit===8&&beats%3===0?3:beats,next:0,sound,out,clicks:[]};setVolume();tickClock();

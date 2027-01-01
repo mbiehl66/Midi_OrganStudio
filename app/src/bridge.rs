@@ -155,7 +155,7 @@ impl Bridge {
                 return None;
             }
             "buffer" => {
-                self.audio.set_long(m["long"].as_bool()?);
+                self.audio.set_buffer(m["frames"].as_u64()?.min(8192) as u32);
                 return None;
             }
             "opened" => {
@@ -226,6 +226,7 @@ impl Bridge {
         loop {
             match socket.read().ok()? {
                 Message::Binary(bytes) => {
+                    *self.audio.loaded.lock().unwrap() = Some(Instant::now());
                     let fine = read_sound(&bytes).map(|(key, sound)| self.audio.engine.lock().unwrap().sounds.insert(key, Arc::new(sound))).is_some();
                     socket.send(Message::text(if fine { "ok" } else { "failed" })).ok()?;
                 }
@@ -271,7 +272,7 @@ impl Bridge {
         let (a, info) = (&self.audio, self.audio.info.lock().unwrap());
         let buffer = a.buffer.load(Relaxed) as f64 / info.device_rate.max(1) as f64;
         json!({"type": "status", "peak": a.meter.take_peak(), "room": a.meter.room_db(), "voices": a.meter.voices.load(Relaxed),
-            "dropouts": a.dropouts.load(Relaxed), "load": a.load.swap(0, Relaxed) as f64 / 1000., "buffer": buffer, "device": info.device, "error": info.error})
+            "dropouts": a.dropouts.load(Relaxed), "load": a.load.swap(0, Relaxed) as f64 / 1000., "buffer": buffer, "asked": a.asked.load(Relaxed), "device": info.device, "error": info.error})
     }
 }
 
