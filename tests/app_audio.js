@@ -144,10 +144,19 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   assert(Math.abs(gain(1, 0)) < 1e-4 && Math.abs(gain(2, 0)) < 1e-4, 'A note must start gently');
   assert(Math.abs(gain(1, last) - 1) < 1e-4 && Math.abs(gain(2, last) - 1) < 1e-4);
 
-  // A dull principal gets the overtones of a recorded pipe. A reed is left alone.
+  // A dull principal gets the overtones of a recorded pipe. A reed moves towards the
+  // recorded maximum between 250 and 1000 Hz: less fundamental, more above it, and not louder.
   const overtone = (kind, h) => { const w = context.AeImport.voice([slow], 48, RATE, {variation: 0, kind}).ranks[0].wave; return 20 * Math.log10(Math.abs(part(w, h) / part(w, 1)) + 1e-9); };
   assert(overtone('principal', 8) > -36 && overtone('principal', 8) < -28);
-  assert(overtone('reed', 8) < -100);
+  assert(overtone('reed', 4) > -6 && overtone('reed', 8) > -12 && overtone('reed', 8) < 2 && overtone('reed', 30) < -25);
+  const reed = variation => context.AeImport.voice([slow], 48, RATE, {variation, kind: 'reed'}).ranks[0];
+  assert(rms(reed(0).wave) < .1);
+  assert.strictEqual(reed(0).wander.length, 0);
+  assert.strictEqual(reed(1).wander.length, 2);
+  assert(rms(reed(1).wander[0]) < .1 * rms(reed(1).wave), 'A reed may only waver slightly');
+
+  // The stops differ in chiff, but far less than in the files.
+  assert(context.AeImport.puff(2.1) / context.AeImport.puff(.17) < 3 && context.AeImport.puff(0) === 0);
 
   // Pipes differ a little from each other, and a pipe is the same each time it plays.
   const tuned = (pipe, n = 60) => context.AeImport.voice([slow], n, RATE, {pipe}).ranks[0].freq;
@@ -164,6 +173,19 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
     for (let i = 0; i < blocks; i++) player.process([], [[l.subarray(i * 128, i * 128 + 128), r.subarray(i * 128, i * 128 + 128)]]);
     return [l, r];
   };
+  // The breath at the start is a short, soft puff: what it adds is dark and gone within about a tenth of a second.
+  {
+    const note = chiff => { send({type: 'on', id: 9, plan: context.AeImport.voice([slow], 60, RATE, {chiff, variation: 0, kind: 'flute'})}); const [x] = run(150); send({type: 'clear'}); return x; };
+    const random = Math.random; let seed = 1;
+    Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const breath = (() => { const plan = context.AeImport.voice([slow], 60, RATE, {chiff: .6, variation: 0, kind: 'flute'}), [p] = plan.ranks; p.wave.fill(0); p.layers = []; send({type: 'on', id: 9, plan}); const [x] = run(150); send({type: 'clear'}); return x; })();
+    const tone = note(0);
+    Math.random = random;
+    const part = (from, to) => rms(breath.slice(from * RATE, to * RATE)), jumps = breath.map((v, i) => i ? v - breath[i - 1] : 0);
+    assert(part(0, .08) > rms(tone) * 1e-3 && part(0, .08) < rms(tone) * .05, 'The breath must stay far below the tone');
+    assert(part(.15, .2) < part(0, .08) * .1, 'The breath must not blow on');
+    assert(rms(jumps) < rms(breath) * .4, 'The breath must be dark, not a hiss');
+  }
   send({type: 'on', id: 1, plan: context.AeImport.voice([slow], 40, RATE, {chiff: 1, variation: 0})});
   run(400);
   const [l, r] = run(200), step = x => x.reduce((m, v, i) => i ? Math.max(m, Math.abs(v - x[i - 1])) : 0, 0);

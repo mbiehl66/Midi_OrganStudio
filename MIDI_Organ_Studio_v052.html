@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 17</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 18</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -2517,13 +2517,13 @@ function convert(j,base){
 }
 // How pipes start, measured on 146 recorded pipes of a church organ. For each kind: seconds until the fundamental of
 // middle C is at half strength, how fast that grows towards the bass, its limit, cents by which a large pipe starts
-// sharp, the breath noise against the tone, then for each overtone its time relative to the fundamental and how far
+// sharp, the breath noise against the tone and the pitch above which it fades, then for each overtone its time relative to the fundamental and how far
 // it shoots over its final level.
 const starts={
- principal:[.07,.7,.2,12,.07,[1,.5,.45,1,.7,.5,.7,.7],[0,.3,.55,.1,.3,.3,.4,.4]],
- flute:[.05,.5,.15,50,.3,[1,.6,.9,.8,.3,.4,.5,.6],[0,.4,.05,.2,1.6,.8,.5,.5]],
- string:[.07,.5,.18,25,.08,[1,.5,.8,1,.9,.7,.8,.8],[0,.8,.3,.1,.1,.2,.2,.2]],
- reed:[.038,.15,.06,0,.2,[1,.9,.9,.8,.9,.9,1,1],[0,.05,.1,.1,.2,.2,.1,.1]]
+ principal:[.07,.7,.2,12,.1,3200,[1,.5,.45,1,.7,.5,.7,.7],[0,.3,.55,.1,.3,.3,.4,.4]],
+ flute:[.05,.5,.15,50,.22,1200,[1,.6,.9,.8,.3,.4,.5,.6],[0,.4,.05,.2,1.6,.8,.5,.5]],
+ string:[.07,.5,.18,25,.09,2200,[1,.5,.8,1,.9,.7,.8,.8],[0,.8,.3,.1,.1,.2,.2,.2]],
+ reed:[.038,.15,.06,0,.2,2500,[1,.9,.9,.8,.9,.9,1,1],[0,.05,.1,.1,.2,.2,.1,.1]]
 };
 // Some files have a hole at a single point of an overtone, even of the fundamental. Bridge it from both sides.
 const mended=new WeakMap();
@@ -2566,7 +2566,21 @@ function waves(list,size){
  return out;
 }
 // The pipe models hold far fewer high overtones than recorded pipes. This raises them to what recordings of a church
-// organ show: a tilt in dB per octave, and a level below which no overtone falls. Reeds are bright enough already.
+// organ show: a tilt in dB per octave, and a level below which no overtone falls.
+// Recorded reeds have a weak fundamental, a broad maximum between 250 and 1000 Hz and overtones of very uneven
+// strength. The models are smoother and lean on the fundamental, so they are moved most of the way: in dB against the
+// strongest overtone, by pitch. Large pedal reeds have their maximum lower.
+const reedTone=[[40,-17],[80,-17],[130,-12],[260,-6],[500,-5],[1050,-8],[1500,-14],[2100,-23],[3000,-34],[4200,-38],[8000,-50],[16000,-70]];
+function enrichReed(amps,f,large,uneven){
+ let top=Math.max(...amps);if(!top)return amps;
+ let goal=x=>{let i=1;while(i<reedTone.length-1&&reedTone[i][0]<x)i++;let [a,u]=reedTone[i-1],[b,v]=reedTone[i];return u+(v-u)*clamp(Math.log(x/a)/Math.log(b/a),0,1);};
+ return Array.from({length:Math.max(40,amps.length)},(_,i)=>{
+  let x=(i+1)*f,now=20*Math.log10((amps[i]||0)/top+1e-3),to=goal(large?x*1.6:x),gap=to-now;
+  return top*10**((now+gap*(gap>0?.9:x<300?.5:0)+(i?uneven():0))/20);
+ });
+}
+// Loudness of a reed spectrum: low overtones count less to the ear.
+const heard=(amps,f)=>amps.reduce((e,a,i)=>e+a*a/(1+(120/((i+1)*f))**2),0);
 function enrich(amps,kind,f){
  let top=Math.max(...amps),rule={principal:[8,11,11],string:[8,11,11],flute:[3,15,20]}[kind];
  if(!rule||!top)return amps;
@@ -2585,6 +2599,8 @@ function place(n,ratio){
  let l=ear(-Math.cos(angle)),r=ear(Math.cos(angle)),k=Math.hypot(l,r);
  return {left:l/k,right:r/k,lag:(far(.15)-far(-.15))/330};
 }
+// The files give some stops ten times the chiff of others. Recorded stops differ far less.
+const puff=x=>x>0?.6*(x/.6)**.4:0;
 // One note of a stop, with all settings of its pipe models. Each pipe gets small differences of its own that stay
 // the same whenever it plays. Ranks keep the levels of their models, so stops and mixtures balance as in Aeolus.
 // Brightness changes the harmonics by that many dB per octave without changing the loudness.
@@ -2600,15 +2616,18 @@ function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1
   let amps=j.h_lev.map((h,i)=>{let v=readCurve(levels(h),n,-100),r=random()*variation*readCurve(j.h_ran?.[i],n,0);return v<-80||(i+1)*f>=rate*.45?0:10**((v+r+volume)/20);});
   let sum=a=>a.reduce((e,x)=>e+x*x,0),plain=sum(amps);
   if(!(f>0)||!plain)return;
-  amps=enrich(amps,kind,f).map((a,i)=>(i+1)*f>=rate*.45?0:a*(i+1)**(brightness/6.02));
-  {let k=Math.sqrt(plain/sum(amps));amps=amps.map(a=>a*k);}
+  let reed=kind==='reed',before=reed?heard(amps,f):plain,uneven=()=>7*variation*random();
+  amps=(reed?enrichReed(amps,f,ratio<1,uneven):enrich(amps,kind,f)).map((a,i)=>(i+1)*f>=rate*.45?0:a*(i+1)**(brightness/6.02));
+  {let k=Math.sqrt(before/(reed?heard(amps,f):sum(amps)));amps=amps.map(a=>a*k);}
   while(!amps[amps.length-1])amps.pop();
-  let [half,growth,most,sharp,breath,pace,over]=starts[kind]||starts.principal,own=x=>2**(variation*x*random());
+  let [half,growth,most,sharp,breath,airy,pace,over]=starts[kind]||starts.principal,own=x=>2**(variation*x*random());
   let time=Math.min(most,half*(261.6/f)**(f>261.6?.35:growth))*own(.35),attack=Math.min(1.2,5*time);
   let times=amps.map((a,i)=>time*pace[Math.min(i,7)]*(i?own(.4):1));
   let faint=Math.max(...amps)/400,{base,layers}=speech(amps.map(a=>a<faint?0:a),times.map((t,i)=>amps[i]>=faint?onset(t,over[Math.min(i,7)]*own(.5),attack,129):null));
   let size=Math.max(512,Math.min(2048,2**Math.ceil(Math.log2(amps.length*64)))),[wave,...extra]=waves([amps,...layers.map(l=>l.amps)],size);
-  ranks.push({freq:f,wave,base,layers:layers.map((l,i)=>({curve:l.curve,wave:extra[i]})),attack,
+  // The tongue of a reed never beats quite evenly: two tables with a random sign for each overtone, moved slowly.
+  let wander=reed&&variation?waves([0,1].map(()=>amps.map((a,i)=>a*Math.min(.1,.025+.006*i)*variation*(random()<0?-1:1))),size):[];
+  ranks.push({freq:f,wander,airy:Math.max(airy,2*f),gust:Math.min(.06,.6*time),wave,base,layers:layers.map((l,i)=>({curve:l.curve,wave:extra[i]})),attack,
    glide:sharp*Math.min(1,(300/f)**2),glideTime:time*.8,
    release:release*clamp(.04*(261.6/f)**.35,.02,.085),
    drift:variation*clamp(readCurve(j.n_ins,n,0),0,10),chiff:breath*chiff*Math.sqrt(sum(amps)/2)*Math.min(1,(450/f)**3),...place(n,ratio)});
@@ -2633,7 +2652,8 @@ function processor(){
     left:1,fade:Math.pow(.1,1/(p.release*sampleRate)),dull:1,dim:Math.pow(Math.min(1,12*p.freq/sampleRate),1/(p.release*sampleRate)),held:0,drift:0,
     ring:new Float32Array(256),at:0,lagL:Math.min(255,Math.max(0,-lag)),lagR:Math.min(255,Math.max(0,lag)),
     noise:p.chiff>1e-5?new Float32Array(Math.ceil(period)+3):null,noiseAt:0,back:Math.max(1,period-(1-damping)/damping),damping,cut:1-Math.exp(-2*Math.PI*Math.max(200,p.freq)/sampleRate),
-    soft:0,low:0,burst:0,rising:true,rise:1-Math.exp(-1/(.1*p.attack*sampleRate)),sink:Math.exp(-1/(.4*p.attack*sampleRate))};
+    soft:0,low:0,burst:0,band:0,hiss:0,mute:1-Math.exp(-2*Math.PI*Math.min(.3,p.airy/sampleRate)),rising:true,rise:1-Math.exp(-1/(.4*p.gust*sampleRate)),sink:Math.exp(-1/(p.gust*sampleRate)),
+    sway:p.wander.map(()=>({now:0,to:0,left:0}))};
   }
   // Adds one pipe to the output. Returns false once it is silent.
   render(s,off,level,l,r){
@@ -2649,19 +2669,26 @@ function processor(){
     let value=(c,x)=>{let k=Math.floor(x);return k>=last?c[last]:c[k]+(x-k)*(c[k+1]-c[k]);};
     if(speaking){gain=value(p.base,at);slope=(value(p.base,next)-gain)/(to-from);}else gain=1;
     let extra=this.extra||(this.extra=new Float32Array(32));
-    if(speaking){extra.fill(0);for(let layer of layers){
+    if(speaking||s.sway.length)extra.fill(0);
+    if(speaking){for(let layer of layers){
      let g=value(layer.curve,at),d=(value(layer.curve,next)-g)/(to-from),t=layer.wave,ph=phase;if(Math.abs(g)+Math.abs(d)*32<5e-4)continue;
      for(let i=0;i<to-from;i++){let x=ph*N,k=Math.floor(x),a=t[k];extra[i]+=g*(a+(x-k)*(t[k+1===N?0:k+1]-a));g+=d;ph+=step;if(ph>=1)ph-=1;}
     }}
+    for(let j=0;j<s.sway.length;j++){
+     let m=s.sway[j],t=p.wander[j],ph=phase;if(m.left<=0){m.left=(.04+.08*Math.random())*sampleRate;m.to=3*(Math.random()-.5);}
+     let goal=m.now+(m.to-m.now)*Math.min(1,(to-from)/(.05*sampleRate)),g=m.now*gain,d=(goal*(gain+slope*(to-from))-g)/(to-from);m.now=goal;m.left-=to-from;
+     for(let i=0;i<to-from;i++){let x=ph*N,k=Math.floor(x),a=t[k];extra[i]+=g*(a+(x-k)*(t[k+1===N?0:k+1]-a));g+=d;ph+=step;if(ph>=1)ph-=1;}
+    }
+    let adding=speaking||s.sway.length>0;
     for(let i=from;i<to;i++){
      let x=phase*N,k=Math.floor(x),a=wave[k],y=0;
-     if(sounding||speaking){y=gain*(a+(x-k)*(wave[k+1===N?0:k+1]-a));if(speaking)y+=extra[i-from];gain+=slope;phase+=step;if(phase>=1)phase-=1;}
+     if(sounding||speaking){y=gain*(a+(x-k)*(wave[k+1===N?0:k+1]-a));if(adding)y+=extra[i-from];gain+=slope;phase+=step;if(phase>=1)phase-=1;}
      if(noise){
       let b=s.noiseAt-s.back;if(b<0)b+=noise.length;let q=Math.floor(b),u=noise[q],w=noise[q+1===noise.length?0:q+1];
       s.soft+=s.damping*(u+(b-q)*(w-u)-s.soft);let air=.5*s.soft+Math.random()*2-1;
       noise[s.noiseAt]=air;s.noiseAt=s.noiseAt+1===noise.length?0:s.noiseAt+1;s.low+=s.cut*(air-s.low);
       if(s.rising){s.burst+=s.rise*(1.05-s.burst);if(s.burst>=1)s.rising=false;}else s.burst*=s.sink;
-      y+=p.chiff*s.burst*(air-s.low);
+      s.band+=s.mute*(air-s.low-s.band);s.hiss+=s.mute*(s.band-s.hiss);y+=p.chiff*s.burst*s.hiss;
      }
      // After key-off the tone dies away in a few hundredths of a second, the overtones first. Then it is silent.
      if(off){s.dull*=s.dim;s.held+=s.dull*(y-s.held);y=s.held*Math.max(0,remain-.02)/.98;remain*=s.fade;}else s.held=y;
@@ -2682,7 +2709,7 @@ function processor(){
  }
  registerProcessor('ae-organ-pipes',AeolusPipes);
 }
-const api={convert,readCurve,voice,processor};
+const api={convert,readCurve,puff,voice,processor};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AeImport=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
 </script><script>
@@ -3265,7 +3292,7 @@ function getPlan(refs,stop,n,ch){
  if(plans.has(key))return plans.get(key);
  let sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
  let within=(v,most,none)=>Number.isFinite(+(v??NaN))?Math.max(0,Math.min(most,+v)):none;
- let p=AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:within(stop.chiff,4,.4)*$('aeChiff').value/100,
+ let p=AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100,
   brightness:+$('aeBright').value,variation:$('aeVary').value/100,release:$('aeRelease').value/100,pipe,kind:stopKind(stop,refs)});
  if(plans.size>=512)plans.delete(plans.keys().next().value);plans.set(key,p);return p;
 }
