@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 14</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 15</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -667,27 +667,31 @@ const isFirefox=/Firefox\//.test(navigator.userAgent);
 async function midiPermission(sysex){
  try{return (await navigator.permissions.query({name:'midi',sysex})).state;}catch(e){return '';}
 }
-function midiHelp(title,steps=[],retry=true){
+function midiHelp(title,steps=[],retry=true,details=''){
  let list=document.createElement('ol');
  for(let text of steps){let li=document.createElement('li');li.textContent=text;list.append(li);}
  let strong=document.createElement('strong');strong.textContent=title;
- $('midiHelpText').replaceChildren(strong,...(steps.length?[list]:[]));
+ let small=document.createElement('small');small.textContent=details;
+ $('midiHelpText').replaceChildren(strong,...(steps.length?[list]:[]),...(details?[small]:[]));
  $('midiRetry').hidden=!retry;$('midiHelp').hidden=!title;
 }
 $('studioNav').after($('midiHelp')); // Visible on every screen.
 $('midiHelpClose').onclick=()=>midiHelp('');
 $('midiRetry').onclick=()=>connectMidi(true).catch(()=>{}); // connectMidi shows the reason itself.
-const restartFirefox=['Connect the organ or MIDI interface and switch it on.','Quit Firefox completely (all windows) and open it again.','Open this page, press Connect MIDI, tick "Remember this decision", then choose Allow.'];
+// On a Mac, Firefox keeps running without windows, and it does not see new devices even after a reload (Mozilla bug 1802149).
+const isMac=/Mac/.test(navigator.platform||navigator.userAgent);
+const restartFirefox=['Connect the organ or MIDI interface and switch it on.',isMac?'Quit Firefox with ⌘Q. Closing its windows or reloading this page is not enough. Then open Firefox again.':'Quit Firefox completely (all windows) and open it again.','Open this page, press Connect MIDI, tick "Remember this decision", then choose Allow.'];
 async function requestMidi(sysex){
- let waiting=setTimeout(()=>midiHelp('Waiting for the browser. If it asks about MIDI, '+(isFirefox?'tick "Remember this decision", then choose Allow.':'choose Allow.'),[],false),500);
+ let began=performance.now(),waiting=setTimeout(()=>midiHelp('Waiting for the browser. If it asks about MIDI, '+(isFirefox?'tick "Remember this decision", then choose Allow.':'choose Allow.'),[],false),500);
  try{
   let access=await navigator.requestMIDIAccess(sysex?{sysex:true}:undefined);
   midiHelp('');return access;
  }catch(e){
-  let blocked=await midiPermission(sysex)==='denied';
-  if(blocked)midiHelp('MIDI is blocked for this page.',['Click the icon at the left of the address bar.','Remove the block on MIDI, or set it to Allow.','Reload this page and press Connect MIDI.']);
-  else if(isFirefox)midiHelp('Firefox did not allow MIDI. If it never asked, it found no MIDI device when it first looked:',[...restartFirefox,'If you chose Block, reload the page and press Connect MIDI again.']);
-  else midiHelp('The browser did not allow MIDI: '+e.message,['Press Connect MIDI and choose Allow.']);
+  let state=await midiPermission(sysex),blocked=state==='denied';
+  let details='Details: '+(navigator.userAgent.match(/(?:Firefox|Edg|Chrome)\/[\d.]+/)?.[0]||'browser')+(isMac?' on Mac':'')+' · '+location.origin+' · '+(sysex?'SysEx':'standard MIDI')+' · permission: '+(state||'unknown')+' · refused after '+((performance.now()-began)/1000).toFixed(1)+' s · '+e.name;
+  if(blocked)midiHelp('MIDI is blocked for this page.',['Click the icon at the left of the address bar.','Remove the block on MIDI, or set it to Allow.','Reload this page and press Connect MIDI.'],true,details);
+  else if(isFirefox)midiHelp('Firefox did not allow MIDI. If it never asked, it found no MIDI device when it first looked:',[...restartFirefox,'If you chose Block, reload the page and press Connect MIDI again.'],true,details);
+  else midiHelp('The browser did not allow MIDI: '+e.message,['Press Connect MIDI and choose Allow.'],true,details);
   midiPermissionMessage='Browser message: '+e.name+' · '+e.message;
   throw Error('MIDI was not allowed. See the note at the top of the page.');
  }finally{clearTimeout(waiting);}
