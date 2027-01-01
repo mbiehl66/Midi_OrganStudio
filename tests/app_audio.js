@@ -49,6 +49,20 @@ for (const shape of ['speech10', 'smooth', 'linear']) for (const held of [2, 100
   assert.strictEqual(p.voices.size, 0);
 }
 
+// The MIDI sniffer names messages correctly.
+const describe = new Function('names', between('function describeMidi(', '// Worked out once') + 'return describeMidi;')(
+  ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']);
+for (const [bytes, type, channel, text] of [
+  [[0x91, 60, 64], 'note', 2, 'C4 on · velocity 64'],
+  [[0x91, 60, 0], 'note', 2, 'C4 off'],
+  [[0x83, 36, 64], 'note', 4, 'C2 off'],
+  [[0xb0, 7, 100], 'control', 1, 'Controller 7 (Volume) = 100'],
+  [[0xb4, 7, 64], 'control', 5, 'Controller 7 = 64'], // On the stop channel it is a switch, not a volume.
+  [[0xe0, 0, 64], 'other', 1, 'Pitch bend 0'],
+  [[0xf0, 1, 2, 0xf7], 'sysex', 0, 'SysEx · 4 bytes'],
+  [[0xfe], 'clock', 0, 'Active sensing'],
+]) assert.deepStrictEqual(describe(bytes), {type, channel, text});
+
 // WavPack samples unpack to the exact WAV file they were made from, including its loop markers.
 const {createHash} = require('crypto');
 const [unpack, loopInfo] = new Function(between('function wavPackToWav', '// Run the decoder on') +
@@ -62,7 +76,7 @@ for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
 }
 
 // Automatic stop assignment by name, pitch and division.
-const {pairStops, voicesFor, chooseFiles, channels, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
+const {pairStops, voicesFor, chooseFiles, channels, level, place, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
 const tablets = [[1, 4, 'Subbass 16′'], [2, 2, 'Diapason 8′'], [3, 2, 'Octave 4′'], [4, 2, 'Trumpet 8′'],
   [5, 1, 'Nazard 2⅔′'], [6, 1, 'Gedackt 8′'], [7, 4, 'Gedackt 8′']].map(([cc, ch, name]) => ({cc, ch, name}));
 const pick = names => {
@@ -94,6 +108,18 @@ assert(!lent.has(3) && !lent.has(4) && !lent.has(5));
 assert.deepStrictEqual(channels(['Pedal', 'Hauptwerk', 'Schwellwerk']), [4, 2, 1]);
 assert.deepStrictEqual(channels(['Pedal', 'Huvudverk', 'Svällverk']), [4, 2, 1]);
 assert.deepStrictEqual(channels(['Manual III', 'Manual II', 'Manual I', 'Pedal']), [1, 3, 2, 4]);
+
+// The manuals from top to bottom: Swell, Great, Choir, and then the pedal.
+const consoleOrder = names => channels(names).map((ch, i) => [ch, names[i]]).sort((a, b) => level(...a) - level(...b) || a[0] - b[0]).map(x => x[1]);
+assert.deepStrictEqual(consoleOrder(['Pedal', 'Choir', 'Great', 'Swell', 'Solo']), ['Solo', 'Swell', 'Great', 'Choir', 'Pedal']);
+assert.deepStrictEqual(consoleOrder(['Pedal', 'Great', 'Choir']), ['Great', 'Choir', 'Pedal']);
+assert.deepStrictEqual(consoleOrder(['Great', 'Swell', 'Pedal']), ['Swell', 'Great', 'Pedal']);
+
+// Stops of a division: by size, then flute, principal, string and mutation. Mixtures follow, and reeds come last.
+const bySize = names => names.map(n => [n, place(n)]).sort(([, a], [, b]) => a[0] - b[0] || b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
+assert.deepStrictEqual(bySize(['Mixture IV', 'Trumpet 8′', 'Fagotto 16′', 'Octave 2′', 'Gamba 8′', 'Octave 4′', 'Nazard 2⅔′', 'Principal 8′', 'Cornet V', 'Flute 4′', 'Rohrflute 8′', 'Bourdon 16′']),
+  ['Bourdon 16′', 'Rohrflute 8′', 'Principal 8′', 'Gamba 8′', 'Flute 4′', 'Octave 4′', 'Nazard 2⅔′', 'Octave 2′', 'Mixture IV', 'Cornet V', 'Fagotto 16′', 'Trumpet 8′']);
+assert.deepStrictEqual(bySize(['Oktava', 'Scharf 3 chor', 'Salicional', 'Subbas', 'Gedackt']), ['Subbas', 'Gedackt', 'Salicional', 'Oktava', 'Scharf 3 chor']);
 
 for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.erm', 'Subbas 16′'], ['Fagott16PED.erm', 'Fagott 16′'],
   ['Nasard2 2#3.erm', 'Nasard 2⅔′'], ['MixtuurIV.erm', 'Mixtuur IV'], ['VoixCeleste8.erm', 'Voix Celeste 8′'],
@@ -227,6 +253,20 @@ const {smooth, unsmooth} = new Function(between('function goSmoothLoop', '/* Wav
   assert(rms(end.slice(RATE * .06, RATE * .07)) < rms(l) * .15 && rms(end.slice(0, RATE * .01 | 0)) > rms(l) * .5, 'A pipe dies away, neither cut nor lingering');
   assert(step(end) <= step(l) * 1.1, 'The release jumps');
   assert(Math.abs(end[end.length - 1]) < 1e-6);
+  assert.strictEqual(player.voices.size, 0);
+
+  // Voices are stored ahead of time. All stops of a chord then start in one block, and none of many is dropped.
+  const stored = context.AeImport.voice([slow], 60, RATE, {variation: 0});
+  send({type: 'plan', key: 1, plan: stored});
+  send({type: 'on', notes: Array.from({length: 600}, (_, i) => ({id: 100 + i, key: 1, level: 1 / 600}))});
+  run(40);
+  assert.strictEqual(player.voices.size, 600);
+  const ages = new Set([...player.voices.values()].map(v => v.ranks[0].age));
+  assert.strictEqual(ages.size, 1);
+  send({type: 'forget'});
+  assert(rms(run(1)[0]) > 0, 'A sounding note keeps its voice');
+  send({type: 'off', ids: Array.from({length: 600}, (_, i) => 100 + i)});
+  run(100);
   assert.strictEqual(player.voices.size, 0);
 }
 

@@ -16,10 +16,12 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 BASE = Path.home() / 'MIDI Organ Studio'
-FOLDERS = {'eminent': BASE / 'Eminent voices', 'sampled': BASE / 'Sampled organs', 'aeolus': BASE / 'Aeolus'}
+FOLDERS = {'eminent': BASE / 'Eminent voices', 'sampled': BASE / 'Sampled organs', 'aeolus': BASE / 'Aeolus',
+           'flac': BASE / 'FLAC'}
 PALO = 'https://familjenpalo.se/sites/default/files/sampleset/packages/'
 PALO_PAGE = 'https://familjenpalo.se/vpo/download/'
 BY_SA = 'Creative Commons BY-SA 2.5 Sweden. Credit Lars Palo and share changes under the same licence.'
+BY_SA_4 = 'Creative Commons BY-SA 4.0. Credit Lars Palo and share changes under the same licence.'
 
 
 def palo(key, name, file, size, licence=BY_SA):
@@ -34,13 +36,13 @@ CATALOG = [
          page='https://www.eminent-orgeln.de/downloads.html',
          licence='The site states no licence. Treat the voices as Eminent property: use them yourself, do not pass them on.'),
     palo('palo-burea-choir', 'Bureå Church choir organ', 'BureaChoir20160108.orgue', '643 MB'),
-    palo('palo-burea', 'Bureå Church', 'BureaChurch.orgue', '818 MB'),
+    palo('palo-burea', 'Bureå Church', 'BureaChurch.orgue', '818 MB',
+         BY_SA.replace('Lars Palo', 'Lars Palo and Graham Goode')),
     palo('palo-pitea', 'Piteå School of Music', 'PiteaMHS20250727.orgue', '1 GB'),
-    palo('palo-bygdsiljum', 'Bygdsiljum Church', 'BygdsiljumChurch.orgue', '1.7 GB'),
-    palo('palo-norrfjarden', 'Norrfjärden Church baroque organ', 'NorrfjardenChurch.orgue', '2 GB',
-         'Creative Commons BY-SA 4.0. Credit Lars Palo and share changes under the same licence.'),
-    palo('palo-jukkasjarvi-ab', 'Jukkasjärvi Church (AB)', 'JukkasjarviChurchAB20241202.orgue', '2.1 GB'),
-    palo('palo-jukkasjarvi-nc', 'Jukkasjärvi Church (NC)', 'JukkasjarviChurchNC20250613.orgue', '2.1 GB'),
+    palo('palo-bygdsiljum', 'Bygdsiljum Church', 'BygdsiljumChurch.orgue', '1.7 GB', BY_SA_4),
+    palo('palo-norrfjarden', 'Norrfjärden Church baroque organ', 'NorrfjardenChurch.orgue', '2 GB', BY_SA_4),
+    palo('palo-jukkasjarvi-ab', 'Jukkasjärvi Church (AB)', 'JukkasjarviChurchAB20241202.orgue', '2.1 GB', BY_SA_4),
+    palo('palo-jukkasjarvi-nc', 'Jukkasjärvi Church (NC)', 'JukkasjarviChurchNC20250613.orgue', '2.1 GB', BY_SA_4),
     dict(id='aeolus-plugin', type='aeolus', name='Aeolus plugin organ (4 divisions, 54 stops)', folder='Aeolus plugin organ',
          url='https://codeload.github.com/Archie3d/aeolus_plugin/zip/refs/heads/master', size='50 MB',
          keep=('Resources/stops/', 'Resources/configs/', 'LICENSE.txt'),
@@ -50,7 +52,7 @@ ITEMS = {item['id']: item for item in CATALOG}
 MAX_UNPACKED = 20 * 1024 ** 3
 
 
-class Cancelled(Exception):
+class Cancelled(ValueError):
     pass
 
 
@@ -163,22 +165,21 @@ def unpack(archive_path, dest, keep=None, check=lambda: None):
                 shutil.copyfileobj(source, out, 1 << 20)
 
 
-def pick_folder(start):
+def pick_folder(start, prompt='Choose the download folder'):
     """Show the system folder dialog. Returns None if cancelled; raises OSError if there is none."""
-    prompt = 'Choose the download folder'
     if sys.platform == 'darwin':
         script = 'on run argv\nactivate\nPOSIX path of (choose folder with prompt item 1 of argv default location POSIX file (item 2 of argv))\nend run'
         command = ['osascript', '-e', script, prompt, str(start)]
     elif sys.platform == 'win32':
         script = ('[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;'
-                  '$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.SelectedPath=$env:ORGAN_START;'
+                  '$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.SelectedPath=$env:ORGAN_START;$d.Description=$env:ORGAN_PROMPT;'
                   '$w=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};'
                   "if($d.ShowDialog($w) -eq 'OK'){$d.SelectedPath}")
         command = ['powershell', '-NoProfile', '-STA', '-Command', script]
     else:
         command = ['zenity', '--file-selection', '--directory', '--title=' + prompt, '--filename=' + str(start) + '/']
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            env={**os.environ, 'ORGAN_START': str(start)})
+                            env={**os.environ, 'ORGAN_START': str(start), 'ORGAN_PROMPT': prompt})
     return result.stdout.decode('utf-8', 'replace').strip() or None
 
 
