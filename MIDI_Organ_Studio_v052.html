@@ -652,6 +652,14 @@ function reportMidiPorts(){
  let outs=[...midi.outputs.values()].filter(p=>p.state!=='disconnected').length;
  $('hwConnectStatus').textContent=ins||outs?'Connected. '+ins+' input(s), '+outs+' output(s).':'No MIDI ports reported by this browser. Open MIDI connection details.';
 }
+// Closes the ports of the access object in use and waits for it. Firefox has one connection per device: an old port that closes
+// after the new one was opened would cut the new one off too, and everything sent later is lost without an error.
+async function releasePorts(){
+ let old=midi?[...midi.inputs.values(),...midi.outputs.values()].filter(p=>p.connection!=='closed'||p===port||p===selectedOutputPort):[];
+ if(midi){midi.onstatechange=null;for(let p of midi.inputs.values())p.onmidimessage=null;}
+ port=null;selectedOutputPort=null;outputGeneration++;
+ await Promise.race([Promise.allSettled(old.map(p=>p.close?.())),new Promise(r=>setTimeout(r,1000))]);
+}
 let midiMonitor=null;
 function monitorMidi(){
  if(midiMonitor!==null)return;
@@ -694,14 +702,6 @@ async function requestMidi(sysex){
 }
 function setSysex(on){$('midiSysex').checked=$('hwSysex').checked=on;try{localStorage.setItem('organ-midi-sysex',on?'1':'0');}catch(e){}}
 for(let id of ['midiSysex','hwSysex'])$(id).addEventListener('change',e=>setSysex(e.target.checked));
-// Closes the ports of the access object in use and waits for it. Firefox has one connection per device: an old port that closes
-// after the new one was opened would cut the new one off too, and everything sent later is lost without an error.
-async function releasePorts(){
- let old=midi?[...midi.inputs.values(),...midi.outputs.values()].filter(p=>p.connection!=='closed'||p===port||p===selectedOutputPort):[];
- if(midi){midi.onstatechange=null;for(let p of midi.inputs.values())p.onmidimessage=null;}
- port=null;selectedOutputPort=null;outputGeneration++;
- await Promise.race([Promise.allSettled(old.map(p=>p.close?.())),new Promise(r=>setTimeout(r,1000))]);
-}
 async function connectMidi(rescan=false){
  if(midiPending)return midiPending;
  midiPending=(async()=>{
@@ -1758,8 +1758,8 @@ function nameTile(st){
 }
 function paintStops(){for(let st of voStops){let b=$('tile'+st.cc);if(!b)continue;nameTile(st);let on=studioMode==='virtual'?st.on:$('hpS'+st.cc).checked;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}}
 for(let ch of [2,1,4]){let d=document.createElement('div');d.className='stopGroup stopDivision';d.dataset.division={2:'great',1:'swell',4:'pedal'}[ch];let h=document.createElement('h3');h.textContent={1:'Swell',2:'Great',4:'Pedal'}[ch];d.append(h);let g=document.createElement('div');g.className='stopFamilies';for(let st of voStops.filter(s=>s.ch===ch)){let b=document.createElement('button');b.className='stopTile';b.id='tile'+st.cc;stopFace(b,st.name);b.onclick=()=>{try{if(studioMode==='virtual'){voInit();voEnabled=true;voSet(st,!st.on);}else{let c=$('hpS'+st.cc),on=!c.checked;c.checked=on;paintStops();
-try{sendHardwareStop(st.cc,on);$('hwConnectStatus').textContent='Sent '+st.name+' '+(on?'ON':'OFF')+'.';window.organSent?.('Sent '+st.name+(on?' on.':' off.'));}
-catch(e){$('hwConnectStatus').textContent='Selected locally; not sent. '+e.message;window.organSent?.(st.name+' was not sent. '+e.message);}}paintStops();}catch(e){$('studioStatus').textContent=e.message;}};layoutAdd(g,st.name,b);}layoutRefresh(g);d.append(g);$('visualStops').append(d);}
+try{sendHardwareStop(st.cc,on);$('hwConnectStatus').textContent='Sent '+st.name+' '+(on?'ON':'OFF')+'.';}
+catch(e){$('hwConnectStatus').textContent='Selected locally; not sent. '+e.message;}}paintStops();}catch(e){$('studioStatus').textContent=e.message;}};layoutAdd(g,st.name,b);}layoutRefresh(g);d.append(g);$('visualStops').append(d);}
 for(let st of voStops.filter(s=>s.file)){
  let o=new Option(({1:'Swell',2:'Great',4:'Pedal'}[st.ch])+' · '+st.name,st.cc);
  $('ermImportStop').add(o);
@@ -4059,6 +4059,8 @@ $('vps').closest('section').after(play);
   else if(!chosen)outText.textContent='The app does not know which output goes to your organ, so nothing is sent yet.';
  }
  window.organSent=t=>{outputNow();if(midi&&$('hpPort').value)outText.textContent=t;};
+ // The result of a stop moved on screen is reported in the connection status further down. Repeat it here.
+ new MutationObserver(()=>{let t=$('hwConnectStatus').textContent;if(/^(Sent|Selected locally)/.test(t))window.organSent(t);}).observe($('hwConnectStatus'),{childList:true});
  outPick.onchange=()=>{$('hwOutputOverride').value=outPick.value;$('hwOutputOverride').dispatchEvent(new Event('change'));outPick.blur();outputNow();};
  outTest.onclick=()=>{
   if(hpTimer!==null)return window.organSent('Stop the MIDI player first.');
