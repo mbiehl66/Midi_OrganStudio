@@ -16,8 +16,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 BASE = Path.home() / 'MIDI Organ Studio'
-FOLDERS = {'eminent': BASE / 'Eminent voices', 'sampled': BASE / 'Sampled organs', 'aeolus': BASE / 'Aeolus',
-           'flac': BASE / 'FLAC'}
+FOLDERS = {'eminent': BASE / 'Eminent voices', 'sampled': BASE / 'Sampled organs', 'aeolus': BASE / 'Aeolus'}
 PALO = 'https://familjenpalo.se/sites/default/files/sampleset/packages/'
 PALO_PAGE = 'https://familjenpalo.se/vpo/download/'
 BY_SA = 'Creative Commons BY-SA 2.5 Sweden. Credit Lars Palo and share changes under the same licence.'
@@ -55,7 +54,7 @@ SOURCES = {'sampled': 'Choose the folder of a sampled organ', 'eminent': 'Choose
 MAX_UNPACKED = 20 * 1024 ** 3
 
 
-class Cancelled(ValueError):
+class Cancelled(Exception):
     pass
 
 

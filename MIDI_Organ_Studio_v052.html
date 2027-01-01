@@ -113,12 +113,12 @@
 <dt><a href="https://kokkinizita.linuxaudio.org/linuxaudio/aeolus/" target="_blank" rel="noopener">Aeolus</a></dt><dd>© 2003–2013 Fons Adriaensen · GNU GPL</dd></dl>
 <p class="small siteLink">Organ files: <a href="https://github.com/Archie3d/aeolus_plugin/archive/refs/heads/master.zip">Aeolus plugin ZIP</a>. Unzip it, then in Virtual organ choose Aeolus, open Sounds, select the unzipped folder and press Load selected files. <a href="https://github.com/Archie3d/aeolus_plugin" target="_blank" rel="noopener">Project page</a></p></div></div>
 <div id="flacView" role="tabpanel" aria-labelledby="utilityTab-flac" hidden>
-<p>Makes FLAC copies of WAV recordings. They take less space and sound exactly the same. Your originals are not changed.</p>
-<div id="flacDrop"><strong>Drop folders here</strong><span class="small">Conversion starts by itself. Subfolders are included.</span><button id="flacChoose">Choose folder…</button></div>
+<p>Drop a whole organ folder. Every recording in it, subfolders included, is replaced by the other format. All other files stay, so the folder remains a complete organ.</p>
 <p id="flacStatus" role="status"></p>
-<div class="downloadType" data-type="flac"><h3>Where the FLAC copies go</h3><div class="downloadFolder"></div></div>
+<div id="flacZones"><div class="flacDrop" data-to="flac"><strong>WAV to FLAC</strong><span class="small">Smaller files, the same sound. Drop folders here.</span><button>Choose folder…</button></div>
+<div class="flacDrop" data-to="wav"><strong>FLAC to WAV</strong><span class="small">Back to the original WAV files. Drop folders here.</span><button>Choose folder…</button></div></div>
 <div id="flacJobs"></div>
-<p class="small">Each folder becomes a complete copy with "FLAC" after its name. Other files are copied as they are, and loop and release markers are kept for this app. Every FLAC file is compared with its original. A recording that FLAC cannot hold without loss stays WAV. The first conversion downloads ffmpeg (20 to 70 MB, <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noopener">GPL licence</a>) unless this computer already has it.</p></div>
+<p class="small">A file is deleted only after its replacement has been converted back and matches it exactly. Loops, release markers and everything else in a WAV file are kept inside the FLAC file. A recording that cannot be converted without loss stays as it is and is listed. This app plays an organ from either format. Other organ programs may need the WAV files. The first conversion downloads ffmpeg (20 to 70 MB, <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noopener">GPL licence</a>) unless this computer already has it.</p></div>
 <div id="snifferView" role="tabpanel" aria-labelledby="utilityTab-sniffer" hidden><h3>MIDI sniffer</h3><p class="small">Shows every message that arrives on any connected MIDI input and every message the app sends. The newest is always on top, and the list goes back to the top when one arrives. To read older ones, press Pause display. Recording goes on, also while you use the other screens.</p>
 <div class="row"><label class="small">Show <select id="sniffView"><option value="all">Every message</option><option value="once">Each different message once</option></select></label>
 <label class="small">Direction <select id="sniffDir"><option value="">In and out</option><option value="in">From the organ (in)</option><option value="out">From the app (out)</option></select></label>
@@ -1360,6 +1360,20 @@ function goMidi(bytes){
  else return true;
  goRefresh();return true;
 }
+// A FLAC file made by the converter holds the chunks of its WAV file, without the sound. Returns them as a WAV file.
+function goFlacHead(buf){
+ let d=new DataView(buf),parts=[];
+ if(buf.byteLength<8||d.getUint32(0)!==0x664c6143)return null;
+ for(let i=4,last=false;!last&&i+4<=buf.byteLength;){
+  let size=d.getUint32(i)&0xffffff,a=i+4;last=d.getUint8(i)>127;
+  if((d.getUint8(i)&127)===2&&size>=12&&a+size<=buf.byteLength&&d.getUint32(a)===0x72696666)parts.push(new Uint8Array(buf.slice(a+4,a+size))); // riff
+  i=a+size;
+ }
+ if(!parts.length)return null;
+ let out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0)),at=0;
+ for(let p of parts){if(p.length===8&&p[0]===0x64&&p[1]===0x61&&p[2]===0x74&&p[3]===0x61)p.fill(0,4);out.set(p,at);at+=p.length;} // data
+ return out.buffer;
+}
 // RIFF smpl loop positions are in frames at the source sample rate.
 function goLoopInfo(buf){
  let d=new DataView(buf),tag=i=>String.fromCharCode(...new Uint8Array(buf,i,4));
@@ -1599,8 +1613,8 @@ async function goDecode(path){
  if(!file)throw Error('Missing WAV or FLAC: '+path);
  let raw=await file.arrayBuffer();
  if(raw.byteLength>4&&new DataView(raw).getUint32(0)===0x7776706b)raw=await sampleWork('unpack',raw,[raw]);
- let loop=goLoopInfo(raw)||goFlacLoops.get(actual)||null;
- let mark=goReleaseMark(raw,loop?.end||0)??goFlacReleases.get(actual)??null;
+ let head=goFlacHead(raw)||raw,loop=goLoopInfo(head)||goFlacLoops.get(actual)||null;
+ let mark=goReleaseMark(head,loop?.end||0)??goFlacReleases.get(actual)??null;
  if(mark<(loop?.end||0))mark=null;
  let buffer=await ctx.decodeAudioData(raw);
  if(mark!==null&&mark>buffer.duration-.05)mark=null;
@@ -4051,14 +4065,26 @@ show();
 })();
 
 </script>
-<style>.downloadType{border:1px solid #b7cbd0;border-radius:8px;padding:12px;margin:12px 0}.downloadFolder{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.downloadFolder input{flex:1 1 280px}.downloadItem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;border-top:1px solid #dbe3e6;padding:8px 0;margin-top:8px}.downloadItem p{margin:0}.downloadItem progress{width:100%;grid-column:1/-1}.downloadItem .row{grid-row:1/3;grid-column:2}.downloadItem details{grid-column:1/-1}.downloadItem pre{white-space:pre-wrap;max-height:200px;overflow:auto}#flacDrop{display:grid;justify-items:center;gap:8px;padding:34px 16px;border:2px dashed #8aa5ad;border-radius:10px;background:#f4f8f9;text-align:center}#flacDrop strong{font-size:17px}#flacDrop.over{border-color:var(--accent);background:#e2f1ee}</style>
+<style>.downloadType{border:1px solid #b7cbd0;border-radius:8px;padding:12px;margin:12px 0}.downloadFolder{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.downloadFolder input{flex:1 1 280px}.downloadItem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;border-top:1px solid #dbe3e6;padding:8px 0;margin-top:8px}.downloadItem p{margin:0}.downloadItem progress{width:100%;grid-column:1/-1}.downloadItem .row{grid-row:1/3;grid-column:2}.downloadItem details{grid-column:1/-1}.downloadItem pre{white-space:pre-wrap;max-height:200px;overflow:auto}#flacZones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}.flacDrop{display:grid;justify-items:center;gap:8px;padding:34px 16px;border:2px dashed #8aa5ad;border-radius:10px;background:#f4f8f9;text-align:center}.flacDrop strong{font-size:17px}.flacDrop.over{border-color:var(--accent);background:#e2f1ee}</style>
 <script>
 (function(){
 'use strict';
 // The launcher fills in the token. Without it the page has no server to download through.
 const token='__ORGAN_DOWNLOAD_TOKEN__',types=[...document.querySelectorAll('.downloadType')];
 const say=(text,bad=false,at=$('flacView').hidden?'downloadStatus':'flacStatus')=>{$(at).textContent=text;$(at).classList.toggle('error',bad);};
-if(!token||token.startsWith('__')){say('Start the app with its launcher to download here. The website links work without it.');say('Start the app with its launcher to convert files.',false,'flacStatus');$('flacChoose').disabled=true;return;}
+const folderDrag=e=>!$('utilitiesPanel').hidden&&!$('flacView').hidden&&[...e.dataTransfer.types].includes('Files');
+if(!token||token.startsWith('__')){
+ // Opened as a file. Say so where it matters, and do not let a dropped folder replace the page.
+ let help=at=>{
+  let link=document.createElement('a');link.href=link.textContent='http://127.0.0.1:8765/';
+  $(at).replaceChildren('This page was opened as a file, so it cannot '+(at==='flacStatus'?'convert folders':'download')+'. Double-click "Launch Organ Studio.command" (Mac) or "Launch Organ Studio.bat" (Windows) in the app folder, leave its window open, then use ',link);
+  $(at).classList.add('error');
+ };
+ help('downloadStatus');help('flacStatus');
+ document.querySelectorAll('.flacDrop button').forEach(b=>{b.disabled=true;});
+ for(let type of ['dragover','drop'])addEventListener(type,e=>{if(folderDrag(e))e.preventDefault();});
+ return;
+}
 document.querySelectorAll('.siteLink').forEach(p=>p.remove()); // Each download shows its own source link.
 const headers={'X-Organ-Token':token},rows=new Map();
 let timer=null;
@@ -4150,90 +4176,123 @@ function draw(data){
 async function refresh(){try{draw(await api('state'));}catch(e){say(e.message,true);}}
 document.querySelector('[data-mode="utilities"]').addEventListener('click',refresh);
 /* FLAC converter */
-$('flacChoose').onclick=()=>act('flac/choose',{});
-const jobRows=new Map(),waiting=[],local=new Map();let converting=false;
+const jobRows=new Map(),waiting=[];let converting=false,localJobs=0;
+const flacSay=(text,bad=false)=>say(text,bad,'flacStatus');
+function showJob(job,cancel){
+ let r=jobRows.get(job.id);
+ if(!r){
+  r={el:document.createElement('div'),name:document.createElement('strong'),bar:document.createElement('progress'),state:document.createElement('p'),kept:document.createElement('details'),stop:button('Stop',cancel)};
+  r.el.className='downloadItem';r.state.className=r.kept.className='small';r.state.style.gridColumn='1/-1';r.name.textContent=job.name+' · '+(job.to==='flac'?'WAV to FLAC':'FLAC to WAV');
+  r.kept.append(document.createElement('summary'),document.createElement('pre'));
+  r.el.append(r.name,r.stop,r.bar,r.state,r.kept);$('flacJobs').prepend(r.el);jobRows.set(job.id,r);
+ }
+ r.stop.hidden=r.bar.hidden=!job.active;
+ if(job.files){r.bar.max=job.files;r.bar.value=job.done;}
+ let done=job.converted+(job.converted===1?' file':' files')+' replaced'+(job.before?' · '+size(job.before)+' became '+size(job.after):'');
+ r.state.textContent=job.active?job.message+(job.files?' · '+job.done+' of '+job.files+' files':''):(job.message==='Ready'?'Done. ':job.message+' ')+(job.files?done+'.':'');
+ r.kept.hidden=job.active||!job.kept.length;r.kept.firstChild.textContent=job.kept.length+(job.kept.length===1?' file':' files')+' left as '+(job.to==='flac'?'WAV':'FLAC');
+ if(!r.kept.hidden)r.kept.lastChild.textContent=job.kept.join('\n');
+}
 function drawFlac({ffmpeg,jobs}){
- let box=$('flacJobs');
- if(ffmpeg.active)say('Getting ffmpeg, only needed once · '+ffmpeg.message+(ffmpeg.received?' · '+size(ffmpeg.received)+(ffmpeg.total?' of '+size(ffmpeg.total):''):''),false,'flacStatus');
- else if($('flacStatus').textContent.startsWith('Getting ffmpeg'))say(ffmpeg.message,!!ffmpeg.message,'flacStatus');
- for(let job of jobs){
-  let r=jobRows.get(job.id);
-  if(!r){
-   r={el:document.createElement('div'),name:document.createElement('strong'),bar:document.createElement('progress'),state:document.createElement('p'),kept:document.createElement('details'),stop:button('Cancel',()=>{local.get(job.id)?.abort();act('flac/cancel',{id:job.id});})};
-   r.el.className='downloadItem';r.state.className='small';r.state.style.gridColumn='1/-1';r.name.textContent=job.name;
-   let list=document.createElement('pre'),title=document.createElement('summary');r.kept.append(title,list);r.kept.className='small';
-   r.el.append(r.name,r.stop,r.bar,r.state,r.kept);box.prepend(r.el);jobRows.set(job.id,r);
+ if(ffmpeg.active)flacSay('Getting ffmpeg, only needed once · '+ffmpeg.message+(ffmpeg.received?' · '+size(ffmpeg.received)+(ffmpeg.total?' of '+size(ffmpeg.total):''):''));
+ else if($('flacStatus').textContent.startsWith('Getting ffmpeg'))flacSay(ffmpeg.message,!!ffmpeg.message);
+ for(let job of jobs)showJob(job,()=>act('flac/cancel',{id:job.id}));
+}
+// Chrome asks whether the page may change the folder. It asks only right after a click or a drop.
+async function mayChange(folder){
+ let ask=()=>folder.requestPermission({mode:'readwrite'}),answer;
+ try{answer=await ask();}
+ catch(e){
+  await new Promise(ok=>{flacSay('The browser needs your permission to change "'+folder.name+'". ');$('flacStatus').append(button('Continue',ok));});
+  answer=await ask();
+ }
+ if(answer!=='granted')throw Error('The browser may not change this folder, so nothing was converted.');
+}
+// The launcher converts and checks one file at a time. The page puts the result in place of the original.
+async function convertHandle({to,folder}){
+ await mayChange(folder);
+ let old=to==='flac'?'wav':'flac',found=[],marks=new Map();
+ let walk=async(dir,path)=>{
+  let names=new Map();for await(let [name,h] of dir.entries())names.set(name,h);
+  let taken=new Set([...names.keys()].map(n=>n.toLowerCase()));
+  for(let [name,h] of names){
+   if(h.kind==='directory')await walk(h,path+name+'/');
+   else if(/^(?:Organ-Studio|Eminent)-FLAC-loops\.json$/.test(name))try{for(let [k,v] of Object.entries(JSON.parse(await(await h.getFile()).text()).loops||{}))marks.set(path+k,v);}catch(e){}
+   else if(!name.startsWith('.')&&name.toLowerCase().endsWith('.'+old)){
+    let ending=name.slice(-old.length),target=name.slice(0,-old.length)+(ending===ending.toUpperCase()?to.toUpperCase():to);
+    found.push({dir,name,h,target,path:path+name,taken:taken.has(target.toLowerCase())});
+   }
   }
-  r.stop.hidden=r.bar.hidden=!job.active;
-  if(job.files){r.bar.max=job.files;r.bar.value=job.done;}
-  let saved=job.before?' · '+size(job.before)+' became '+size(job.after):'';
-  r.state.textContent=job.active?job.message+(job.files?' · '+job.done+' of '+job.files+' files':''):job.path?job.converted+(job.converted===1?' WAV file':' WAV files')+' converted'+saved+(job.copied?' · '+job.copied+(job.copied===1?' other file':' other files')+' copied':'')+'. Saved in '+job.path:job.message;
-  r.kept.hidden=!job.path||!job.kept.length;r.kept.firstChild.textContent=job.kept.length+' kept as WAV';
-  if(!r.kept.hidden)r.kept.lastChild.textContent=job.kept.join('\n');
- }
-}
-// The browser lists a folder in portions, so ask until it returns none.
-async function listEntry(entry,path,found){
- if(/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(entry.name)||entry.name.startsWith('._'))return;
- if(entry.isFile){found.push({path,file:await new Promise((ok,no)=>entry.file(ok,no))});return;}
- let reader=entry.createReader();
- for(;;){
-  let part=await new Promise((ok,no)=>reader.readEntries(ok,no));
-  if(!part.length)return;
-  for(let e of part)await listEntry(e,path?path+'/'+e.name:e.name,found);
- }
-}
-async function convertDropped({name,entries}){
- let files=[];
- if(entries.length===1&&entries[0].isDirectory)await listEntry(entries[0],'',files);
- else for(let e of entries)await listEntry(e,e.name,files);
- let wavs=files.filter(f=>/\.wav$/i.test(f.path)),others=files.filter(f=>!wavs.includes(f));
- if(!wavs.length)throw Error('There are no WAV files in '+name+'.');
- // Wait for ffmpeg first, which the launcher installs if it is missing.
+ };
+ await walk(folder,'');
+ if(!found.length)throw Error('There are no '+old.toUpperCase()+' files in this folder.');
  let data=await api('flac/prepare',{});
  for(;;){draw(data);if(!data.flac.ffmpeg.active)break;await new Promise(ok=>setTimeout(ok,500));data=await api('state');}
  if(!data.flac.ffmpeg.ready)throw Error(data.flac.ffmpeg.message);
- data=await api('flac/begin',{name,files:files.length});
- let id=data.started,stop=new AbortController();local.set(id,stop);draw(data);
- try{
-  // Other files go first, because a WAV gives way to a file that already has its FLAC name.
-  for(let group of [others,wavs]){
-   let next=0,send=async()=>{
-    while(next<group.length&&!stop.signal.aborted){
-     let f=group[next++],r=await fetch('/api/flac/file?id='+id+'&path='+encodeURIComponent(f.path),{method:'POST',headers,body:f.file,signal:stop.signal});
-     if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'The launcher refused '+f.path);
-    }
-   };
-   // A browser opens six connections to one address; leave one for the progress display.
-   await Promise.all(Array.from({length:Math.min(5,navigator.hardwareConcurrency||4)},send));
+ let stop=false,job={id:'page'+ ++localJobs,name:folder.name,to,active:true,files:found.length,done:0,converted:0,kept:[],before:0,after:0,message:'Converting'};
+ let show=()=>showJob(job,()=>{stop=true;job.message='Stopping';show();});
+ let one=async f=>{
+  let file=await f.h.getFile(),existing=f.taken&&await f.dir.getFileHandle(f.target).then(h=>h.getFile()).then(x=>x.size,()=>1);
+  if(existing)return job.kept.push(f.path+': there is already a file named '+f.target); // An empty one is left over from a closed page.
+  let m=marks.get(f.path),r=await fetch('/api/flac/convert?to='+to+(m?'&marks='+encodeURIComponent(JSON.stringify(m)):''),{method:'POST',headers,body:file});
+  if(!r.ok){
+   let problem=await r.json().catch(()=>({}));
+   if(problem.keep)return job.kept.push(f.path+': '+problem.keep);
+   throw Error(problem.error||'The launcher refused '+f.path);
   }
-  if(!stop.signal.aborted)draw(await api('flac/finish',{id}));
- }catch(e){
-  if(!stop.signal.aborted){stop.abort();await api('flac/cancel',{id}).catch(()=>{});throw e;}
- }finally{local.delete(id);refresh();}
+  let made=new Uint8Array(await r.arrayBuffer());
+  if(made.length!==+r.headers.get('Content-Length'))throw Error('The launcher sent an incomplete file.');
+  let h=await f.dir.getFileHandle(f.target,{create:true});
+  try{
+   let out=await h.createWritable();await out.write(made);await out.close();
+   let back=new Uint8Array(await(await h.getFile()).arrayBuffer());
+   if(back.length!==made.length||back.some((v,i)=>v!==made[i]))throw Error('The new file could not be read back.');
+  }catch(e){await f.dir.removeEntry(f.target).catch(()=>{});throw e;}
+  await f.dir.removeEntry(f.name);
+  job.converted++;job.before+=file.size;job.after+=made.length;
+ };
+ flacSay('');show();
+ let next=0,problem=null,work=async()=>{
+  while(next<found.length&&!stop&&!problem){
+   let f=found[next++];
+   try{await one(f);}catch(e){problem??=Error('Stopped at '+f.path+': '+e.message+' The other files are unchanged.');}
+   job.done++;show();
+  }
+ };
+ // A browser opens six connections to one address; leave one for other requests.
+ await Promise.all(Array.from({length:Math.min(5,navigator.hardwareConcurrency||4)},work));
+ job.active=false;job.message=problem?problem.message:stop?'Stopped. The other files are unchanged.':'Ready';show();
 }
 async function convertNext(){
  if(converting)return;converting=true;
  while(waiting.length){
   let item=waiting.shift();
-  say('Reading '+item.name+'…',false,'flacStatus');
-  try{await convertDropped(item);if(!$('flacStatus').classList.contains('error'))say('',false,'flacStatus');}catch(e){say(item.name+': '+e.message,true,'flacStatus');}
+  flacSay('Opening '+item.folder.name+'… If the browser asks whether to save changes, allow it.');
+  try{await convertHandle(item);}catch(e){flacSay(item.folder.name+': '+e.message,true);}
  }
  converting=false;
 }
-const dropping=e=>!$('utilitiesPanel').hidden&&!$('flacView').hidden&&[...e.dataTransfer.types].includes('Files');
-addEventListener('dragover',e=>{if(!dropping(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';$('flacDrop').classList.add('over');});
-addEventListener('dragleave',e=>{if(!e.relatedTarget)$('flacDrop').classList.remove('over');});
-addEventListener('drop',e=>{
- if(!dropping(e))return;
- e.preventDefault();$('flacDrop').classList.remove('over');
- let entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),loose=entries.filter(x=>x.isFile);
- for(let x of entries)if(x.isDirectory)waiting.push({name:x.name,entries:[x]});
- if(loose.length)waiting.push({name:'Dropped files',entries:loose});
+for(let zone of document.querySelectorAll('.flacDrop'))zone.querySelector('button').onclick=async()=>{
+ let to=zone.dataset.to;
+ if(!window.showDirectoryPicker){act('flac/choose',{to});return;} // The launcher asks for the folder instead.
+ try{waiting.push({to,folder:await showDirectoryPicker({mode:'readwrite'})});convertNext();}catch(e){if(e.name!=='AbortError')flacSay(e.message,true);}
+};
+const zoneOf=e=>e.target.closest?.('.flacDrop');
+const mark=zone=>document.querySelectorAll('.flacDrop').forEach(z=>z.classList.toggle('over',z===zone));
+addEventListener('dragover',e=>{if(!folderDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect=zoneOf(e)?'copy':'none';mark(zoneOf(e));});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)mark(null);});
+addEventListener('drop',async e=>{
+ if(!folderDrag(e))return;
+ e.preventDefault();mark(null);
+ let zone=zoneOf(e),items=[...e.dataTransfer.items].filter(i=>i.kind==='file');
+ if(!zone)return;
+ if(!items[0]?.getAsFileSystemHandle){flacSay('This browser does not let a page change a dropped folder. Press Choose folder… instead.',true);return;}
+ // The items are readable only until the first wait, so ask for all of them at once.
+ let handles=(await Promise.all(items.map(i=>i.getAsFileSystemHandle().catch(()=>null)))).filter(h=>h?.kind==='directory');
+ if(!handles.length){flacSay('Drop a folder, not single files.',true);return;}
+ for(let folder of handles)waiting.push({to:zone.dataset.to,folder});
  convertNext();
 });
-// A closed page can send nothing more, so its unfinished copy is removed.
-addEventListener('pagehide',()=>{for(let id of local.keys())fetch('/api/flac/cancel',{method:'POST',headers,body:JSON.stringify({id}),keepalive:true});});
 })();
 </script>
 <style>
