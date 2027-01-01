@@ -62,7 +62,7 @@ for (const {name, sha256, loop, wavpack} of require('./wavpack_samples.json')) {
 }
 
 // Automatic stop assignment by name, pitch and division.
-const {pairStops, voicesFor, chooseFiles, channels, level, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
+const {pairStops, voicesFor, chooseFiles, channels, level, place, voiceName} = new Function(between('const OrganStops=', '\n})();') + '\n})();return OrganStops;')();
 const tablets = [[1, 4, 'Subbass 16′'], [2, 2, 'Diapason 8′'], [3, 2, 'Octave 4′'], [4, 2, 'Trumpet 8′'],
   [5, 1, 'Nazard 2⅔′'], [6, 1, 'Gedackt 8′'], [7, 4, 'Gedackt 8′']].map(([cc, ch, name]) => ({cc, ch, name}));
 const pick = names => {
@@ -100,6 +100,12 @@ const consoleOrder = names => channels(names).map((ch, i) => [ch, names[i]]).sor
 assert.deepStrictEqual(consoleOrder(['Pedal', 'Choir', 'Great', 'Swell', 'Solo']), ['Solo', 'Swell', 'Great', 'Choir', 'Pedal']);
 assert.deepStrictEqual(consoleOrder(['Pedal', 'Great', 'Choir']), ['Great', 'Choir', 'Pedal']);
 assert.deepStrictEqual(consoleOrder(['Great', 'Swell', 'Pedal']), ['Swell', 'Great', 'Pedal']);
+
+// Stops of a division: by size, then flute, principal, string, mutation and reed. Mixtures come last.
+const bySize = names => names.map(n => [n, place(n)]).sort(([, a], [, b]) => a[0] - b[0] || b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
+assert.deepStrictEqual(bySize(['Mixture IV', 'Trumpet 8′', 'Octave 2′', 'Gamba 8′', 'Octave 4′', 'Nazard 2⅔′', 'Principal 8′', 'Cornet V', 'Flute 4′', 'Rohrflute 8′', 'Bourdon 16′']),
+  ['Bourdon 16′', 'Rohrflute 8′', 'Principal 8′', 'Gamba 8′', 'Trumpet 8′', 'Flute 4′', 'Octave 4′', 'Nazard 2⅔′', 'Octave 2′', 'Mixture IV', 'Cornet V']);
+assert.deepStrictEqual(bySize(['Oktava', 'Scharf 3 chor', 'Salicional', 'Subbas', 'Gedackt']), ['Subbas', 'Gedackt', 'Salicional', 'Oktava', 'Scharf 3 chor']);
 
 for (const [file, name] of [['A/Prestant8.erm', 'Prestant 8′'], ['A/Subbas16P.erm', 'Subbas 16′'], ['Fagott16PED.erm', 'Fagott 16′'],
   ['Nasard2 2#3.erm', 'Nasard 2⅔′'], ['MixtuurIV.erm', 'Mixtuur IV'], ['VoixCeleste8.erm', 'Voix Celeste 8′'],

@@ -81,7 +81,7 @@
 <p id="learnStatus" role="status">No stop being learned.</p>
 <pre id="hwRx">No incoming MIDI messages yet. Play an upper-manual key or switch a stop to test the selected input.</pre>
 <button id="saveLearn">Export learned stops</button> <button id="loadLearn">Import learned stops</button><input id="learnFile" type="file" accept=".json" hidden>
-</details><h3>Registration</h3><label>Stop arrangement <select id="stopLayout"><option value="families">Families and pitch</option><option value="source">Original definition order</option></select></label><div id="hpStops" hidden></div><div id="visualStops"></div><div id="hardwareTools"><button id="clearHardware">Clear stops</button> </div><div id="playKeys"><label>Keyboard division <select id="playDivision"><option value="2">Great</option><option value="1">Swell</option><option value="4">Pedal</option></select></label><div class="keyboardscroll"><div class="keyboard" id="performanceKeys"></div></div><p id="incomingKeyStatus" class="small" role="status">Incoming keys: none</p></div><button id="hpApply">Send registration</button></section><section id="midiPlayerPanel" class="playPanel" hidden><h2>MIDI player</h2>
+</details><h3>Registration</h3><label>Stop arrangement <select id="stopLayout"><option value="size">Pipe size</option><option value="source">Original definition order</option></select></label><div id="hpStops" hidden></div><div id="visualStops"></div><div id="hardwareTools"><button id="clearHardware">Clear stops</button> </div><div id="playKeys"><label>Keyboard division <select id="playDivision"><option value="2">Great</option><option value="1">Swell</option><option value="4">Pedal</option></select></label><div class="keyboardscroll"><div class="keyboard" id="performanceKeys"></div></div><p id="incomingKeyStatus" class="small" role="status">Incoming keys: none</p></div><button id="hpApply">Send registration</button></section><section id="midiPlayerPanel" class="playPanel" hidden><h2>MIDI player</h2>
 <label>Playback destination <select id="playerDestination"><option value="virtual">Virtual organ</option><option value="physical">Physical / external MIDI output</option></select></label>
 <div id="playerPhysical" hidden><button id="playerConnect">Connect / refresh MIDI</button> <label>Output <select id="playerPort"><option value="">Select MIDI output</option></select></label></div>
 <p id="playerStatus" role="status"></p>
@@ -1557,15 +1557,17 @@ function ownName(b,st){
  if(st.tablet.name!==b.title){let own=document.createElement('span');own.className='stopOwn';own.textContent=st.tablet.name;b.append(' ',own);}
  b.title=b.title+', played by the switch '+st.tablet.name;
 }
+// Stops by pipe size, the longest first. Within one size: flutes, principals, strings, mutations, reeds. Mixtures come after
+// all sizes, then couplers and tremulants, then key noises. Equal stops keep the order of the organ.
+function stopOrder(items,nameOf=x=>x.name){
+ if(typeof OrganStops==='undefined'||$('stopLayout').value==='source')return [...items]; // The matcher loads further down the page.
+ let place=name=>{let f=stopFamily(name);return f>4?[f-4,0,0]:OrganStops.place(name,['principal','flute','string','mutation','reed'][f]);};
+ return items.map(x=>[x,place(nameOf(x))]).sort(([,a],[,b])=>a[0]-b[0]||b[1]-a[1]||a[2]-b[2]).map(x=>x[0]);
+}
 function layoutRefresh(box){
- let items=box._layoutItems||[];box.replaceChildren();
- let groups=$('stopLayout').value==='source'?[items]:Array.from({length:7},(_,f)=>items.filter(x=>stopFamily(x.name)===f).sort((a,b)=>stopPitch(b.name)-stopPitch(a.name)));
- let labels=['Principals','Flutes','Strings','Mutations, mixtures','Reeds','Couplers, tremulant','Key noises'];
- for(let [i,group] of groups.entries()){
-  if(!group.length)continue;
-  if(groups.length>1){let h=document.createElement('div');h.className='familyTitle';h.textContent=labels[i];box.append(h);}
-  let grid=document.createElement('div');grid.className='stopGrid';for(let x of group)grid.append(x.el);box.append(grid);
- }
+ let grid=document.createElement('div');grid.className='stopGrid';
+ for(let x of stopOrder(box._layoutItems||[]))grid.append(x.el);
+ box.replaceChildren(grid);
 }
 function layoutAdd(box,name,el){(box._layoutItems??=[]).push({name,el});}
 $('stopLayout').onchange=()=>{document.querySelectorAll('.stopFamilies').forEach(layoutRefresh);};
@@ -1591,7 +1593,7 @@ function goDraw(){
      voInit();voEnabled=true;st.on=!st.on;if(img)img.src=st.on?on:off;b.classList.toggle('active',st.on);b.setAttribute('aria-pressed',String(st.on));goRefresh();
      if(st.on&&!st.ready){if(!st.loading)st.loading=goPrepare(st).finally(()=>{st.loading=null;});await st.loading;}
     }catch(e){st.on=false;if(img)img.src=off;b.classList.remove('active');b.setAttribute('aria-pressed','false');goRefresh();$('goStatus').textContent=e.message;}
-   };layoutAdd(grid,st.name,b);
+   };layoutAdd(grid,st.tablet?.name||st.name,b);
   }layoutRefresh(grid);box.append(group);
  }
  if(goOrgan.couplers?.length){
@@ -2797,11 +2799,11 @@ dest.onchange=()=>{hpStop();voReset();voEnabled=false;playerRoute=dest.value;$('
 window.addEventListener('midiaccesschange',ports);
 for(let st of voStops){
  let l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';
- c.onchange=()=>{$('hpS'+st.cc).checked=c.checked;};
+ c.dataset.cc=st.cc;c.onchange=()=>{$('hpS'+st.cc).checked=c.checked;};
  l.append(c,document.createTextNode(' '+({1:'Swell',2:'Great',4:'Pedal'}[st.ch])+' · '+st.name));$('playerStops').append(l);
 }
 $('playerStops').parentElement.addEventListener('toggle',()=>{
- [...$('playerStops').querySelectorAll('input')].forEach((c,i)=>c.checked=$('hpS'+voStops[i].cc).checked);
+ for(let c of $('playerStops').querySelectorAll('input'))c.checked=$('hpS'+c.dataset.cc).checked;
 });
 const keys=$('playKeys'),keyDetails=document.createElement('details');
 keyDetails.innerHTML='<summary>On-screen keyboard</summary>';keys.before(keyDetails);keyDetails.append(keys);
@@ -2970,6 +2972,13 @@ const OrganStops=(()=>{
   let next=3;for(let i of free()){while(out.includes(next)||next===5)next++;out[i]=next;}
   return out;
  }
+ // Where a stop stands among the others of its division: [0 for a stop with a pitch and .5 for a mixture, size in feet, family].
+ function place(name,fallback='principal'){
+  let d=describe(name),group=d.group||fallback;
+  if(group==='mixture')return [.5,0,0];
+  // Without a number on the knob the usual size of such a stop counts.
+  return [0,d.foot||({octave:4,subbass:16,posaune:16,nazard:8/3,quint:8/3})[d.kind]||8,['flute','principal','string','mutation','reed'].indexOf(group)];
+ }
  // Where a keyboard sits on the console, from the top: Solo and Echo, Swell, Great, Choir and the others, Pedal.
  function level(ch,name){
   if(ch===4)return 4;
@@ -2987,8 +2996,11 @@ const OrganStops=(()=>{
   if(m){let part=m[3]?({'2/3':'⅔','1/3':'⅓','3/5':'⅗','4/5':'⅘','1/2':'½','1/7':'⅐'})[m[3]+'/'+m[4]]||' '+m[3]+'/'+m[4]:'';t=m[1].trim()+' '+m[2]+part+'′';}
   return t+(variant?' ('+variant+')':'');
  }
- return {describe,similarity,word,chooseFiles,pairStops,voicesFor,halves,wholeName,channels,level,voiceName};
+ return {describe,similarity,word,chooseFiles,pairStops,voicesFor,halves,wholeName,channels,level,place,voiceName};
 })();
+// The lists above were drawn before the matcher was there. Put them in order now.
+for(let box of document.querySelectorAll('.stopFamilies'))layoutRefresh(box);
+for(let ch of [4,2,1])for(let st of stopOrder(voStops.filter(s=>s.ch===ch)))$('playerStops').append($('playerStops').querySelector('[data-cc="'+st.cc+'"]').parentElement);
 
 </script><script>
 (function(){
@@ -3029,7 +3041,7 @@ function keepVoices(){
 function forgetVoices(){try{localStorage.removeItem(voiceStore);}catch(e){}}
 function drawVoices(){
  let columns=voiceColumns($('ermRows'));
- for(let [i,s] of soundStops.filter(s=>!s.custom).entries()){
+ for(let [i,s] of stopOrder([...soundStops.filter(s=>!s.custom).entries()],([,s])=>s.name)){
   let m=voiceMatches[i],l=el('label'),pick=el('select'),current=s.entry,shown=(m?.candidates||[]).slice(0,40),found=shown.find(x=>x.f.entry===current);
   pick.add(opt(found?'No voice':current?.path||'No voice',''));
   for(let [j,x] of shown.entries())pick.add(opt(x.f.path+' · '+OrganStops.word(x.score),j));
@@ -3247,7 +3259,7 @@ function render(){
  organ.divisions.forEach((d,di)=>{
   $('aeAddDiv').add(opt(d.name,di));let section=el('fieldset'),legend=el('legend',d.name);section.append(legend);
   let label=el('label','MIDI channel '),sel=el('select');for(let i=1;i<=16;i++)sel.add(opt(i,i));sel.value=channels[di];sel.onchange=()=>{clear();channels[di]=+sel.value;autoAssign();restoreMap();refreshMapping();};label.append(sel);section.append(label);
-  for(let [si,s] of (d.stops||[]).entries()){
+  for(let [si,s] of stopOrder([...(d.stops||[]).entries()],([,s])=>s.tablet?.name||s.name.replace(/\n/g,' '))){
    let k=stopKey(di,si),needed=C.required({divisions:[{stops:[s]}]}),missing=needed.filter(p=>!models.has(p));
    let row=el('div'),b=el('button',s.name.replace(/\n/g,' '));row.className='aeStopRow';b.className='stopTile';stopFace(b,s.name);ownName(b,s);b.classList.toggle('active',on.has(k));b.setAttribute('aria-pressed',String(on.has(k)));
    b.disabled=!needed.length||missing.length>0;if(b.disabled)b.title='Missing pipe JSON: '+missing.join(', ');
@@ -3455,16 +3467,17 @@ function refit(){
  }
  paintVoices();window.syncOrganView?.();
 }
+$('stopLayout').addEventListener('change',()=>{render();if(!$('ermReview').hidden)drawVoices();paintVoices();refreshMapping();});
 const voicePanel=el('section');voicePanel.id='organVoices';voicePanel.hidden=true;
 voicePanel.innerHTML='<h3>Voices for the stops of your organ</h3><p>Every stop of your physical organ gets the voice that fits best by kind, pitch and division. If a division has none, a voice of another one is borrowed. Change any of them here. It applies at once and is kept for this organ.</p><p><span id="voicesSummary" role="status"></span> <button id="voicesAuto">Match again</button></p><div id="organVoiceRows"></div>';
 function paintVoices(){
  let f=fitted[source.value],loaded=source.value==='organ'?goActive:source.value==='ae'?!!built:false,box=voicePanel.querySelector('#organVoiceRows');
  voicePanel.hidden=!(f&&loaded&&f.items.length);box.replaceChildren();if(voicePanel.hidden)return;
  let divisionName=x=>x.division||divName[x.ch]||'MIDI '+x.ch,groups=[...new Map(f.items.map(x=>[divisionName(x),x.ch]))].map(([name,ch])=>[ch,name]).sort(leftToRight).map(x=>x[1]),columns=voiceColumns(box);
- for(let t of tablets){
+ for(let t of stopOrder(tablets)){
   let l=el('label',t.name),m=el('select'),p=f.picks.get(t.cc),score=p?.score||0,note=el('small',!p?'none':f.choices.has(t.cc)?'yours':OrganStops.word(score));
   note.className='match '+(!p||f.choices.has(t.cc)?'none':OrganStops.word(score));m.add(opt('No voice','-1'));
-  for(let g of groups){let og=el('optgroup');og.label=g;f.items.forEach((x,i)=>{if(divisionName(x)===g)og.append(opt(x.name,i));});m.append(og);}
+  for(let g of groups){let og=el('optgroup');og.label=g;for(let [i,x] of stopOrder([...f.items.entries()],([,x])=>x.name))if(divisionName(x)===g)og.append(opt(x.name,i));m.append(og);}
   m.value=String(p?p.items[0]:-1);m.onchange=()=>{f.choices.set(t.cc,+m.value);try{localStorage.setItem(f.key,JSON.stringify([...f.choices]));}catch(e){}refit();};
   m.setAttribute('aria-label',stopLabel(t));l.append(note,m);columns[t.ch].append(l);
  }
@@ -3489,7 +3502,7 @@ function refreshMapping(){
  if(!document.getElementById('mapRows'))return;
  let items=mappingItems();
  let division=x=>(source.value==='organ'?goDivisionName(x.ch):source.value==='ae'?organ.divisions[channels.indexOf(x.ch)]?.name:divName[x.ch])||'MIDI '+x.ch,columns=voiceColumns($('mapRows'),items.map(x=>[x.ch,division(x)]));
- for(let x of items){
+ for(let x of stopOrder(items)){
   let l=el('label',x.name),m=el('select');m.setAttribute('aria-label',division(x)+' · '+x.name);m.add(opt('Unassigned',''));for(let st of baseStops)m.add(opt(stopLabel(st),st.cc));
   m.value=x.get()??'';m.onchange=()=>{x.set(m.value===''?null:+m.value);persistGo();refreshMapping();};
   let tablet=tablets.find(t=>t.cc===x.get());
