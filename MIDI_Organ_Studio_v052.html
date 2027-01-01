@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 18</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 19</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="downloads">Downloads</button><button data-mode="settings">MIDI settings</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -2604,7 +2604,7 @@ const puff=x=>x>0?.6*(x/.6)**.4:0;
 // One note of a stop, with all settings of its pipe models. Each pipe gets small differences of its own that stay
 // the same whenever it plays. Ranks keep the levels of their models, so stops and mixtures balance as in Aeolus.
 // Brightness changes the harmonics by that many dB per octave without changing the loudness.
-function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1,pipe='',kind=''}={}){
+function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1,onset:speed=1,pipe='',kind=''}={}){
  let ranks=[];
  sources.forEach((j,at)=>{
   let seed=2166136261;for(let ch of pipe+'|'+at+'|'+n)seed=Math.imul(seed^ch.charCodeAt(0),16777619);
@@ -2621,13 +2621,17 @@ function voice(sources,n,rate,{gain=1,chiff=0,brightness=0,variation=1,release=1
   {let k=Math.sqrt(before/(reed?heard(amps,f):sum(amps)));amps=amps.map(a=>a*k);}
   while(!amps[amps.length-1])amps.pop();
   let [half,growth,most,sharp,breath,airy,pace,over]=starts[kind]||starts.principal,own=x=>2**(variation*x*random());
-  let time=Math.min(most,half*(261.6/f)**(f>261.6?.35:growth))*own(.35),attack=Math.min(1.2,5*time);
+  // The pipes of the measured church speak slowly. Here they speak at least four times as fast, large ones within a wave
+  // or two. The Attack control goes back to the measured times at 400%.
+  let church=Math.min(most,half*(261.6/f)**(f>261.6?.35:growth)),quick=Math.min(church/4,Math.max(.015,1.5/f));
+  let time=Math.max(.004,quick*(church/quick)**(Math.log(speed)/Math.log(4))*own(.25)),attack=Math.min(1.2,5*time);
   let times=amps.map((a,i)=>time*pace[Math.min(i,7)]*(i?own(.4):1));
   let faint=Math.max(...amps)/400,{base,layers}=speech(amps.map(a=>a<faint?0:a),times.map((t,i)=>amps[i]>=faint?onset(t,over[Math.min(i,7)]*own(.5),attack,129):null));
   let size=Math.max(512,Math.min(2048,2**Math.ceil(Math.log2(amps.length*64)))),[wave,...extra]=waves([amps,...layers.map(l=>l.amps)],size);
   // The tongue of a reed never beats quite evenly: two tables with a random sign for each overtone, moved slowly.
   let wander=reed&&variation?waves([0,1].map(()=>amps.map((a,i)=>a*Math.min(.1,.025+.006*i)*variation*(random()<0?-1:1))),size):[];
-  ranks.push({freq:f,wander,airy:Math.max(airy,2*f),gust:Math.min(.06,.6*time),wave,base,layers:layers.map((l,i)=>({curve:l.curve,wave:extra[i]})),attack,
+  let lead=kind==='reed'||kind==='string'?0:.012*clamp((chiff-.55)/.3,0,1)*Math.min(1,(261.6/f)**.35);
+  ranks.push({freq:f,lead,wander,airy:Math.max(airy,2*f),gust:Math.min(.06,.6*church*Math.min(1,.4+.15*speed)),wave,base,layers:layers.map((l,i)=>({curve:l.curve,wave:extra[i]})),attack,
    glide:sharp*Math.min(1,(300/f)**2),glideTime:time*.8,
    release:release*clamp(.04*(261.6/f)**.35,.02,.085),
    drift:variation*clamp(readCurve(j.n_ins,n,0),0,10),chiff:breath*chiff*Math.sqrt(sum(amps)/2)*Math.min(1,(450/f)**3),...place(n,ratio)});
@@ -2647,12 +2651,12 @@ function processor(){
   }
   start(p){
    let lag=Math.round(p.lag*sampleRate),period=sampleRate/p.freq,damping=1-Math.exp(-8*Math.PI/period);
-   // The air noise resonates in the pipe and comes half a wave before the tone.
-   return {p,phase:Math.random(),age:-Math.round(Math.min(period/2,.005*sampleRate)),frames:p.attack*sampleRate,glide:p.glideTime*sampleRate,last:p.base.length-1,
+   // The air noise resonates in the pipe. It is there at once; in stops with an audible chiff the tone comes after it.
+   return {p,phase:Math.random(),age:-Math.round(p.lead*sampleRate),frames:p.attack*sampleRate,glide:p.glideTime*sampleRate,last:p.base.length-1,
     left:1,fade:Math.pow(.1,1/(p.release*sampleRate)),dull:1,dim:Math.pow(Math.min(1,12*p.freq/sampleRate),1/(p.release*sampleRate)),held:0,drift:0,
     ring:new Float32Array(256),at:0,lagL:Math.min(255,Math.max(0,-lag)),lagR:Math.min(255,Math.max(0,lag)),
     noise:p.chiff>1e-5?new Float32Array(Math.ceil(period)+3):null,noiseAt:0,back:Math.max(1,period-(1-damping)/damping),damping,cut:1-Math.exp(-2*Math.PI*Math.max(200,p.freq)/sampleRate),
-    soft:0,low:0,burst:0,band:0,hiss:0,mute:1-Math.exp(-2*Math.PI*Math.min(.3,p.airy/sampleRate)),rising:true,rise:1-Math.exp(-1/(.4*p.gust*sampleRate)),sink:Math.exp(-1/(p.gust*sampleRate)),
+    soft:0,low:0,burst:0,band:0,hiss:0,mute:1-Math.exp(-2*Math.PI*Math.min(.3,p.airy/sampleRate)),rising:true,rise:1-Math.exp(-1/(.002*sampleRate)),sink:Math.exp(-1/(p.gust*sampleRate)),
     sway:p.wander.map(()=>({now:0,to:0,left:0}))};
   }
   // Adds one pipe to the output. Returns false once it is silent.
@@ -3205,7 +3209,7 @@ window.virtualStopRx=bytes=>{
 source.addEventListener('change',()=>{armed=null;pending.clear();show();});
 source.add(opt('Aeolus organ','ae'),2);
 const ae=el('section');ae.id='aeOrganPanel';ae.hidden=true;learn.after(ae);
-ae.innerHTML='<h3>Load an Aeolus organ</h3><p>Choose the unzipped folder, for example aeolus_plugin-master. The organ opens at once. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p><p><button id="aePickFolder" class="primary">Choose Aeolus folder…</button></p><details><summary>Choose separate files</summary><p>Select an organ_config.json together with its pipe files (.json or .ae0).</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeLoad">Load selected files</button></details><input id="aeFolder" type="file" webkitdirectory multiple hidden><p id="aeLoadStatus" role="status"></p><div id="aeVoicing"><h3>Aeolus voicing</h3><label>Brightness <input id="aeBright" type="range" min="-6" max="9" step="0.5" value="0"></label> <output id="aeBrightText"></output><p>Changes the overtones without making the stops louder. At zero they are as strong as in recordings of church organ pipes.</p><label>Natural variation <input id="aeVary" type="range" min="0" max="300" step="10" value="100"></label> <output id="aeVaryText"></output><p>Small differences in tuning and tone from pipe to pipe, and a slow drift in pitch. At zero every pipe is steady and even, as on an electronic organ.</p><label>Chiff <input id="aeChiff" type="range" min="0" max="400" step="10" value="100"></label> <output id="aeChiffText"></output><p>The short breath of air as a pipe starts to speak.</p><label>After key-off <input id="aeRelease" type="range" min="40" max="400" step="20" value="100"></label> <output id="aeReleaseText"></output><p>How long a pipe takes to fall silent. 100% is as long as a pipe itself needs, without the sound of the room.</p></div><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. The app has its own sound engine for the pipe models: overtones, speech, tuning, chiff and position of the pipes follow the files. Tremulants, swell expression and the plugin\'s reverb are not reproduced.</p>';
+ae.innerHTML='<h3>Load an Aeolus organ</h3><p>Choose the unzipped folder, for example aeolus_plugin-master. The organ opens at once. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p><p><button id="aePickFolder" class="primary">Choose Aeolus folder…</button></p><details><summary>Choose separate files</summary><p>Select an organ_config.json together with its pipe files (.json or .ae0).</p><label>Organ and pipe JSON files <input id="aeOrganFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeLoad">Load selected files</button></details><input id="aeFolder" type="file" webkitdirectory multiple hidden><p id="aeLoadStatus" role="status"></p><div id="aeVoicing"><h3>Aeolus voicing</h3><label>Brightness <input id="aeBright" type="range" min="-6" max="9" step="0.5" value="0"></label> <output id="aeBrightText"></output><p>Changes the overtones without making the stops louder. At zero they are as strong as in recordings of church organ pipes.</p><label>Natural variation <input id="aeVary" type="range" min="0" max="300" step="10" value="100"></label> <output id="aeVaryText"></output><p>Small differences in tuning and tone from pipe to pipe, and a slow drift in pitch. At zero every pipe is steady and even, as on an electronic organ.</p><label>Chiff <input id="aeChiff" type="range" min="0" max="400" step="10" value="100"></label> <output id="aeChiffText"></output><p>The short breath of air as a pipe starts to speak.</p><label>Attack <input id="aeOnset" type="range" min="50" max="400" step="10" value="100"></label> <output id="aeOnsetText"></output><p>How long a pipe takes to speak. 100% is quick, as on an organ with prompt speech. 400% is as slow as the measured pipes of a large church.</p><label>After key-off <input id="aeRelease" type="range" min="40" max="400" step="20" value="100"></label> <output id="aeReleaseText"></output><p>How long a pipe takes to fall silent. 100% is as long as a pipe itself needs, without the sound of the room.</p></div><details><summary>Add individual pipe models</summary><label>Division <select id="aeAddDiv"></select></label> <label>Pipe files <input id="aePipeFiles" type="file" accept=".json,.ae0" multiple></label> <button id="aeAdd">Add pipe stops</button></details><div id="aeDivisions"></div><p><button id="aeClearStops">Clear Aeolus registration</button> <button id="aeSaveMap">Save Aeolus registration and MIDI mapping</button> <label>Restore <input id="aeReadMap" type="file" accept=".json"></label></p><p>Restore after loading the same organ and pipe files. The app has its own sound engine for the pipe models: overtones, speech, tuning, chiff and position of the pipes follow the files. Tremulants, swell expression and the plugin\'s reverb are not reproduced.</p>';
 const C=AeOrganCore;
 let organ=null,models=new Map(),on=new Set(),links=new Set(),channels=[],physical=new Map(),held=new Set(),sounding=new Map(),node=null,start=null,plans=new Map(),selected=[];
 const stopKey=(d,i)=>d+':'+i;
@@ -3293,10 +3297,10 @@ function getPlan(refs,stop,n,ch){
  let sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
  let within=(v,most,none)=>Number.isFinite(+(v??NaN))?Math.max(0,Math.min(most,+v)):none;
  let p=AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100,
-  brightness:+$('aeBright').value,variation:$('aeVary').value/100,release:$('aeRelease').value/100,pipe,kind:stopKind(stop,refs)});
+  brightness:+$('aeBright').value,variation:$('aeVary').value/100,release:$('aeRelease').value/100,onset:$('aeOnset').value/100,pipe,kind:stopKind(stop,refs)});
  if(plans.size>=512)plans.delete(plans.keys().next().value);plans.set(key,p);return p;
 }
-for(let [id,store,text] of [['aeBright','ae-brightness',v=>v?(v>0?'+':'−')+Math.abs(v)+' dB per octave':'As recorded pipes'],['aeVary','ae-variation',v=>v?v+'%':'none'],['aeChiff','ae-chiff',v=>v?v+'%':'none'],['aeRelease','ae-release',v=>v+'%']]){
+for(let [id,store,text] of [['aeBright','ae-brightness',v=>v?(v>0?'+':'−')+Math.abs(v)+' dB per octave':'As recorded pipes'],['aeVary','ae-variation',v=>v?v+'%':'none'],['aeChiff','ae-chiff',v=>v?v+'%':'none'],['aeOnset','ae-onset',v=>v+'%'],['aeRelease','ae-release',v=>v+'%']]){
  let slider=$(id);
  try{slider.value=localStorage.getItem(store)??slider.value;}catch(e){}
  let show=()=>{$(id+'Text').textContent=text(+slider.value);};show();
