@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 24</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 26</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI player</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -604,7 +604,9 @@ function stopAll(){demoTimers.forEach(clearTimeout);demoTimers=[];for(let id of 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];let wcount=36,white=0;for(let n=36;n<=96;n++){let black=[1,3,6,8,10].includes(n%12),b=document.createElement('button');b.id='key'+n;b.className='key '+(black?'black':'white');let name=names[n%12]+(Math.floor(n/12)-1);b.title=name+' · MIDI '+n;b.setAttribute('aria-label',name);b.style.width=(black?.61:1)*100/wcount+'%';b.style.left=(white-(black?.305:0))*100/wcount+'%';if(!black){if(n%12===0)b.textContent=name;white++;}b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);noteOn(n,'ptr'+e.pointerId);};b.onpointerup=e=>noteOff('ptr'+e.pointerId);b.onpointercancel=b.onpointerup;b.onlostpointercapture=b.onpointerup;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOn(n,'button'+n);}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOff('button'+n);}};$('keyboard').append(b);}
 const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k'];window.addEventListener('keydown',e=>{if(studioMode!=='edit'||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;let i=keys.indexOf(e.key.toLowerCase());if(i>=0){e.preventDefault();if(!e.repeat)noteOn(octave+i,'pc'+e.code);}});window.addEventListener('keyup',e=>noteOff('pc'+e.code));window.addEventListener('blur',stopAll);function oct(d){octave=Math.max(36,Math.min(84,octave+d));$('octLabel').textContent='C'+(Math.floor(octave/12)-1);}$('octDown').onclick=()=>oct(-12);$('octUp').onclick=()=>oct(12);
 $('demo').onclick=()=>{stopAll();audio();let melody=[[60,0,290],[62,310,290],[64,620,290],[65,930,290],[67,1240,430],[64,1700,300],[62,2020,280],[60,2320,700],[48,3200,1100],[55,3200,1100],[60,3200,1100],[64,3200,1100]];melody.forEach(([n,start,len],i)=>{demoTimers.push(setTimeout(()=>noteOn(n,'demo'+i),start),setTimeout(()=>noteOff('demo'+i),start+len));});};
-let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);if(studioMode==='hardware'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(studioMode==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
+let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);if(studioMode==='hardware'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(studioMode==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;playIncoming(bytes);}
+// A note or controller from the organ, for the virtual organ or the sound editor.
+function playIncoming(bytes){if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
 // ---- MIDI sniffer: records what arrives on every input and what the app sends, and shows it under Utilities.
 const hexBytes=b=>b.map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 const sniffChannels={1:'Swell',2:'Great',4:'Pedal',5:'Stops'};
@@ -808,9 +810,11 @@ function selectMidi(){
 }
 $('midiInput').onchange=selectMidi;
 // An interface with several sockets shows several inputs. The others are only watched, so that an organ plugged into another
-// socket is noticed: its stop switches still count, and the Physical organ tab offers to use that input.
+// socket still works: its stop switches count, its keys play and light up, and the Physical organ tab offers to use that input.
+// Keys of the Swell, Great and Pedal, and the message that releases them all.
+function isKeyMessage(b){let kind=b[0]&240;return [1,2,4].includes((b[0]&15)+1)&&(kind===128||kind===144||kind===176&&[120,123].includes(b[1]));}
 function watchOtherInputs(){
- if(midi)for(let p of midi.inputs.values())if(p!==port&&p.state!=='disconnected'&&!p.onmidimessage)p.onmidimessage=e=>{if(p===port)return;let bytes=Array.from(e.data);recordMidi('in',p,bytes);window.otherInputRx?.(p,bytes);};
+ if(midi)for(let p of midi.inputs.values())if(p!==port&&p.state!=='disconnected'&&!p.onmidimessage)p.onmidimessage=e=>{if(p===port)return;let bytes=Array.from(e.data);recordMidi('in',p,bytes);window.otherInputRx?.(p,bytes);if(isKeyMessage(bytes)){trackIncomingKeyboard(bytes);if(studioMode!=='hardware')playIncoming(bytes);}};
 }
 function refreshMidi(force=false){
  if(!midi)return;
@@ -821,6 +825,9 @@ function refreshMidi(force=false){
  midiDeviceSignature=signature;
  const input=$('hwInput'),output=$('hwOutputOverride');
  const oldIn=input.value,oldOut=output.value;
+ // When the chosen device disappears, go back to it as soon as it returns.
+ if(oldIn&&!ins.some(p=>p.id===oldIn))inputPreferenceResolved=false;
+ if(oldOut&&!outs.some(p=>p.id===oldOut))outputPreferenceResolved=false;
  // As in v022, populate the visible selectors straight from Web MIDI.
  input.replaceChildren(new Option('Select MIDI input',''));
  output.replaceChildren(new Option('Automatic',''));
@@ -2029,6 +2036,7 @@ const wholePair=p=>!!(p&&p.on&&p.off&&p.on.join()!==p.off.join());
 // The stop that a message from the organ belongs to, as [number, on], or null. A learned message counts first. A learned
 // switch that now sends another value, or one of which only one direction was learned, is still recognised.
 function stopOfMessage(b){
+ if(isKeyMessage(b))return null; // A key is never a stop, even if it was taught as one by mistake.
  let key=b.join(),exact=[];
  for(let [cc,p] of learnedHardwareStops)if(wholePair(p)){if(key===p.on.join())exact.push([cc,true]);else if(key===p.off.join())exact.push([cc,false]);}
  if(exact.length)return exact.length===1?exact[0]:null;
