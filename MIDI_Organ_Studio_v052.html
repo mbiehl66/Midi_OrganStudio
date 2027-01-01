@@ -787,10 +787,24 @@ async function requestMidi(sysex){
 }
 function setSysex(on){$('midiSysex').checked=$('hwSysex').checked=on;try{localStorage.setItem('organ-midi-sysex',on?'1':'0');}catch(e){}}
 for(let id of ['midiSysex','hwSysex'])$(id).addEventListener('change',e=>setSysex(e.target.checked));
+// Firefox has no Web MIDI on a page opened as a file, whatever its settings are. Chrome allows it there.
+function requireMidi(){
+ if(typeof navigator.requestMIDIAccess==='function')return;
+ const address='http://127.0.0.1:8765/',launcher='Launch Organ Studio.'+(/Win/.test(navigator.platform)?'bat':'command');
+ if(location.protocol==='file:'||!window.isSecureContext){
+  midiHelp(location.protocol==='file:'?'This page was opened as a file, so the browser does not allow MIDI here.':'The browser does not allow MIDI at this address.',
+   ['Double-click "'+launcher+'" in the app folder and leave its window open.','Then open this address: '],false);
+  let link=document.createElement('a');link.href=link.textContent=address;$('midiHelpText').querySelector('li:last-child').append(link);
+  throw Error('MIDI does not work on this page. Open '+address+' instead. See the note at the top of the page.');
+ }
+ if(isFirefox)midiHelp('MIDI is switched off in Firefox, or this Firefox is too old.',['Update Firefox to version 108 or later.','Open about:config, search for dom.webmidi.enabled and set it to true.','Reload this page and press Connect MIDI.'],false);
+ else midiHelp('This browser has no MIDI support.',['Open '+location.origin+'/ in Firefox, Chrome or Edge on a computer.'],false);
+ throw Error('This browser does not offer MIDI. See the note at the top of the page.');
+}
 async function connectMidi(rescan=false){
  if(midiPending)return midiPending;
  midiPending=(async()=>{
-  if(!navigator.requestMIDIAccess)throw Error('Web MIDI is unavailable. Start the app with its launcher and use Firefox, Chrome or Edge on a computer.');
+  requireMidi();
   let wantSysex=$('midiSysex').checked;
   if(rescan||!midi||wantSysex&&!sysex){
    let access;
@@ -1793,8 +1807,6 @@ for(let st of voStops){let l=document.createElement('label'),c=document.createEl
 $('hpConnect').onclick=async()=>{
  let msg=$('hwConnectStatus');msg.textContent='Requesting MIDI access…';
  try{
-  if(!window.isSecureContext)throw Error('Start the app with its launcher.');
-  if(typeof navigator.requestMIDIAccess!=='function')throw Error('Web MIDI is unavailable on this page.');
   await connectMidi(true);selectMidi();
   let ins=Array.from(midi.inputs.values()).filter(p=>p.state!=='disconnected').length;
   let outs=Array.from(midi.outputs.values()).filter(p=>p.state!=='disconnected').length;
@@ -2155,7 +2167,8 @@ const oldProject=$('hpProject').onchange;$('hpProject').onchange=async()=>{await
 window.addEventListener('blur',()=>{for(let id of [...liveKeys.keys()])liveOff(id);});window.addEventListener('pagehide',allOff);$('voEnable').hidden=true;setMode('hardware');
 (async()=>{
  try{
-  if(!navigator.permissions||typeof navigator.requestMIDIAccess!=='function')return;
+  requireMidi(); // Says at once when MIDI cannot work on this page.
+  if(!navigator.permissions)return;
   // Keep using the permission that was already given.
   let sysex=false;try{sysex=localStorage.getItem('organ-midi-sysex')==='1';}catch(e){}
   if([...learnedHardwareStops.values()].some(x=>x.on?.[0]===0xf0||x.off?.[0]===0xf0))sysex=true;
