@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 34</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 35</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -226,7 +226,9 @@ function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx
  if(liveRoute.roomOn!==!!room){liveRoute.roomOn=!!room;if(room)liveRoute.cabOut.connect(liveRoute.conv);else liveRoute.cabOut.disconnect(liveRoute.conv);}
 }if(limiter){let d=$('engine').value==='dcs',l=$('engine').value==='legacy';normalPath.gain.value=d?0:1;dcsPath.gain.value=d?1:0;limiter.threshold.value=d?-1:l?-12:-4;limiter.knee.value=d?0:l?8:4;limiter.ratio.value=d?20:l?12:5;}}
 // The sound buffer: short for a quick response, and longer once the sound has broken up. What was needed is remembered.
-const SOUND_BUFFERS=[.006,.012,.025,.05,.1],SOUND_BUFFER_KEY='organ-sound-buffer-v1',firstBuffer=()=>playSetting('soundBuffer')==='safe'?3:0;
+// The lengths are in samples, and powers of two: with another length a Mac may ask for more sound at a time than the browser has
+// ready, which leaves a gap in every block.
+const SOUND_BUFFERS=[256,512,1024,2048,4096],SOUND_BUFFER_KEY='organ-sound-buffer-v2',firstBuffer=()=>playSetting('soundBuffer')==='safe'?3:0;
 let soundBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(SOUND_BUFFER_KEY));if(v?.from===firstBuffer()&&SOUND_BUFFERS[v.level])return v.level;}catch(e){}return firstBuffer();})();
 function setSoundBuffer(level){soundBuffer=level;try{localStorage.setItem(SOUND_BUFFER_KEY,JSON.stringify({from:firstBuffer(),level}));}catch(e){}}
 // The application lengthens its own buffer, in frames. The page remembers it.
@@ -235,7 +237,15 @@ let nativeBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(NATIVE_BUFFER_K
 let nativeBufferSet=0; // Its next reports can still be from before.
 function setNativeBuffer(frames){nativeBuffer=frames;nativeBufferSet=performance.now();try{localStorage.setItem(NATIVE_BUFFER_KEY,JSON.stringify({from:nativeFirst(),frames}));}catch(e){}}
 organNative?.post({type:'buffer',frames:nativeBuffer});
-function audio(){if(!ctx){let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');ctx=new C({latencyHint:SOUND_BUFFERS[soundBuffer]});analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());let mine=ctx;ctxWatch=soundWatch(mine);liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
+// A browser takes the length in seconds, so the sampling rate of the output has to be known. If it is not as assumed, open it again.
+let outputRate=48000;
+function openSound(least=0,rate){
+ let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio unavailable');
+ let open=()=>new C({latencyHint:Math.max(least,SOUND_BUFFERS[soundBuffer])/(rate||outputRate),...(rate?{sampleRate:rate}:{})}),c=open();
+ if(!rate&&c.sampleRate!==outputRate){outputRate=c.sampleRate;c.close().catch(()=>{});c=open();}
+ return c;
+}
+function audio(){if(!ctx){ctx=openSound();analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.connect(ctx.destination);let rt=routing(ctx,analyser,settings.volume,settings.room,$('engine').value==='legacy',$('engine').value==='dcs',options());let mine=ctx;ctxWatch=soundWatch(mine);liveRoute=rt;rt.roomOn=true;rt.preSafety=ctx.createAnalyser();rt.preSafety.fftSize=2048;rt.mix.connect(rt.preSafety);let peakData=new Float32Array(2048);master=rt.bus;dry=rt.d;wet=rt.w;limiter=rt.comp;normalPath=rt.normal;dcsPath=rt.direct;updateRoom();let data=new Float32Array(analyser.fftSize);let meterFrame=0;let peakOf=a=>{let m=0;for(let i=0;i<a.length;i++){let v=Math.abs(a[i]);if(v>m)m=v;}return m;},meterTime=0;
 function meter(now=0){if(document.hidden||ctx!==mine){meterFrame=0;return;}meterFrame=requestAnimationFrame(meter);if(now-meterTime<45)return;meterTime=now;goUpdateLevel();watchSound();
  if(studioMode!=='edit')return; // The editor meters are not on screen.
  analyser.getFloatTimeDomainData(data);$('meter').style.width=Math.min(100,peakOf(data)*100)+'%';rt.preSafety.getFloatTimeDomainData(peakData);let pre=peakOf(peakData);if(pre>=.98)peakWarn=true;$('peakInfo').textContent=`Preview pre-safety peak: ${pre.toFixed(3)} FS${peakWarn?' · ≥0.98 FS observed; reduce preview volume (not an organ overload measurement).':''}`;}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!meterFrame&&ctx===mine)meter();});meter();}if(ctx.state==='suspended')ctx.resume().catch(e=>status(e.message,true));if(goActive&&goCtx?.state==='suspended')goCtx.resume().catch(()=>{});return ctx;}
@@ -1145,7 +1155,7 @@ let goCtx=null,goBus=null,goOutput=null,goMeter=null,goRoom=null,goLimiter=null,
 const goDivisions=new Map(),goLfo=new Map();
 function goAudio(rate){
  if(goCtx)return goCtx;
- goCtx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:Math.max(.015,SOUND_BUFFERS[soundBuffer]),...(rate?{sampleRate:rate}:{})});
+ goCtx=openSound(1024,rate);
  goWatch=soundWatch(goCtx);goBus=goCtx.createGain();goBus.gain.value=voLevel();
  goOutput=goCtx.createGain();goOutput.gain.value=10**(Number($('goTrimDb').value)/20);
  goMeter=goCtx.createAnalyser();goMeter.fftSize=2048;goMeterData=new Float32Array(2048);
@@ -1218,20 +1228,22 @@ function watchSound(now=performance.now()){
  let used=organNative&&$('virtualSource')?.value!=='ae'?null:goActive?goWatch:ctxWatch;
  if(!used?.often(now)||soundBuffer>=SOUND_BUFFERS.length-1||window.clockRunning?.())return;
  // The buffer of the sampled organs starts at the third length.
- let level=soundBuffer+1;while(goActive&&level<SOUND_BUFFERS.length-1&&SOUND_BUFFERS[level]<=.015)level++;
+ let level=soundBuffer+1;while(goActive&&level<SOUND_BUFFERS.length-1&&SOUND_BUFFERS[level]<=1024)level++;
  setSoundBuffer(level);renewSound();
 }
 // A browser fixes the length of the sound buffer when it opens an output. So open another, move everything there and go on playing.
+// The old one is closed first: as long as it is open, a Mac keeps to its shorter length.
 async function renewSound(){
  if(renewing||!ctx)return;renewing=true;
  try{
-  let old=ctx,ready=voBus&&!goActive;stopAll();
+  await ctx.close().catch(()=>{});
+  let ready=voBus&&!goActive;stopAll();
   for(let id of [...voSound.keys()])voRelease(id,true);
   ctx=null;voBus=null;voDiv={};voLfo={};ermTrimNodes={};
   for(let ch of Object.keys(dcsTableNodes))delete dcsTableNodes[ch];
   dcsTableCache.clear();dcsWarmEpoch++;dcsTableStarting=false;
   for(let name of [...soundEngines.keys()])if(name!=='sample-organ')soundEngines.delete(name);
-  old.close().catch(()=>{});audio();
+  audio();
   if(ready||goActive||voEnabled)voInit();
   await Promise.all([dcsTablesReady,window.aeRenew?.(),window.labRenew?.()]);
   if(goCtx&&goEngine&&!goEngine.page)await goRenew();
@@ -1244,7 +1256,7 @@ async function goRenew(){
  let old=goCtx,engine=goEngine;
  let sounds=await new Promise((resolve,reject)=>{engine.port.onmessage=e=>resolve(e.data);setTimeout(()=>reject(Error('the recordings did not move')),5000);engine.port.postMessage({type:'move'});});
  goCtx=null;goDivisions.clear();goLfo.clear();goOutputs.clear();goEngine=null;goEngineStarting=null;soundEngines.delete('sample-organ');
- goAudio(old.sampleRate);old.close().catch(()=>{});await goStartEngine();
+ await old.close().catch(()=>{});goAudio(old.sampleRate);await goStartEngine();
  for(let [key,sound] of sounds)goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
  goPlaying.clear();goRoute();goTremulants();if(goActive)goRefresh();
 }
