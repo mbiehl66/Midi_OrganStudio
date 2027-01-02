@@ -13,6 +13,18 @@ for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[
 // A sampled organ hides the preset stops by style, on the virtual screen only. The physical screen shares them.
 assert(!/\$\('visualStops'\)\.hidden\s*=/.test(html), 'The stops of the physical organ must stay visible');
 
+// A stop switch of the organ shows on the Physical organ screen. It reaches the virtual stops only if they are coupled.
+for (const live of ['physical', 'virtual', 'utilities']) for (const coupled of [false, true]) {
+  const calls = [], note = name => () => { calls.push(name); return name !== 'cancel'; };
+  const follow = new Function('window', 'liveOrgan', 'handleHardwareRx', 'learningStop', 'voEnabled',
+    between('function followStops(', 'function playIncoming(') + ';return followStops;')(
+    {stopsCoupled: coupled, showOrganStop: note('show'), generalCancelRx: note('cancel'), virtualStopRx: note('virtual'), noteSwitch: note('note')},
+    () => live, note('hardware'), null, true);
+  follow([180, 51, 64]);
+  assert(calls.includes('show'));
+  assert.strictEqual(calls.includes('virtual'), coupled && live !== 'utilities', `${live}, coupled ${coupled}`);
+}
+
 // FFT waveform tables equal the direct sum of their harmonics.
 const RATE = 48000;
 const tables = new Function('ctx', between('function seeded(', '\nfunction impulse(')
