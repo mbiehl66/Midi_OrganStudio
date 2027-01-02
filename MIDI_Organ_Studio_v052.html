@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 33</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 36</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -2013,7 +2013,7 @@ $('goSmooth').onchange=()=>{
 
 let goPending=null;
 function goReturn(){
- goSilence();goActive=false;goTremulants();goRoute();$('visualStops').hidden=false;$('goBack').hidden=true;
+ goSilence();goActive=false;goTremulants();goRoute();$('goBack').hidden=true;
  $('goStops').replaceChildren();$('goClear').hidden=true;paintStops();voReconcile();
 }
 // Preserve source order within each tonal family for ties and unknown pitches.
@@ -2148,7 +2148,7 @@ $('goUse').onclick=async()=>{
   let organ=await goDefinition(file);await goLoadImages(organ);
   if(goActive)goReturn();
   goBuilt=organ;goFile=file;goOrgan=window.fitSampled?.(organ)??organ;goActive=true;goSilence();voReset();voEnabled=true;goRoute();
-  $('visualStops').hidden=true;$('goBack').hidden=false;$('goClear').hidden=false;
+  $('goBack').hidden=false;$('goClear').hidden=false;
   goDraw();goBalance();window.initGoMapping?.(file);$('goStatus').textContent=organ.name+' · '+organ.stops.length+' stops. Select a stop to load its samples.';window.showOrganView?.('console');
  }catch(e){$('goStatus').textContent=e.message;}
 };
