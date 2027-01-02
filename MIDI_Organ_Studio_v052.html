@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 39</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 41</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -641,6 +641,7 @@ let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e)
 // Returns true if the message needs nothing more.
 function followStops(bytes){
  let coupled=window.stopsCoupled,live=liveOrgan(),used=!learningStop&&window.showOrganStop?.(bytes);
+ if(!learningStop&&window.organButtonRx?.(bytes))return true;
  if(coupled&&!voEnabled)window.noteSwitch?.(bytes);
  if(live==='physical'){handleHardwareRx(bytes);if(coupled&&voEnabled)window.virtualStopRx?.(bytes);return true;}
  return coupled?live==='virtual'&&!!(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)):!!used;
@@ -3938,8 +3939,7 @@ window.coupleStops=on=>{
 // Shows a switch of the organ on the Physical organ screen, whichever screen is open. True if the message was about stops.
 window.showOrganStop=bytes=>{
  let hit=stopOfMessage(bytes);
- if(hit)$('hpS'+hit[0]).checked=hit[1];
- else if(gcMessage&&bytes.join()===gcMessage.join())for(let s of baseStops)$('hpS'+s.cc).checked=false;
+ if(hit){$('hpS'+hit[0]).checked=hit[1];window.stopHeardAt=performance.now();}
  else return bytes[0]===180&&![120,123].includes(bytes[1]);
  paintStops();return true;
 };
@@ -3953,7 +3953,9 @@ try{let b=JSON.parse(localStorage.getItem('general-cancel-v1'));if(Array.isArray
 const hex=b=>b.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 function gcShow(text){$('gcStatus').textContent=text??(gcMessage?'Learned: '+hex(gcMessage)+'.':'');$('gcForget').hidden=!gcMessage;}
 function gcSave(b){gcMessage=b;gcArmed=false;try{b?localStorage.setItem('general-cancel-v1',JSON.stringify(b)):localStorage.removeItem('general-cancel-v1');}catch(e){}gcShow();}
-window.learnGeneralCancel=b=>gcSave(b);
+window.learnGeneralCancel=b=>gcSave(b);window.generalCancelMessage=()=>gcMessage;
+// After a button of the organ the switches stand as the Physical organ screen shows them.
+window.restartSwitches=()=>{waiting.clear();for(let s of baseStops)switches.set(s.cc,$('hpS'+s.cc).checked);};
 window.generalCancel=()=>{for(let cc of switches.keys())switches.set(cc,false);waiting.clear();$('consoleCancel').click();};
 window.generalCancelRx=bytes=>{
  let kind=bytes[0]&240,x=switchOf(bytes);
@@ -3973,6 +3975,7 @@ $('gcLearn').onclick=()=>{gcArmed=true;gcShow('Press General Cancel on your orga
 $('gcForget').onclick=()=>gcSave(null);gcShow();
 window.applySwitches=(all=false)=>{
  if(!voEnabled||!window.stopsCoupled)return;
+ window.applyButtons?.();
  for(let [cc,on] of switches)if(waiting.has(cc)||all&&on)dispatchPhysical(cc,on);
  waiting.clear();
 };
@@ -4615,6 +4618,7 @@ details>summary{padding:8px 0}
 #consoleBar h2{margin:0;font-size:19px}#consoleBar #voStatus{margin:0 0 0 auto;font-size:12px;color:var(--muted)}
 .viewTabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
 .viewTabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:9px 14px}.viewTabs button[aria-selected=true]{border-color:var(--accent);font-weight:650}
+#organButtons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:13px}#organButtons button{min-width:32px;border-radius:19px;padding:6px 9px}#organButtons .untaught{border-style:dashed;color:var(--muted)}#organButtons .lit{background:#ffd672;color:#231a13;border-color:#a4916c}#organButtons #forgetButtons{border:0;background:none;text-decoration:underline;font-size:12px}
 #pistons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
 #pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}#pistons .lit,#pistons #consolePleno[aria-pressed=true],#pistons #consoleHand[aria-pressed=true],#pistons [id^=intonation-][aria-pressed=true]{background:#ffd672;color:#231a13;border-color:#a4916c}
 #pistonNote{color:var(--muted);margin-left:6px}
@@ -4797,7 +4801,7 @@ window.explainSilence=ch=>{
  if(m==='erm'&&voStops.some(s=>s.on&&s.ch===ch&&s.file&&!s.entry))return say('The stops that are on for the '+name+' have no voice. Load voices under Sounds.');
  say('No stop is on for the '+name+'. Press a stop below.'+(window.stopsCoupled?' If it is already on at your organ, switch it off and on once, because the organ reports a switch only when it moves.':' The stops of your organ do not switch the virtual ones.'));
 };
-window.unknownSwitch=bytes=>{if(studioMode==='virtual')say('Your organ sent a message that belongs to no known stop: '+bytes.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')+'. If you moved a stop, teach it under Physical stop control.');
+window.unknownSwitch=bytes=>{if(studioMode==='virtual')say('Your organ sent a message that belongs to no known stop: '+bytes.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')+'. If it was a stop or a button, open the Physical organ screen, move it again and choose its name there.');
  if(studioMode==='virtual')hint.append(' ',make('button',{textContent:'This was General Cancel',onclick:()=>{window.learnGeneralCancel(bytes.slice());window.generalCancel();say('General Cancel is learned.');}}));};
 document.addEventListener('pointerdown',()=>{if(ctx?.state==='suspended'||goActive&&goCtx?.state==='suspended')audio();});
 
@@ -4900,6 +4904,103 @@ function sync(){
 window.syncOrganView=sync;
 new MutationObserver(sync).observe($('goStops'),{childList:true});new MutationObserver(sync).observe($('aeDivisions'),{childList:true});
 source.addEventListener('change',()=>{arm(false);say('');sync();paintButtons();paintStops();});
+// ---- the buttons of the physical organ: presets, General Cancel, hand registration and intonation
+// An organ may report the stops that a button sets. They then follow by themselves. If it sends only a message of the button, the
+// message is taught once, and the stops of a preset are kept here because the organ does not name them.
+const organButtonNames=[...Array.from({length:8},(_,i)=>[String(i+1),'Preset '+(i+1)]),['pleno','Pleno'],['cancel','Gen. Cancel'],['hr','HR'],['ro','RO'],['barok','Barok']];
+const organButtons=(()=>{
+ const key='organ-buttons-v1',saved=store.get(key)||{},messages=saved.messages||{},kept=saved.stops||{},nameOf=new Map(organButtonNames);
+ const isPreset=k=>k==='pleno'||+k>0,isTone=k=>k==='ro'||k==='barok',real=voStops.filter(s=>!s.custom);
+ const row=make('div',{id:'organButtons'},'Buttons'),info=make('span',{className:'small'}),keep=make('button',{id:'keepPreset',hidden:true}),forget=make('button',{id:'forgetButtons',textContent:'Forget buttons'}),faces=new Map();
+ info.setAttribute('role','status');
+ let now='',hand=null,tone='',wanted=null,wantedTimer=null,queue=[],tonePressed=0;
+ const save=()=>store.set(key,{messages,stops:kept});
+ const messageOf=k=>k==='cancel'?window.generalCancelMessage():messages[k];
+ const shown=()=>real.filter(s=>$('hpS'+s.cc).checked).map(s=>s.cc);
+ const show=list=>{let on=new Set(list);for(let s of real)$('hpS'+s.cc).checked=on.has(s.cc);};
+ // The button that a message belongs to, as [name, pressed], or null. A controller that returns to zero is the button coming up.
+ function find(b){
+  if(isKeyMessage(b)||stopOfMessage(b))return null;
+  for(let [k] of organButtonNames)if(messageOf(k)?.join()===b.join())return [k,true];
+  if((b[0]&240)===176&&b[2]===0)for(let [k] of organButtonNames){let m=messageOf(k);if(m&&m[0]===b[0]&&m[1]===b[1]&&m[2])return [k,false];}
+  return null;
+ }
+ function paint(){
+  for(let [k,b] of faces){let on=isTone(k)?tone===k:k==='hr'?!now:now===k;b.classList.toggle('lit',on&&!!messageOf(k));b.classList.toggle('untaught',!messageOf(k));b.title=messageOf(k)?'Sends the same message as this button of your organ':'Not taught yet. Click here, then press it at your organ.';}
+  forget.hidden=!organButtonNames.some(([k])=>messageOf(k));
+ }
+ // The virtual organ does the same if it is coupled. Its own combination of that number comes first, else it takes the stops shown for the organ.
+ function virtual(k,byItself,wasPreset){
+  if(isTone(k)){if(window.intonation.now()!==tone)intonationButtons[(tone||window.intonation.now())==='ro'?0:1].click();return;}
+  if(byItself)return;
+  let here=recalled?.id===registration.id(),mirror=()=>{for(let s of real)window.routeVirtualPhysical(s.cc,$('hpS'+s.cc).checked);};
+  if(k==='cancel')cancelButton.click();
+  else if(k==='hr')here?handButton.click():wasPreset?mirror():cancelButton.click();
+  else if(k==='pleno'){if(!here||recalled.piston!=='pleno')plenoButton.click();}
+  else if(setting||Array.isArray((store.get(registration.id())||{})[k])||!kept[k])pistons.querySelector('[data-piston="'+k+'"]').click();
+  else{if(!here)recalled={id:registration.id(),hand:registration.get()};recalled.piston=+k;mirror();paintButtons();}
+ }
+ function press(k){
+  let at=performance.now(),before=shown();
+  // Wait a moment to see whether the organ reports the stops too.
+  setTimeout(()=>{
+   let byItself=Math.abs((window.stopHeardAt??-1e9)-at)<120,wasPreset=!!now;keep.hidden=true;info.textContent='';
+   if(isTone(k))tone=tone===k?'':k;
+   else if(isPreset(k)){
+    if(!now)hand=before;now=k;
+    if(!byItself){
+     if(kept[k])show(kept[k]);
+     else info.textContent='Your organ does not say which stops '+nameOf.get(k)+' sets. Set them here as they are at the organ, then keep them.';
+     keep.textContent='Keep these stops for '+nameOf.get(k);keep.hidden=false;
+    }
+   }else{if(!byItself)show(k==='hr'&&now?hand||[]:[]);now='';hand=null;}
+   paintStops();paint();
+   if(!window.stopsCoupled)return;
+   if(!isTone(k)&&!byItself)window.restartSwitches();
+   let run=()=>virtual(k,byItself,wasPreset);
+   if(studioMode==='virtual'&&voEnabled)run();else queue.push(run);
+  },120);
+ }
+ window.applyButtons=()=>{let list=queue;queue=[];for(let run of list)run();};
+ window.organButtonOf=find;
+ window.learnOrganButton=(k,b)=>{
+  // One message belongs to one button.
+  for(let [other] of organButtonNames)if(other!==k&&messageOf(other)?.join()===b.join()){if(other==='cancel')window.learnGeneralCancel(null);else delete messages[other];}
+  if(k==='cancel')window.learnGeneralCancel(b.slice());else{messages[k]=b.slice();save();}
+  info.textContent='';paint();press(k);return 'Learned '+nameOf.get(k)+'. The app now follows this button.';
+ };
+ window.organButtonRx=b=>{
+  if(b[0]>=248)return false;
+  if(wanted&&!isKeyMessage(b)){
+   if(stopOfMessage(b)){
+    // Only stops, and no message of the button itself: there is nothing to teach.
+    clearTimeout(wantedTimer);let k=wanted;wantedTimer=setTimeout(()=>{if(wanted===k){wanted=null;info.textContent='For '+nameOf.get(k)+' your organ reports each stop. The app already follows that, nothing to teach.';}},300);
+    return false;
+   }
+   if(isSwitchMessage(b)){let k=wanted;wanted=null;clearTimeout(wantedTimer);info.textContent=window.learnOrganButton(k,b);return true;}
+  }
+  let hit=find(b);if(!hit)return false;
+  let [k,down]=hit;
+  if(down){tonePressed=performance.now();press(k);}
+  else if(isTone(k)&&tone===k&&performance.now()-tonePressed>1500)press(k); // A switch that stays down, and not a push button.
+  if(down)$('organMessage').textContent='From the organ: '+hexBytes(b)+' · '+nameOf.get(k);
+  return true;
+ };
+ for(let [k,name] of organButtonNames){
+  let b=make('button',{textContent:+k?k:name,onclick:()=>{
+   let m=messageOf(k);wanted=null;clearTimeout(wantedTimer);
+   if(!m){wanted=k;keep.hidden=true;info.textContent='Now press '+name+' at your organ.';return;}
+   try{hpSend(m);press(k);}catch(e){info.textContent='Not sent. '+e.message;}
+  }});
+  b.dataset.button=k;b.setAttribute('aria-label',name+' of the organ');faces.set(k,b);row.append(b);
+ }
+ keep.onclick=()=>{kept[now]=shown();let ok=save();keep.hidden=true;info.textContent=ok?'Kept. '+nameOf.get(now)+' now shows these stops.':'This browser does not allow saving.';};
+ forget.onclick=()=>{if(!confirm('Forget the messages of all buttons of your organ, and the stops kept for its presets?'))return;for(let o of [messages,kept])for(let k in o)delete o[k];window.learnGeneralCancel(null);save();now=tone='';hand=null;queue=[];keep.hidden=true;info.textContent='';paint();};
+ row.append(forget,keep,info);paint();
+ // General Cancel can also be taught on the virtual organ.
+ const before=window.learnGeneralCancel;window.learnGeneralCancel=b=>{before(b);paint();};
+ return {row};
+})();
 const physicalTools=make('div',{id:'physicalTools'}),stops=$('visualStops'),stopsHome=make('span');stops.before(stopsHome);
 const baseMode=setMode;
 setMode=function(mode){
@@ -5181,7 +5282,7 @@ $('vps').closest('section').after(play);
 // What the organ sends, in plain words. A switch the app does not know can be taught here.
 {
  const line=$('incomingKeyStatus'),last=make('p',{id:'organMessage',className:'small',textContent:'From the organ: connect MIDI to see what it sends.'});last.setAttribute('role','status');
- const teach=make('div',{id:'teachStop',hidden:true}),text=make('span'),pick=make('select'),done=make('button',{textContent:'Teach'}),close=make('button',{textContent:'Not a stop'});
+ const teach=make('div',{id:'teachStop',hidden:true}),text=make('span'),pick=make('select'),done=make('button',{textContent:'Teach'}),close=make('button',{textContent:'Neither'});
  teach.append(text,pick,done,close);
  const hint=make('div',{id:'inputHint',className:'teachBar',hidden:true}),hintText=make('span'),hintDo=make('button');hint.append(hintText,hintDo);teach.className='teachBar';
  // The other direction. Without a clear output nothing can reach the organ, so the output is always shown, with a test.
@@ -5240,8 +5341,9 @@ $('vps').closest('section').after(play);
  };
  document.querySelector('#studioNav').addEventListener('click',stopFinding);addEventListener('pagehide',stopFinding);
  setInterval(()=>{if(studioMode==='hardware'&&!document.hidden&&!finding)outputNow();},1000);outputNow();
- physicalTools.after(teach,hint,last,out);
+ physicalTools.after(teach,hint,last,out,organButtons.row);
  for(let st of voStops.filter(s=>!s.custom))pick.add(new Option(({1:'Swell',2:'Great',4:'Pedal'})[st.ch]+' · '+st.name,st.cc));
+ {let g=make('optgroup',{label:'Buttons'});for(let [k,name] of organButtonNames)g.append(new Option(name,'button:'+k));pick.append(g);}
  const hex=b=>b.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
  let first=null,target=null,ignored=new Set();
  let heard=null,seen={any:false,sw:false},hintFor='';
@@ -5261,7 +5363,7 @@ $('vps').closest('section').after(play);
  setInterval(()=>{if(studioMode==='hardware'&&!document.hidden)heardNow();},1000);
  window.otherInputRx=(p,b)=>{
   if(b[0]>=248)return;
-  let known=stopOfMessage(b);
+  let known=stopOfMessage(b)||window.organButtonOf(b);
   if(known){followStops(b);seen.sw=true;}
   if(seen.any&&!known&&!isSwitch(b))return;
   showHint(p.id,'Your organ is sending on '+(p.name||p.id)+', but the app listens to '+(port?.name||'no input')+'.','Use '+(p.name||p.id),()=>{
@@ -5285,9 +5387,9 @@ $('vps').closest('section').after(play);
    $('hpS'+target).checked=swap;paintStops();teach.hidden=true;last.textContent='Learned '+pick.selectedOptions[0].text+'. The switch now moves the stop on screen.';target=null;first=null;return;
   }
   if(hit||ignored.has(b.join())||learningStop)return;
-  first=b.slice();text.textContent='Your organ sent '+hex(b)+'. Which stop did you switch on?';pick.hidden=done.hidden=false;teach.hidden=false;
+  first=b.slice();text.textContent='Your organ sent '+hex(b)+'. Which stop did you switch on, or which button did you press?';pick.hidden=done.hidden=false;teach.hidden=false;
  };
- done.onclick=()=>{target=+pick.value;pick.hidden=done.hidden=true;text.textContent='Now switch '+pick.selectedOptions[0].text+' off at the organ.';};
+ done.onclick=()=>{if(pick.value.startsWith('button:')){last.textContent=window.learnOrganButton(pick.value.slice(7),first);first=null;teach.hidden=true;return;}target=+pick.value;pick.hidden=done.hidden=true;text.textContent='Now switch '+pick.selectedOptions[0].text+' off at the organ.';};
  close.onclick=()=>{if(first)ignored.add(first.join());first=null;target=null;teach.hidden=true;};
 }
 $('hwLearnPanel').parentElement.append($('hwLearnPanel'));
