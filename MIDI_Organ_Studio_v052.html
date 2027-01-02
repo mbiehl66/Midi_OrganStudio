@@ -2059,7 +2059,7 @@ $('goSmooth').onchange=()=>{
 
 let goPending=null;
 function goReturn(){
- goSilence();goActive=false;goTremulants();goRoute();$('visualStops').hidden=false;$('goBack').hidden=true;
+ goSilence();goActive=false;goTremulants();goRoute();$('goBack').hidden=true;
  $('goStops').replaceChildren();$('goClear').hidden=true;paintStops();voReconcile();
 }
 // Preserve source order within each tonal family for ties and unknown pitches.
@@ -2194,7 +2194,7 @@ $('goUse').onclick=async()=>{
   let organ=await goDefinition(file);await goLoadImages(organ);
   if(goActive)goReturn();
   goBuilt=organ;goFile=file;goOrgan=window.fitSampled?.(organ)??organ;goActive=true;goSilence();voReset();voEnabled=true;goRoute();
-  $('visualStops').hidden=true;$('goBack').hidden=false;$('goClear').hidden=false;
+  $('goBack').hidden=false;$('goClear').hidden=false;
   goDraw();goBalance();window.initGoMapping?.(file);$('goStatus').textContent=organ.name+' · '+organ.stops.length+' stops. Select a stop to load its samples.';window.showOrganView?.('console');
  }catch(e){$('goStatus').textContent=e.message;}
 };

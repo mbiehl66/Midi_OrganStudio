@@ -10,6 +10,9 @@ const between = (from, to) => {
 
 for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1]);
 
+// A sampled organ hides the preset stops by style, on the virtual screen only. The physical screen shares them.
+assert(!/\$\('visualStops'\)\.hidden\s*=/.test(html), 'The stops of the physical organ must stay visible');
+
 // FFT waveform tables equal the direct sum of their harmonics.
 const RATE = 48000;
 const tables = new Function('ctx', between('function seeded(', '\nfunction impulse(')
