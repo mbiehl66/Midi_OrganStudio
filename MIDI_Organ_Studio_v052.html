@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 35</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 37</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -231,9 +231,12 @@ function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx
 const SOUND_BUFFERS=[256,512,1024,2048,4096],SOUND_BUFFER_KEY='organ-sound-buffer-v2',firstBuffer=()=>playSetting('soundBuffer')==='safe'?3:0;
 let soundBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(SOUND_BUFFER_KEY));if(v?.from===firstBuffer()&&SOUND_BUFFERS[v.level])return v.level;}catch(e){}return firstBuffer();})();
 function setSoundBuffer(level){soundBuffer=level;try{localStorage.setItem(SOUND_BUFFER_KEY,JSON.stringify({from:firstBuffer(),level}));}catch(e){}}
+// The application plays all voices but those of the pipe lab.
+const pagePlays=()=>!goActive&&$('virtualSource')?.value!=='ae'&&$('sampleEngine').value==='lab';
 // The application lengthens its own buffer, in frames. The page remembers it.
-const NATIVE_BUFFER_KEY='organ-native-buffer-v1',nativeFirst=()=>playSetting('soundBuffer')==='safe'?1024:256;
+const NATIVE_BUFFER_KEY='organ-native-buffer-v2',nativeFirst=()=>playSetting('soundBuffer')==='safe'?1024:256;
 let nativeBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(NATIVE_BUFFER_KEY));if(v?.from===nativeFirst())return v.frames;}catch(e){}return nativeFirst();})();
+let nativeLoad=0; // The most that the player needed.
 let nativeBufferSet=0; // Its next reports can still be from before.
 function setNativeBuffer(frames){nativeBuffer=frames;nativeBufferSet=performance.now();try{localStorage.setItem(NATIVE_BUFFER_KEY,JSON.stringify({from:nativeFirst(),frames}));}catch(e){}}
 organNative?.post({type:'buffer',frames:nativeBuffer});
@@ -1225,7 +1228,7 @@ function watchSound(now=performance.now()){
  if(renewing)return;
  ctxWatch?.look(now);if(goActive)goWatch?.look(now);
  if(goActive&&goOrgan?.stops.some(st=>st.loading)){if(goWatch)goWatch.times=[];if(ctxWatch)ctxWatch.times=[];return;} // Loading keeps the computer busy for a moment.
- let used=organNative&&$('virtualSource')?.value!=='ae'?null:goActive?goWatch:ctxWatch;
+ let used=organNative&&!pagePlays()?null:goActive?goWatch:ctxWatch;
  if(!used?.often(now)||soundBuffer>=SOUND_BUFFERS.length-1||window.clockRunning?.())return;
  // The buffer of the sampled organs starts at the third length.
  let level=soundBuffer+1;while(goActive&&level<SOUND_BUFFERS.length-1&&SOUND_BUFFERS[level]<=1024)level++;
@@ -1307,6 +1310,7 @@ function goShowLevel(peak,room,text){
 function goUpdateLevel(){
  goNativeMix(); // Follows every control, and sends only what has changed.
  if(organNative?.status?.asked>nativeBuffer&&performance.now()-nativeBufferSet>500)setNativeBuffer(organNative.status.asked);
+ nativeLoad=Math.max(nativeLoad,organNative?.status?.load||0);
  if(goActive&&organNative){
   let s=organNative.status;if(!s)return;
   goShowLevel(s.peak,s.room,s.error?'No sound output: '+s.error:s.device+' · sound buffer '+(s.buffer*1000).toFixed(1)+' ms · '+s.voices+' pipes · dropouts since this organ was opened: '+s.dropouts);return;
@@ -4015,6 +4019,7 @@ function render(){
 }
 async function initAudio(){
  voInit();if(node)return;if(start)return start;
+ if(organNative){node={port:{postMessage:m=>organNative.pipes(m)}};return;}
  start=(async()=>{
   node=await startSoundEngine('ae-organ-pipes','('+AeImport.processor.toString()+')();');
   node.connect(voBus);
@@ -4064,7 +4069,7 @@ function makePlan(refs,stop,n,ch){
  let pipe=[ch,stop.name||'',refs.join()].join('|'),sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
  let within=(v,most,none)=>Number.isFinite(+(v??NaN))?Math.max(0,Math.min(most,+v)):none;
  let tone=({ro:{bright:-2.5,chiff:.4,onset:1.6},barok:{bright:2,chiff:1.6,onset:.8}})[window.intonation.now()]||{bright:0,chiff:1,onset:1};
- return AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100*tone.chiff,
+ return AeImport.voice(sources,n,organNative?.rate||ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100*tone.chiff,
   brightness:+$('aeBright').value+tone.bright,variation:$('aeVary').value/100,release:$('aeRelease').value/100,onset:$('aeOnset').value/100*tone.onset,pipe,kind:stopKind(stop,refs)});
 }
 // Calculates the voice of one key of a stop and moves it to the audio processor, where it stays. Returns its number and level.
@@ -4115,7 +4120,7 @@ function measureAeolus(){
 }
 function clear(){held.clear();sounding.clear();if(node)node.port.postMessage({type:'clear'});}
 window.aeClear=clear;
-window.aeRenew=async()=>{if(!node)return;preparing++;node=null;sounding.clear();ready.clear();await initAudio();applyTremulants();prepared=null;reconcile();};
+window.aeRenew=async()=>{if(!node||organNative)return;preparing++;node=null;sounding.clear();ready.clear();await initAudio();applyTremulants();prepared=null;reconcile();};
 window.aeDivisionInfo=()=>organ?organ.divisions.map((d,i)=>({name:d.name,ch:channels[i]})):[];
 window.aeRegistration={id:()=>organ?JSON.stringify(organ.divisions.map(d=>[d.name,(d.stops||[]).map(s=>s.name)])):'',
  get:()=>[...on,...[...links].map(k=>'link:'+k),...[...controls].map(k=>'control:'+k)],
@@ -4846,11 +4851,11 @@ for(let id of ['pipeAttack','ermRelease','voRoom','soundBuffer']){
 }
 function showRoom(){$('voRoomText').textContent=+$('voRoom').value?$('voRoom').value+'%':'none';}
 $('voRoom').oninput=()=>{showRoom();updateRoom();};showRoom();
-$('soundBuffer').addEventListener('change',()=>{if(organNative){setNativeBuffer(nativeFirst());organNative.post({type:'buffer',frames:nativeBuffer});}setSoundBuffer(firstBuffer());renewSound().then(showDelay);});
+$('soundBuffer').addEventListener('change',()=>{if(organNative){setNativeBuffer(nativeFirst());organNative.post({type:'buffer',frames:nativeBuffer});if(!pagePlays()){showDelay();return;}}setSoundBuffer(firstBuffer());renewSound().then(showDelay);});
 function showDelay(){
- if(organNative&&source.value!=='ae'){
+ if(organNative&&!pagePlays()){
   let n=organNative.status;
-  delayInfo.textContent=!n?'':n.error?'No sound output: '+n.error:(n.asked>nativeFirst()?'The sound broke up, so the buffer was made longer. ':'')+'Sound on '+n.device+' with a buffer of '+(n.buffer*1000).toFixed(1)+' ms. Bluetooth and TV sound add a delay. Dropouts so far: '+n.dropouts+'.';return;
+  delayInfo.textContent=!n?'':n.error?'No sound output: '+n.error:(n.asked>nativeFirst()?'The sound broke up, so the buffer was made longer. ':'')+'Sound on '+n.device+' '+(n.buffer*1000).toFixed(0)+' ms after the key. Bluetooth and TV sound add a delay. Dropouts so far: '+n.dropouts+'. Processor: '+Math.round(nativeLoad*100)+'% at most.';return;
  }
  let c=goActive?goCtx:ctx,watch=goActive?goWatch:ctxWatch;if(!c)return;
  let ms=Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000);

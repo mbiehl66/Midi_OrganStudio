@@ -1,6 +1,7 @@
 //! Plays the recorded pipes of a sampled organ. Everything here runs in the sound callback, so it takes no memory and no locks.
 //! The page prepares each recording (tuning, loop, release); see makeSampleSound in MIDI_Organ_Studio_v052.html.
 
+use crate::pipes::{self, Pipes};
 use crate::tones::{Room, Table, Tone, ToneMix, Tones};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Arc;
@@ -69,6 +70,11 @@ pub enum Command {
     Tone(Tone),
     ToneOff { id: u64, hard: bool },
     ToneMix(ToneMix),
+    /// A voice of an Aeolus organ.
+    Pipe(Box<pipes::Voice>),
+    PipeOff(u64),
+    PipesOff,
+    Tremulant { division: usize, depth: f32, hz: f32 },
     Echo(Box<Room>),
     /// Forget how far the level was lowered for full chords.
     Room,
@@ -79,6 +85,7 @@ pub enum Command {
 pub enum Done {
     Sound(Arc<Sound>),
     Table(Arc<Table>),
+    Pipe(Box<pipes::Voice>),
     Echo(Box<Room>),
 }
 
@@ -220,6 +227,7 @@ pub struct Player {
     commands: rtrb::Consumer<Command>,
     done: rtrb::Producer<Done>,
     tones: Tones,
+    pipes: Pipes,
     voices: Vec<Voice>,
     mix: Mix,
     now: Mix,
@@ -230,7 +238,6 @@ pub struct Player {
     room: f32,
     meter: Arc<Meter>,
     block: [[f32; 2]; BLOCK],
-    at: usize,
 }
 
 impl Player {
@@ -241,6 +248,7 @@ impl Player {
         Player {
             rate, commands, done, meter, low, high,
             tones: Tones::new(rate),
+            pipes: Pipes::new(rate),
             voices: Vec::with_capacity(VOICES),
             mix: Mix::default(),
             now: Mix::default(),
@@ -248,19 +256,25 @@ impl Player {
             room_db: 0.,
             room: 1.,
             block: [[0.; 2]; BLOCK],
-            at: BLOCK,
         }
     }
 
-    /// The next frame of the organ.
-    #[inline]
-    pub fn next(&mut self) -> [f32; 2] {
-        if self.at == BLOCK {
-            self.render();
-            self.at = 0;
+    /// The next frames of the organ.
+    pub fn block(&mut self) -> &[[f32; 2]; BLOCK] {
+        self.render();
+        &self.block
+    }
+
+    pub fn sounding(&self) -> bool {
+        self.voices.len() + self.tones.len() + self.pipes.len() > 0
+    }
+
+    /// Ends the recorded releases that have sounded for a while. They are soft by then.
+    pub fn thin_out(&mut self) {
+        let (long, fade) = ((0.4 * self.rate) as usize, 0.05 * self.rate);
+        for v in self.voices.iter_mut().filter(|v| !v.held && !v.last && v.turn.is_none() && v.pos > v.sound.body + long) {
+            v.fade(0., fade, true);
         }
-        self.at += 1;
-        self.block[self.at - 1]
     }
 
     fn start(&mut self, voice: Voice) {
@@ -319,6 +333,14 @@ impl Player {
                 }
                 Command::ToneOff { id, hard } => self.tones.stop(id, hard),
                 Command::ToneMix(mix) => self.tones.mix = mix,
+                Command::Pipe(voice) => {
+                    if let Some(voice) = self.pipes.start(voice) {
+                        let _ = self.done.push(Done::Pipe(voice));
+                    }
+                }
+                Command::PipeOff(id) => self.pipes.stop(id),
+                Command::PipesOff => self.pipes.silence(),
+                Command::Tremulant { division, depth, hz } => self.pipes.tremulant(division, depth, hz),
                 Command::Echo(room) => {
                     if let Some(old) = self.tones.set_room(room) {
                         let _ = self.done.push(Done::Echo(old));
@@ -326,6 +348,7 @@ impl Player {
                 }
                 Command::Silence => {
                     self.tones.silence();
+                    self.pipes.silence();
                     for v in &mut self.voices {
                         v.held = false;
                         v.fade(0., 0.005 * self.rate, true);
@@ -394,7 +417,12 @@ impl Player {
             }
         }
         let done = &mut self.done;
-        self.tones.render(block, |table| {
+        // The Aeolus voices go through the same volume, cabinet and room as the Eminent voices.
+        let mut pipes = [[0.; 2]; BLOCK];
+        self.pipes.render(&mut pipes, |voice| {
+            let _ = done.push(Done::Pipe(voice));
+        });
+        self.tones.render(&pipes, block, |table| {
             let _ = done.push(Done::Table(table));
         });
         let peak = block.iter().flatten().fold(0f32, |a, x| a.max(x.abs()));
@@ -418,7 +446,7 @@ impl Player {
             self.meter.peak.store(peak.to_bits(), Relaxed);
         }
         self.meter.room.store(self.room_db.to_bits(), Relaxed);
-        self.meter.voices.store((self.voices.len() + self.tones.len()) as u32, Relaxed);
+        self.meter.voices.store((self.voices.len() + self.tones.len() + self.pipes.len()) as u32, Relaxed);
     }
 }
 
@@ -448,7 +476,8 @@ mod tests {
     }
 
     fn run(p: &mut Player, frames: usize) -> Vec<f32> {
-        (0..frames).map(|_| p.next()[0]).collect()
+        assert_eq!(frames % BLOCK, 0);
+        (0..frames / BLOCK).flat_map(|_| p.block().map(|f| f[0])).collect()
     }
 
     fn rms(x: &[f32]) -> f32 {
@@ -533,5 +562,44 @@ mod tests {
         let levels: Vec<f32> = run(&mut p, 9600).chunks(480).map(|c| rms(c) / 0.0707).collect();
         let (min, max) = levels.iter().fold((9f32, 0f32), |(a, b), x| (a.min(*x), b.max(*x)));
         assert!((min - 0.8).abs() < 0.02 && (max - 1.2).abs() < 0.02, "{min} {max}");
+    }
+
+    /// Prints the part of real time that one processor needs for many pipes. Run with: cargo test --release load -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn load() {
+        use crate::tones::{shape, Table, Tone};
+        let wave = |k: f32| (0..8192).map(|i| (i as f32 / 8192. * k * std::f32::consts::TAU).sin()).collect::<Vec<f32>>();
+        for count in [0, 250, 500, 1000, 2000] {
+            for kind in ["recordings", "fades", "tones", "attacks", "pipes"] {
+                let (commands, receive) = rtrb::RingBuffer::new(32768);
+                let (done, _garbage) = rtrb::RingBuffer::new(32768);
+                let (mut to, mut p) = (commands, Player::new(RATE, receive, done, Arc::default()));
+                for id in 0..count as u64 {
+                    let _ = if kind == "recordings" || kind == "fades" {
+                        // A recording of its own for each pipe, as in an organ.
+                        let sound = Arc::new(Sound { data: vec![id as i16; 2 * 96000], channels: 2, body: 96000, turn: Some(10), grid: 1024, steps: vec![], scale: 1e-6 });
+                        to.push(Command::Start { id, sound, out: id as usize % 3, level: 0.1 })
+                    } else if kind == "pipes" {
+                        to.push(Command::Pipe(pipes::Voice::new(id, id as usize % 3, 1e-4, pipes::tests::plan(200. + id as f32, 0.1), RATE)))
+                    } else {
+                        let table = Arc::new(Table::new(&wave(1.), &wave(3.)).unwrap());
+                        let long = if kind == "attacks" { 1e3 } else { 1e-3 };
+                        to.push(Command::Tone(Tone { id, out: id as usize % 3, table, freq: 200. + id as f64, attack: long, chiff: long, release: 0.05, left: 1e-4, right: 1e-4, blevel: 0.4, shape: shape("speech10") }))
+                    };
+                }
+                run(&mut p, 4800);
+                if kind == "fades" {
+                    for id in 0..count as u64 {
+                        let _ = to.push(Command::Level { id, level: 0.2 });
+                    }
+                }
+                let began = std::time::Instant::now();
+                let n = if kind == "fades" { 896 } else { 24000 };
+                run(&mut p, n);
+                print!("{kind} {count}: {:.1} %   ", began.elapsed().as_secs_f32() * RATE / n as f32 * 100.);
+            }
+            println!();
+        }
     }
 }

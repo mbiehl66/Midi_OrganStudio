@@ -3,6 +3,7 @@
 
 use crate::audio::Audio;
 use crate::midi::Midi;
+use crate::pipes::{Plan, Rank, Voice, Wave};
 use crate::player::{Command, Division, Mix, Sound, DIVISIONS};
 use crate::tones::{self, Room, Table, Tone, ToneMix};
 use serde_json::{json, Value};
@@ -128,15 +129,18 @@ impl Bridge {
         if !all.iter().all(|x| x.is_finite()) {
             return None;
         }
+        if head["type"] == "plan" {
+            let plan = read_plan(&head, &all)?;
+            self.audio.engine.lock().unwrap().plans.insert(head["key"].as_u64()?, Arc::new(plan));
+            return None;
+        }
         let (a, b) = all.split_at(all.len() / 2);
         if head["type"] == "echo" {
             let room = Room::new(a, b, self.audio.rate as f32)?;
             self.audio.engine.lock().unwrap().send(vec![Command::Echo(room)]);
         } else {
-            let table = Table { a: a.to_vec(), b: b.to_vec() };
-            if table.valid() {
-                self.audio.engine.lock().unwrap().tables.insert(head["table"].as_u64()?, Arc::new(table));
-            }
+            let table = Table::new(a, b)?;
+            self.audio.engine.lock().unwrap().tables.insert(head["table"].as_u64()?, Arc::new(table));
         }
         None
     }
@@ -188,6 +192,26 @@ impl Bridge {
             "toneOff" => vec![Command::ToneOff { id: m["id"].as_u64()?, hard: m["hard"] == true }],
             "forgetTable" => {
                 self.audio.engine.lock().unwrap().tables.remove(&m["table"].as_u64()?);
+                return None;
+            }
+            "pipes" => {
+                let engine = self.audio.engine.lock().unwrap();
+                list("notes").iter().filter_map(|n| {
+                    let plan = engine.plans.get(&n["key"].as_u64()?)?.clone();
+                    Some(Command::Pipe(Voice::new(n["id"].as_u64()?, n["division"].as_u64()? as usize, number(&n["level"], 0.), plan, self.audio.rate as f32)))
+                }).collect()
+            }
+            "pipesOff" => list("ids").iter().filter_map(|id| id.as_u64()).map(Command::PipeOff).collect(),
+            "pipesSilence" => vec![Command::PipesOff],
+            "tremulant" => vec![Command::Tremulant { division: m["division"].as_u64()? as usize, depth: number(&m["depth"], 0.).clamp(0., 1.), hz: number(&m["hz"], 5.5).clamp(0.1, 20.) }],
+            "forgetPlans" => {
+                let mut engine = self.audio.engine.lock().unwrap();
+                let gone = match m["key"].as_u64() {
+                    Some(key) => engine.plans.remove(&key).into_iter().collect(),
+                    None => std::mem::take(&mut engine.plans).into_values().collect::<Vec<_>>(),
+                };
+                drop(engine);
+                drop(gone);
                 return None;
             }
             "silence" => vec![Command::Silence],
@@ -270,7 +294,8 @@ impl Bridge {
 
     fn status(&self) -> Value {
         let (a, info) = (&self.audio, self.audio.info.lock().unwrap());
-        let buffer = a.buffer.load(Relaxed) as f64 / info.device_rate.max(1) as f64;
+        // From a key to the loudspeaker: what is calculated ahead, and what the device has taken.
+        let buffer = (a.asked.load(Relaxed) + a.buffer.load(Relaxed)) as f64 / a.rate as f64;
         json!({"type": "status", "peak": a.meter.take_peak(), "room": a.meter.room_db(), "voices": a.meter.voices.load(Relaxed),
             "dropouts": a.dropouts.load(Relaxed), "load": a.load.swap(0, Relaxed) as f64 / 1000., "buffer": buffer, "asked": a.asked.load(Relaxed), "device": info.device, "error": info.error})
     }
@@ -289,6 +314,27 @@ fn split(b: &[u8]) -> Option<(Value, &[u8])> {
     let n = u32::from_le_bytes(b.get(..4)?.try_into().ok()?) as usize;
     let head = serde_json::from_slice(b.get(4..4usize.checked_add(n)?)?).ok()?;
     Some((head, b.get(4 + n..)?))
+}
+
+/// The pipes of one key of an Aeolus stop. The head tells the length of each list of numbers.
+fn read_plan(head: &Value, mut all: &[f32]) -> Option<Plan> {
+    let mut list = |size: &Value| {
+        let (part, rest) = all.split_at_checked(size.as_u64()? as usize)?;
+        all = rest;
+        Some(part.to_vec())
+    };
+    let plan: Plan = head["ranks"].as_array()?.iter().map(|r| {
+        let n = |key: &str| r[key].as_f64().map(|v| v as f32);
+        let (wave, base) = (Wave::new(list(&r["wave"])?)?, list(&r["base"])?);
+        let wander = r["wander"].as_array()?.iter().map(|w| Wave::new(list(w)?)).collect::<Option<_>>()?;
+        let layers = r["layers"].as_array()?.iter().map(|l| Some((list(&l["curve"])?, Wave::new(list(&l["wave"])?)?))).collect::<Option<_>>()?;
+        let rank = Rank {
+            freq: n("freq")?, lead: n("lead")?, attack: n("attack")?, glide: n("glide")?, glide_time: n("glideTime")?, release: n("release")?, drift: n("drift")?, chiff: n("chiff")?,
+            airy: n("airy")?, gust: n("gust")?, left: n("left")?, right: n("right")?, lag: n("lag")?, wave, base, wander, layers,
+        };
+        rank.valid().then_some(rank)
+    }).collect::<Option<_>>()?;
+    Some(plan)
 }
 
 /// A recording: the length of a JSON text, the text, and then its numbers, all aligned to four bytes.

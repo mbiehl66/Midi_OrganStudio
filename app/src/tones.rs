@@ -10,16 +10,19 @@ const PEDAL: usize = 2;
 const VOICES: usize = 2048;
 const POINTS: usize = 2048;
 const PART: usize = 512;
+/// The levels of a voice move in a straight line over this many frames.
+const STRETCH: usize = 16;
 
-/// One period of Sound A (the pipe) and Sound B (its attack).
+/// One period of Sound A (the pipe) and Sound B (its attack), side by side, with the first point again at the end.
 pub struct Table {
-    pub a: Vec<f32>,
-    pub b: Vec<f32>,
+    points: Vec<[f32; 2]>,
+    bits: u32,
 }
 
 impl Table {
-    pub fn valid(&self) -> bool {
-        self.a.len() >= 2 && self.a.len().is_power_of_two() && self.a.len() == self.b.len()
+    pub fn new(a: &[f32], b: &[f32]) -> Option<Table> {
+        let fine = (2..=1 << 20).contains(&a.len()) && a.len().is_power_of_two() && a.len() == b.len();
+        fine.then(|| Table { points: a.iter().zip(b).chain([(&a[0], &b[0])]).map(|(a, b)| [*a, *b]).collect(), bits: a.len().trailing_zeros() })
     }
 }
 
@@ -63,12 +66,14 @@ pub struct ToneMix {
 
 struct Voice {
     tone: Tone,
-    pos: f64,
-    step: f64,
+    /// The place in the period. One period is the whole range of the number, so that it starts again by itself.
+    pos: u32,
+    step: u32,
     age: f32,
     /// Seconds since key-off, and the levels of both sounds at that moment.
     off: Option<(f32, f32, f32)>,
     decay: f32,
+    /// What is left of the sound after one stretch.
     decay_step: f32,
 }
 
@@ -135,8 +140,8 @@ impl Tones {
         if self.voices.len() >= VOICES {
             return Some(tone.table);
         }
-        let step = tone.freq / self.rate as f64 * tone.table.a.len() as f64;
-        self.voices.push(Voice { pos: 0., step, age: 0., off: None, decay: 1., decay_step: (-3. / (tone.release * self.rate)).exp(), tone });
+        let step = (tone.freq / self.rate as f64 * 2f64.powi(32)) as u32;
+        self.voices.push(Voice { pos: 0, step, age: 0., off: None, decay: 1., decay_step: fall(tone.release, self.rate), tone });
         None
     }
 
@@ -155,7 +160,7 @@ impl Tones {
     fn end(v: &mut Voice, curves: &[Curves; 3], rate: f32, hard: bool) {
         if hard {
             v.tone.release = 0.005;
-            v.decay_step = (-3. / (v.tone.release * rate)).exp();
+            v.decay_step = fall(v.tone.release, rate);
         }
         if v.off.is_none() {
             let (c, t) = (&curves[v.tone.shape], &v.tone);
@@ -169,8 +174,8 @@ impl Tones {
         self.room.replace(room)
     }
 
-    /// Adds the voices to a block. Tables that are no longer used go to `done`.
-    pub fn render(&mut self, block: &mut [[f32; 2]; BLOCK], mut done: impl FnMut(Arc<Table>)) {
+    /// Adds the voices to a block, and `more`, which has no division of its own. Tables that are no longer used go to `done`.
+    pub fn render(&mut self, more: &[[f32; 2]; BLOCK], block: &mut [[f32; 2]; BLOCK], mut done: impl FnMut(Arc<Table>)) {
         let mut buses = [[[0f32; 2]; BLOCK]; DIVISIONS];
         let mut k = 0;
         while k < self.voices.len() {
@@ -209,6 +214,12 @@ impl Tones {
                 o[1] += x[1] * g;
             }
         }
+        let (mut g, step) = (volume, (now.volume - volume) / BLOCK as f32);
+        for (o, x) in sum.iter_mut().zip(more) {
+            g += step;
+            o[0] += x[0] * g;
+            o[1] += x[1] * g;
+        }
         let [f0, f1, b1] = goal.cabinet;
         for (ch, [x1, y1]) in self.cabinet.iter_mut().enumerate() {
             for frame in sum.iter_mut() {
@@ -232,55 +243,64 @@ impl Tones {
     }
 }
 
+fn fall(release: f32, rate: f32) -> f32 {
+    (-3. * STRETCH as f32 / (release * rate)).exp()
+}
+
 /// Adds one voice to a block. False when it has ended.
-fn voice(v: &mut Voice, curves: &[Curves; 3], rate: f32, to: &mut [[f32; 2]]) -> bool {
+fn voice(v: &mut Voice, curves: &[Curves; 3], rate: f32, to: &mut [[f32; 2]; BLOCK]) -> bool {
     let (t, c) = (&v.tone, &curves[v.tone.shape]);
     let floor = (-3f32).exp();
-    let (a, b) = (&t.table.a[..], &t.table.b[..]);
-    let (n, mask, dt) = (a.len() as f64, a.len() - 1, 1. / rate);
-    let mut pos = v.pos;
-    let mut wave = |useb: bool| {
-        let k = pos as usize;
-        let (w, k, j) = ((pos - k as f64) as f32, k & mask, (k + 1) & mask);
-        pos += v.step;
-        if pos >= n {
-            pos -= n;
-        }
-        (a[k] + (a[j] - a[k]) * w, if useb { b[k] + (b[j] - b[k]) * w } else { 0. })
+    let (points, shift) = (&t.table.points[..], 32 - t.table.bits);
+    let (part, span) = (1. / (1u64 << shift) as f32, STRETCH as f32 / rate);
+    let rise = |age: f32| if age >= t.attack { 1. } else { lookup(&c.rise, age / t.attack) };
+    let transient = |age: f32| if age >= t.chiff { 0. } else { t.blevel * lookup(&c.transient, age / t.chiff) };
+    let (mut pos, step) = (v.pos, v.step);
+    let mut wave = || {
+        let (k, w) = ((pos >> shift) as usize, (pos & ((1 << shift) - 1)) as f32 * part);
+        pos = pos.wrapping_add(step);
+        let ([a, b], [a2, b2]) = (points[k], points[k + 1]);
+        [a + (a2 - a) * w, b + (b2 - b) * w]
     };
-    if let Some((age, la, lb)) = &mut v.off {
-        let (ga, gb) = (*la / (1. - floor), *lb * t.blevel / (1. - floor));
-        for o in to {
-            if *age >= t.release {
-                return false;
-            }
-            let (x, y) = wave(gb != 0.);
-            let x = (ga * x + gb * y) * (v.decay - floor).max(0.);
-            o[0] += x * t.left;
-            o[1] += x * t.right;
+    let mut sound = [0f32; BLOCK];
+    let mut going = true;
+    for s in sound.chunks_exact_mut(STRETCH) {
+        // The levels of both sounds now and at the end of the stretch.
+        let (ga, gb, ga2, gb2);
+        if let Some((age, la, lb)) = &mut v.off {
+            let level = |decay: f32| (decay - floor).max(0.) / (1. - floor);
+            let (now, next) = (level(v.decay), level(v.decay * v.decay_step));
+            (ga, gb, ga2, gb2) = (*la * now, *lb * t.blevel * now, *la * next, *lb * t.blevel * next);
             v.decay *= v.decay_step;
-            *age += dt;
+            *age += span;
+            going = *age < t.release;
+        } else {
+            (ga, gb, ga2, gb2) = (rise(v.age), transient(v.age), rise(v.age + span), transient(v.age + span));
+            v.age += span;
         }
-    } else if v.age >= t.attack && v.age >= t.chiff {
-        for o in to {
-            let (x, _) = wave(false);
-            o[0] += x * t.left;
-            o[1] += x * t.right;
-        }
-    } else {
-        for o in to {
-            let (x, y) = wave(true);
-            let mut s = x * if v.age >= t.attack { 1. } else { lookup(&c.rise, v.age / t.attack) };
-            if v.age < t.chiff {
-                s += y * t.blevel * lookup(&c.transient, v.age / t.chiff);
+        if gb == 0. && gb2 == 0. && ga == ga2 {
+            for s in s {
+                *s = wave()[0] * ga;
             }
-            o[0] += s * t.left;
-            o[1] += s * t.right;
-            v.age += dt;
+        } else {
+            let (da, db, mut ga, mut gb) = ((ga2 - ga) / STRETCH as f32, (gb2 - gb) / STRETCH as f32, ga, gb);
+            for s in s {
+                let [a, b] = wave();
+                *s = a * ga + b * gb;
+                ga += da;
+                gb += db;
+            }
+        }
+        if !going {
+            break;
         }
     }
     v.pos = pos;
-    true
+    for (o, s) in to.iter_mut().zip(&sound) {
+        o[0] += s * t.left;
+        o[1] += s * t.right;
+    }
+    going
 }
 
 /// The added room: a convolution with its echo, in parts of 512 frames.
@@ -376,14 +396,14 @@ mod tests {
 
     fn tone(id: u64) -> Tone {
         let wave = |h: f32| (0..4096).map(|i| (i as f32 / 4096. * h * std::f32::consts::TAU).sin()).collect::<Vec<f32>>();
-        Tone { id, out: 1, table: Arc::new(Table { a: wave(1.), b: wave(3.) }), freq: 200., attack: 0.03, chiff: 0.05, release: 0.05, left: 0.1, right: 0.05, blevel: 0.4, shape: 0 }
+        Tone { id, out: 1, table: Arc::new(Table::new(&wave(1.), &wave(3.)).unwrap()), freq: 200., attack: 0.03, chiff: 0.05, release: 0.05, left: 0.1, right: 0.05, blevel: 0.4, shape: 0 }
     }
 
     fn run(t: &mut Tones, frames: usize) -> Vec<[f32; 2]> {
         let mut out = vec![];
         while out.len() < frames {
             let mut block = [[0.; 2]; BLOCK];
-            t.render(&mut block, |_| {});
+            t.render(&[[0.; 2]; BLOCK], &mut block, |_| {});
             out.extend(block);
         }
         out

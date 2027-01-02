@@ -70,6 +70,19 @@
    else if(m.type==='on')tell({...m,type:'tone',out});
    else tell({type:'toneOff',id:m.id,hard:m.type==='kill'});
   },
+  // Takes the messages of the player of the Aeolus voices.
+  pipes(m){
+   if(m.type==='plan'){
+    let lists=[],size=a=>{lists.push(Float32Array.from(a));return a.length;};
+    let ranks=m.plan.ranks.map(r=>({...r,wave:size(r.wave),base:size(r.base),wander:r.wander.map(size),layers:r.layers.map(l=>({curve:size(l.curve),wave:size(l.wave)}))}));
+    play.send(pack({type:'plan',key:m.key,ranks},...lists));
+   }
+   else if(m.type==='on')tell({type:'pipes',notes:m.notes});
+   else if(m.type==='off')tell({type:'pipesOff',ids:m.ids});
+   else if(m.type==='forget')tell({type:'forgetPlans',key:m.key});
+   else if(m.type==='clear')tell({type:'pipesSilence'});
+   else if(m.type==='tremulant')tell(m);
+  },
   echo(buffer){play.send(pack({type:'echo'},buffer.getChannelData(0),buffer.getChannelData(1)));},
   // Takes the messages of the sample player. The promise for a recording is kept once it can be played.
   post(m){

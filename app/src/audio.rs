@@ -1,15 +1,20 @@
-//! The sound output. One thread keeps a stream open on the default device, and opens it again when the device changes.
+//! The sound output. One thread calculates the sound a little ahead, and the device takes it from there, so that a moment of much
+//! work is not heard. Another keeps a stream open on the default device, and opens it again when the device changes.
 
-use crate::player::{Command, Done, Meter, Player, Sound};
+use crate::pipes::Plan;
+use crate::player::{Command, Done, Meter, Player, Sound, BLOCK};
 use crate::tones::Table;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, StreamConfig};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const BUFFERS: [u32; 5] = [256, 512, 1024, 2048, 4096];
+/// How many frames are calculated ahead. A key is heard that much later, so the program goes no further than this by itself.
+const BUFFERS: [u32; 3] = [256, 512, 1024];
+/// The load from which pipes are left out.
+const CROWDED: f32 = 0.85;
 
 /// Decides when the buffer is too short: after two dropouts within a minute. Those of the first seconds do not count.
 struct Watch {
@@ -37,6 +42,7 @@ pub struct Engine {
     garbage: rtrb::Consumer<Done>,
     pub sounds: HashMap<String, Arc<Sound>>,
     pub tables: HashMap<u64, Arc<Table>>,
+    pub plans: HashMap<u64, Arc<Plan>>,
 }
 
 impl Engine {
@@ -70,9 +76,12 @@ pub struct Audio {
     pub dropouts: AtomicU32,
     /// Frames in one buffer, as the device asks for them.
     pub buffer: AtomicU32,
-    /// The largest part of a buffer's time that was needed to calculate it, in thousandths.
+    /// The part of the time that the calculation needs, in thousandths: the most in a tenth of a second.
     pub load: AtomicU32,
-    player: Mutex<Player>,
+    ready: Mutex<rtrb::Consumer<[f32; 2]>>,
+    /// Something sounds, so that a gap would be heard.
+    sounding: AtomicBool,
+    worker: std::thread::Thread,
     /// The buffer asked for, in frames.
     pub asked: AtomicU32,
     /// When the last recording arrived. Loading keeps the computer busy, so its dropouts do not count.
@@ -88,10 +97,20 @@ impl Audio {
         let (done, garbage) = rtrb::RingBuffer::new(32768);
         let meter = Arc::new(Meter::default());
         let (reopen, wait) = mpsc::channel();
+        let (ahead, ready) = rtrb::RingBuffer::new(16384);
+        let player = Player::new(rate as f32, receive, done, meter.clone());
+        let (give, take) = mpsc::channel::<Arc<Audio>>();
+        let worker = std::thread::spawn(move || {
+            if let Ok(audio) = take.recv() {
+                audio.work(player, ahead);
+            }
+        });
         let audio = Arc::new(Audio {
             rate,
-            engine: Mutex::new(Engine { commands, garbage, sounds: HashMap::new(), tables: HashMap::new() }),
-            player: Mutex::new(Player::new(rate as f32, receive, done, meter.clone())),
+            engine: Mutex::new(Engine { commands, garbage, sounds: HashMap::new(), tables: HashMap::new(), plans: HashMap::new() }),
+            ready: Mutex::new(ready),
+            sounding: AtomicBool::new(false),
+            worker: worker.thread().clone(),
             meter,
             info: Mutex::default(),
             dropouts: AtomicU32::new(0),
@@ -101,6 +120,7 @@ impl Audio {
             loaded: Mutex::new(None),
             reopen,
         });
+        let _ = give.send(audio.clone());
         let run = audio.clone();
         let (mut watch, mut frames) = (Watch { opened: Instant::now(), seen: 0, times: vec![] }, 0);
         std::thread::spawn(move || loop {
@@ -135,17 +155,54 @@ impl Audio {
     }
 
     pub fn set_buffer(&self, frames: u32) {
-        let frames = *BUFFERS.iter().find(|b| **b >= frames).unwrap_or(&BUFFERS[4]);
+        let frames = *BUFFERS.iter().find(|b| **b >= frames).unwrap_or(&BUFFERS[2]);
         if self.asked.swap(frames, Relaxed) != frames {
             let _ = self.reopen.send(());
         }
+    }
+
+    /// Keeps the sound calculated ahead, by as much as was asked for.
+    fn work(&self, mut player: Player, mut ahead: rtrb::Producer<[f32; 2]>) {
+        urgent(self.rate);
+        let size = ahead.buffer().capacity();
+        let (mut spent, mut made) = (Duration::ZERO, 0);
+        loop {
+            // At least as much as the device takes at a time.
+            let goal = self.asked.load(Relaxed).max(self.buffer.load(Relaxed) + BLOCK as u32) as usize;
+            if size - ahead.slots() >= goal.min(size - BLOCK) {
+                std::thread::park_timeout(Duration::from_millis(20));
+                continue;
+            }
+            let began = Instant::now();
+            let block = player.block();
+            if let Ok(chunk) = ahead.write_chunk_uninit(BLOCK) {
+                chunk.fill_from_iter(block.iter().copied());
+            }
+            self.sounding.store(player.sounding(), Relaxed);
+            spent += began.elapsed();
+            made += BLOCK;
+            if made >= self.rate as usize / 10 {
+                let share = spent.as_secs_f32() * self.rate as f32 / made as f32;
+                self.load.fetch_max((share * 1000.) as u32, Relaxed);
+                // When there is more to play than the computer can manage, the echoes of released pipes end sooner.
+                if share > CROWDED {
+                    player.thin_out();
+                }
+                (spent, made) = (Duration::ZERO, 0);
+            }
+        }
+    }
+
+    /// How much the device takes at a time. Taking the sound is little work, so this can be short.
+    fn piece(&self) -> u32 {
+        (self.asked.load(Relaxed) / 2).clamp(if cfg!(target_os = "macos") { 128 } else { 256 }, 512)
     }
 
     fn open(self: &Arc<Self>) -> Result<cpal::Stream, cpal::Error> {
         let device = cpal::default_host().default_output_device().ok_or(ErrorKind::DeviceNotAvailable)?;
         let default = device.default_output_config()?;
         let (channels, rate) = (default.channels(), default.sample_rate());
-        let frames = self.asked.load(Relaxed);
+        let frames = self.piece();
         {
             let mut info = self.info.lock().unwrap();
             info.device = device.description().map(|d| d.name().to_string()).unwrap_or_default();
@@ -158,18 +215,24 @@ impl Audio {
             device.build_output_stream::<f32, _, _>(
                 StreamConfig { channels, sample_rate: rate, buffer_size: size },
                 move |out: &mut [f32], _| {
-                    let began = Instant::now();
                     let n = channels as usize;
-                    let Ok(mut player) = me.player.try_lock() else { return out.fill(0.) };
+                    let Ok(mut ready) = me.ready.try_lock() else { return out.fill(0.) };
+                    let mut missing = false;
+                    let mut next = || {
+                        ready.pop().unwrap_or_else(|_| {
+                            missing = true;
+                            [0.; 2]
+                        })
+                    };
                     for frame in out.chunks_exact_mut(n) {
                         let [l, r] = if step == 1. {
-                            player.next()
+                            next()
                         } else {
                             // The device runs at another rate than the recordings were prepared for.
                             at += step;
                             while at >= 1. {
                                 at -= 1.;
-                                past = [past[1], past[2], past[3], player.next()];
+                                past = [past[1], past[2], past[3], next()];
                             }
                             between(&past, at as f32)
                         };
@@ -181,10 +244,11 @@ impl Audio {
                             frame[1] = r;
                         }
                     }
-                    let frames = (out.len() / n).max(1);
-                    me.buffer.store(frames as u32, Relaxed);
-                    let share = began.elapsed().as_secs_f32() * rate as f32 / frames as f32;
-                    me.load.fetch_max((share * 1000.) as u32, Relaxed);
+                    if missing && me.sounding.load(Relaxed) {
+                        me.dropouts.fetch_add(1, Relaxed);
+                    }
+                    me.buffer.store(((out.len() / n) as f64 * step).ceil() as u32, Relaxed);
+                    me.worker.unpark();
                 },
                 move |e| match e.kind() {
                     ErrorKind::Xrun => {
@@ -204,6 +268,25 @@ impl Audio {
         Ok(stream)
     }
 }
+
+/// The sound comes before everything else that the computer does.
+#[cfg(target_os = "macos")]
+fn urgent(rate: u32) {
+    // In the units of the clock of the Mac: a piece of work about every 128 frames, which may take most of that time.
+    unsafe {
+        let mut base = libc::mach_timebase_info { numer: 0, denom: 0 };
+        libc::mach_timebase_info(&mut base);
+        let period = 128e9 / rate as f64 * base.denom as f64 / base.numer.max(1) as f64;
+        let mut policy = libc::thread_time_constraint_policy { period: period as u32, computation: (period * 0.75) as u32, constraint: (period * 0.95) as u32, preemptible: 1 };
+        let count = (size_of_val(&policy) / size_of::<libc::integer_t>()) as libc::mach_msg_type_number_t;
+        let result = libc::thread_policy_set(libc::pthread_mach_thread_np(libc::pthread_self()), libc::THREAD_TIME_CONSTRAINT_POLICY as libc::thread_policy_flavor_t, (&raw mut policy).cast(), count);
+        if result != 0 {
+            eprintln!("The sound runs without priority ({result}).");
+        }
+    }
+}
+#[cfg(not(target_os = "macos"))]
+fn urgent(_rate: u32) {}
 
 /// A smooth curve through four frames, at a point between the middle two.
 fn between(p: &[[f32; 2]; 4], x: f32) -> [f32; 2] {
