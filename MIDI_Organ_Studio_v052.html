@@ -15,7 +15,7 @@
 #visualStops .stopFamilies .stopTile{width:100%}
 #goStops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 #goStops .stopGroup{border:1px solid #dbe3e6;border-radius:8px;padding:10px}
-</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 33</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
+</style><nav id="studioNav"><strong>MIDI Organ Studio <small>v0.52 build 41</small></strong><button data-mode="hardware">Physical organ</button><button data-mode="virtual">Virtual organ</button><button data-mode="player">MIDI</button><button data-mode="edit">Sound editor</button><button data-mode="utilities">Utilities</button><span class="navGap"></span><button id="midiPill">Connect MIDI</button><button id="globalPanic">All notes off</button></nav><div id="studioStatus" role="status" style="padding:8px 16px"></div><section id="virtualPanel" class="playPanel"><h2>Mode 2 · Virtual organ</h2><section id="goPanel" style="margin:12px 0">
 <h3>Sampled organs · GrandOrgue</h3>
 <p>Select the complete extracted organ folder, including its .organ definition and WAV or FLAC files. If the folder contains several versions of the organ, the one with the most stops opens. If the browser asks whether to upload the files, press Upload. They stay on this computer.</p>
 <input id="goFolder" type="file" webkitdirectory multiple hidden>
@@ -209,6 +209,8 @@ function speechDefaults(path,version='pipe'){let f=family(path),n=fileName(path)
 // Settings for playing, kept in this browser.
 function playSetting(id){try{return JSON.parse(localStorage.getItem('organ-play-settings-v1'))?.[id];}catch(e){return undefined;}}
 function keepPlaySetting(id,value){try{localStorage.setItem('organ-play-settings-v1',JSON.stringify({...JSON.parse(localStorage.getItem('organ-play-settings-v1')),[id]:value}));}catch(e){}}
+// In the application (folder app) the recordings and the Eminent voices are played by its own program, and the page only tells it the settings.
+const organNative=window.organNative||null;
 let ctx,master,limiter,analyser,dry,wet,normalPath,dcsPath,voices=new Map(),demoTimers=[];
 function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function impulse(c){let rate=c.sampleRate,len=Math.floor(rate*1.65),b=c.createBuffer(2,len,rate);for(let ch=0;ch<2;ch++){let r=seeded(1531+ch*1729),d=b.getChannelData(ch),sm=0;for(let i=Math.floor(rate*.023);i<len;i++){let t=i/rate;sm=.63*sm+.37*(r()*2-1);d[i]=sm*Math.exp(-4.6*t)*.13;}for(let [delay,level] of [[.027,.35],[.041,.25],[.059,.20],[.083,.15],[.119,.10]])d[Math.round(rate*(delay+ch*.004))]+=level;}return b;}
@@ -229,6 +231,15 @@ function updateRoom(){if(liveRoute)applyCabinet(liveRoute,options());if(wet&&ctx
 const SOUND_BUFFERS=[256,512,1024,2048,4096],SOUND_BUFFER_KEY='organ-sound-buffer-v2',firstBuffer=()=>playSetting('soundBuffer')==='safe'?3:0;
 let soundBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(SOUND_BUFFER_KEY));if(v?.from===firstBuffer()&&SOUND_BUFFERS[v.level])return v.level;}catch(e){}return firstBuffer();})();
 function setSoundBuffer(level){soundBuffer=level;try{localStorage.setItem(SOUND_BUFFER_KEY,JSON.stringify({from:firstBuffer(),level}));}catch(e){}}
+// The application plays all voices but those of the pipe lab.
+const pagePlays=()=>!goActive&&$('virtualSource')?.value!=='ae'&&$('sampleEngine').value==='lab';
+// The application lengthens its own buffer, in frames. The page remembers it.
+const NATIVE_BUFFER_KEY='organ-native-buffer-v2',nativeFirst=()=>playSetting('soundBuffer')==='safe'?1024:256;
+let nativeBuffer=(()=>{try{let v=JSON.parse(localStorage.getItem(NATIVE_BUFFER_KEY));if(v?.from===nativeFirst())return v.frames;}catch(e){}return nativeFirst();})();
+let nativeLoad=0; // The most that the player needed.
+let nativeBufferSet=0; // Its next reports can still be from before.
+function setNativeBuffer(frames){nativeBuffer=frames;nativeBufferSet=performance.now();try{localStorage.setItem(NATIVE_BUFFER_KEY,JSON.stringify({from:nativeFirst(),frames}));}catch(e){}}
+organNative?.post({type:'buffer',frames:nativeBuffer});
 // A browser takes the length in seconds, so the sampling rate of the output has to be known. If it is not as assumed, open it again.
 let outputRate=48000;
 function openSound(least=0,rate){
@@ -451,6 +462,11 @@ function pageSoundEngine(name,source,outputs,context){
 function initDcsTables(){
  if(dcsTableStarting||dcsTableFailed||!ctx)return;
  dcsTableStarting=true;
+ if(organNative){ // The application plays them.
+  [1,2,4].forEach((ch,out)=>{dcsTableNodes[ch]={port:{postMessage:m=>organNative.tone(out,m)}};});
+  organNative.echo(impulse(new OfflineAudioContext(2,1,organNative.rate)));goNativeMix();
+  $('voStatus').textContent='Eminent table engine ready';if(voEnabled)voReconcile();return;
+ }
  return dcsTablesReady=Promise.all([1,2,4].map(async ch=>[ch,await startSoundEngine('eminent-dcs-table',DCS_PROCESSOR_SOURCE)])).then(list=>{
   for(let [ch,node] of list){node.connect(voDiv[ch]);dcsTableNodes[ch]=node;}
   $('voStatus').textContent='Eminent table engine ready';
@@ -620,7 +636,16 @@ function stopAll(){demoTimers.forEach(clearTimeout);demoTimers=[];for(let id of 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];let wcount=36,white=0;for(let n=36;n<=96;n++){let black=[1,3,6,8,10].includes(n%12),b=document.createElement('button');b.id='key'+n;b.className='key '+(black?'black':'white');let name=names[n%12]+(Math.floor(n/12)-1);b.title=name+' · MIDI '+n;b.setAttribute('aria-label',name);b.style.width=(black?.61:1)*100/wcount+'%';b.style.left=(white-(black?.305:0))*100/wcount+'%';if(!black){if(n%12===0)b.textContent=name;white++;}b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);noteOn(n,'ptr'+e.pointerId);};b.onpointerup=e=>noteOff('ptr'+e.pointerId);b.onpointercancel=b.onpointerup;b.onlostpointercapture=b.onpointerup;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOn(n,'button'+n);}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();noteOff('button'+n);}};$('keyboard').append(b);}
 const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k'];window.addEventListener('keydown',e=>{if(studioMode!=='edit'||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;let i=keys.indexOf(e.key.toLowerCase());if(i>=0){e.preventDefault();if(!e.repeat)noteOn(octave+i,'pc'+e.code);}});window.addEventListener('keyup',e=>noteOff('pc'+e.code));window.addEventListener('blur',stopAll);function oct(d){octave=Math.max(36,Math.min(84,octave+d));$('octLabel').textContent='C'+(Math.floor(octave/12)-1);}$('octDown').onclick=()=>oct(-12);$('octUp').onclick=()=>oct(12);
 $('demo').onclick=()=>{stopAll();audio();let melody=[[60,0,290],[62,310,290],[64,620,290],[65,930,290],[67,1240,430],[64,1700,300],[62,2020,280],[60,2320,700],[48,3200,1100],[55,3200,1100],[60,3200,1100],[64,3200,1100]];melody.forEach(([n,start,len],i)=>{demoTimers.push(setTimeout(()=>noteOn(n,'demo'+i),start),setTimeout(()=>noteOff('demo'+i),start+len));});};
-let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(!voEnabled)window.noteSwitch?.(bytes);let live=liveOrgan();if(live==='physical'){handleHardwareRx(bytes);if(voEnabled)window.virtualStopRx?.(bytes);return;}if(live==='virtual'&&(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)))return;playIncoming(bytes);}
+let midi,port,logs=[],startTime=performance.now(),sysex=false;function onMidi(e){let bytes=Array.from(e.data);recordMidi('in',port,bytes);window.organHeard?.(bytes);trackIncomingKeyboard(bytes);if(followStops(bytes))return;playIncoming(bytes);}
+// A stop switch of the organ always moves the stop on the Physical organ screen. It moves virtual stops only if the two are coupled.
+// Returns true if the message needs nothing more.
+function followStops(bytes){
+ let coupled=window.stopsCoupled,live=liveOrgan(),used=!learningStop&&window.showOrganStop?.(bytes);
+ if(!learningStop&&window.organButtonRx?.(bytes))return true;
+ if(coupled&&!voEnabled)window.noteSwitch?.(bytes);
+ if(live==='physical'){handleHardwareRx(bytes);if(coupled&&voEnabled)window.virtualStopRx?.(bytes);return true;}
+ return coupled?live==='virtual'&&!!(window.generalCancelRx?.(bytes)||window.virtualStopRx?.(bytes)):!!used;
+}
 // A note or controller from the organ, for the virtual organ or the sound editor.
 function playIncoming(bytes){if(voMidi(bytes)){if((bytes[0]&0xf0)===0xb0)paintStops();return;}if(studioMode!=='edit'||!$('midiPlay').checked)return;let cmd=bytes[0]&0xf0,ch=(bytes[0]&15)+1,selected=+$('midiChannel').value;if(selected&&ch!==selected)return;if(cmd===0x90&&bytes[2])noteOn(bytes[1],`m${ch}:${bytes[1]}`);else if(cmd===0x80||cmd===0x90)noteOff(`m${ch}:${bytes[1]}`);else if(cmd===0xb0&&[120,123].includes(bytes[1]))for(let id of [...voices.keys()])if(id.startsWith('m'+ch+':'))noteOff(id);}
 // ---- MIDI sniffer: records what arrives on every input and what the app sends, and shows it under Utilities.
@@ -921,6 +946,7 @@ function monitorMidi(){
    It keeps an answer only if "Remember" is ticked, separately for standard MIDI and SysEx and for each address. */
 const isFirefox=/Firefox\//.test(navigator.userAgent);
 async function midiPermission(sysex){
+ if(window.organNative)return 'granted'; // The application asks nobody.
  try{return (await navigator.permissions.query({name:'midi',sysex})).state;}catch(e){return '';}
 }
 function midiHelp(title,steps=[],retry=true,details=''){
@@ -1103,10 +1129,11 @@ function ermBalanceApply(){
  $('ermBalancePanel').hidden=!enabled;
  for(let ch of Object.keys(ermTrimNodes).map(Number)){
   let nodes=ermTrimNodes[ch];if(!nodes)continue;
-  nodes.g.gain.setTargetAtTime((enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch)),ctx.currentTime,.025);
+  nodes.goal=(enabled?10**((vals[ch]||0)/20):1)*(sampleMode()?1:Balance.gain(ch));nodes.g.gain.setTargetAtTime(nodes.goal,ctx.currentTime,.025);
   if(nodes.eq)nodes.eq.gain.setTargetAtTime(enabled?+$('ermLowDb').value:0,ctx.currentTime,.025);
  }
  for(let [ch,g] of goDivisions)g.gain.setTargetAtTime(Balance.gain(ch),goCtx.currentTime,.025);
+ goNativeMix();
 }
 for(let id of ['ermSwellDb','ermPedalDb','ermLowDb'])$(id).oninput=ermBalanceApply;
 $('ermBalanceReset').onclick=()=>{$('ermSwellDb').value=-2;$('ermPedalDb').value=12;$('ermLowDb').value=0;ermBalanceApply();};
@@ -1155,11 +1182,26 @@ function goAudio(rate){
  toneFilters().connect(goOutput).connect(goMeter).connect(goRoom).connect(goLimiter).connect(guard).connect(goCtx.destination);
  return goCtx;
 }
+// The settings of the sampled organ for the application, as goAudio and its divisions have them for a browser.
+let goNativeSent='';
+function goNativeMix(){
+ if(!organNative)return;
+ let db=v=>10**(v/20),on=goActive?(goOrgan?.couplers||[]).filter(c=>c.tremulant&&c.on):[],[low,high]=goTone(),divisions=[];
+ for(let [ch,i] of goOutputs){let t=on.find(c=>c.from===ch);divisions[i]??={gain:Balance.gain(ch),depth:t?t.depth/200:0,hz:(t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ};}
+ let opt=options(),depth=opt.dcs?opt.cabDepth||0:0,k=cabinetCoeffs(organNative.rate,depth,opt.cabCorner||1500);
+ let shake=!goActive&&voEnabled,tones={gain:[1,2,4].map(ch=>ermTrimNodes[ch]?.goal??1),depth:[shake&&voState(75)?.15:0,shake&&voState(60)?.15:0,0],hz:tremulantHz,
+  volume:voLevel()*settings.volume/100,low:goActive||sampleMode()?0:+$('ermLowDb').value,cabinet:depth>0?[...k.ff,k.fb[1]]:[1,0,0],room:$('voRoom').value/100*.8};
+ let mix={type:'mix',volume:voLevel(),trim:db(Number($('goTrimDb').value)),low,high,divisions,tones},text=JSON.stringify(mix);
+ if(text!==goNativeSent){goNativeSent=text;organNative.post(mix);}
+}
+// Recordings are decoded at the rate at which they will be played.
+let goNativeDecoder=null;
+const goDecoder=()=>organNative?goNativeDecoder||=new OfflineAudioContext(2,1,organNative.rate):goAudio();
 function goDivision(ch){
  if(!goDivisions.has(ch)){let g=goCtx.createGain();g.gain.value=Balance.gain(ch);g.connect(goBus);goDivisions.set(ch,g);}
  return goDivisions.get(ch);
 }
-function setVolume(time){for(let bus of [voBus,goBus])bus?.gain.setTargetAtTime(voLevel(),bus.context.currentTime,time);}
+function setVolume(time){for(let bus of [voBus,goBus])bus?.gain.setTargetAtTime(voLevel(),bus.context.currentTime,time);goNativeMix();}
 // Room for the loudest chord so far. Without it the limiter would push down everything that sounds at each full chord and let it
 // come back afterwards, which is heard as an interruption. The level goes down once and stays, until the volume is changed.
 let goRoomDb=0;
@@ -1167,7 +1209,7 @@ function goMakeRoom(peak){
  let need=Math.min(40,20*Math.log10(Math.max(peak,1e-6))+4);if(need<=goRoomDb+.1)return;
  goRoomDb=need;goRoom.gain.setTargetAtTime(10**(-goRoomDb/20),goCtx.currentTime,.03);
 }
-function goResetRoom(){goRoomDb=0;goRoom?.gain.setTargetAtTime(1,goCtx.currentTime,.05);}
+function goResetRoom(){organNative?.post({type:'room'});goRoomDb=0;goRoom?.gain.setTargetAtTime(1,goCtx.currentTime,.05);}
 // Counts the dropouts of an audio output. Chrome reports them. Elsewhere the clock of the sound falls behind the clock of the
 // computer by each one. The times are kept, to see whether they come often.
 function soundWatch(context){
@@ -1195,7 +1237,7 @@ function watchSound(now=performance.now()){
  if(renewing)return;
  ctxWatch?.look(now);if(goActive)goWatch?.look(now);
  if(goActive&&goOrgan?.stops.some(st=>st.loading)){if(goWatch)goWatch.times=[];if(ctxWatch)ctxWatch.times=[];return;} // Loading keeps the computer busy for a moment.
- let used=goActive?goWatch:ctxWatch;
+ let used=organNative&&!pagePlays()?null:goActive?goWatch:ctxWatch;
  if(!used?.often(now)||soundBuffer>=SOUND_BUFFERS.length-1||window.clockRunning?.())return;
  // The buffer of the sampled organs starts at the third length.
  let level=soundBuffer+1;while(goActive&&level<SOUND_BUFFERS.length-1&&SOUND_BUFFERS[level]<=1024)level++;
@@ -1257,8 +1299,9 @@ function toneFilters(){
  toneIn=goCtx.createBiquadFilter();toneIn.type='lowshelf';toneIn.frequency.value=250;toneOut=goCtx.createBiquadFilter();toneOut.type='highshelf';toneOut.frequency.value=2200;
  goBus.connect(toneIn).connect(toneOut);setTone();return toneOut;
 }
+const goTone=()=>({ro:[1.5,-6],barok:[-1,4]})[window.intonation?.now()]||[0,0];
 function setTone(){
- if(!toneIn)return;let [low,high]=({ro:[1.5,-6],barok:[-1,4]})[window.intonation?.now()]||[0,0];
+ goNativeMix();if(!toneIn)return;let [low,high]=goTone();
  toneIn.gain.setTargetAtTime(low,goCtx.currentTime,.03);toneOut.gain.setTargetAtTime(high,goCtx.currentTime,.03);
 }
 function goRoute(){
@@ -1266,22 +1309,33 @@ function goRoute(){
  if(!voBus||!ctx)return;
  voBus.disconnect();
  if(!goActive){voBus.connect(master);goCtx?.suspend().catch(()=>{});return;}
+ if(organNative){organNative.post({type:'opened'});return;}
  goAudio().resume().catch(()=>{});goResetRoom();goDropoutStart=goWatch.count;
 }
+function goShowLevel(peak,room,text){
+ if($('goLatency').textContent!==text)$('goLatency').textContent=text;
+ $('goLevel').textContent='Sample peak · '+(peak>0.00001?(20*Math.log10(peak)).toFixed(1)+' dB':'no signal')+(room>.5?' · level lowered by '+room.toFixed(1)+' dB to leave room for full chords':'');
+}
 function goUpdateLevel(){
+ goNativeMix(); // Follows every control, and sends only what has changed.
+ if(organNative?.status?.asked>nativeBuffer&&performance.now()-nativeBufferSet>500)setNativeBuffer(organNative.status.asked);
+ nativeLoad=Math.max(nativeLoad,organNative?.status?.load||0);
+ if(goActive&&organNative){
+  let s=organNative.status;if(!s)return;
+  goShowLevel(s.peak,s.room,s.error?'No sound output: '+s.error:s.device+' · sound buffer '+(s.buffer*1000).toFixed(1)+' ms · '+s.voices+' pipes · dropouts since this organ was opened: '+s.dropouts);return;
+ }
  if(!goActive||!goMeter)return;
  let ms=v=>Number.isFinite(v)?(v*1000).toFixed(1)+' ms':'unavailable';
  let latency='Sound buffer '+ms(goCtx.baseLatency)+' · output '+ms(goCtx.outputLatency)+' · dropouts since this organ was opened: '+(goWatch.count-goDropoutStart);
- if($('goLatency').textContent!==latency)$('goLatency').textContent=latency;
  goMeter.getFloatTimeDomainData(goMeterData);
  let peak=0;for(let v of goMeterData)peak=Math.max(peak,Math.abs(v));
- goMakeRoom(peak);
- $('goLevel').textContent='Sample peak · '+(peak>0.00001?(20*Math.log10(peak)).toFixed(1)+' dB':'no signal')+(goRoomDb>.5?' · level lowered by '+goRoomDb.toFixed(1)+' dB to leave room for full chords':'');
+ goMakeRoom(peak);goShowLevel(peak,goRoomDb,latency);
 }
 $('goTrimDb').oninput=()=>{
  let db=Number($('goTrimDb').value);
  $('goTrimText').textContent=(db>0?'+':'')+db+' dB';
- if(goOutput){goOutput.gain.setTargetAtTime(10**(db/20),goCtx.currentTime,.025);goResetRoom();}
+ if(goOutput){goOutput.gain.setTargetAtTime(10**(db/20),goCtx.currentTime,.025);}
+ goResetRoom();goNativeMix();
 };
 
 let goFlacLoops=new Map(),goFlacReleases=new Map();
@@ -1452,10 +1506,11 @@ function makeSampleSound({channels,rate,loop,mark,tail,cents,smooth,hz}){
 let goEngine=null,goEngineStarting=null;
 const goOutputs=new Map(),GO_OUTPUTS=8; // Each division has its own output, for its balance and tremulant.
 function goStartEngine(){
+ if(organNative)return goEngineStarting||=Promise.resolve(goEngine={port:{postMessage:m=>organNative.post(m)}});
  return goEngineStarting||=startSoundEngine('sample-organ','('+sampleOrganProcessor+')();',GO_OUTPUTS,goAudio()).then(node=>goEngine=node);
 }
 function goOutputOf(ch){
- if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(goDivision(ch),i);}
+ if(!goOutputs.has(ch)){let i=Math.min(goOutputs.size,GO_OUTPUTS-1);goOutputs.set(ch,i);if(organNative)goNativeMix();else if(goOutputs.size<=GO_OUTPUTS)goEngine.connect(goDivision(ch),i);}
  return goOutputs.get(ch);
 }
 function goSilence(){goHeld.clear();goPlaying.clear();goEngine?.port.postMessage({type:'silence'});}
@@ -1723,7 +1778,7 @@ async function goDecode(path){
  let head=goFlacHead(raw)||raw,loop=goLoopInfo(head)||goFlacLoops.get(actual)||null;
  let mark=goReleaseMark(head,loop?.end||0)??goFlacReleases.get(actual)??null;
  if(mark<(loop?.end||0))mark=null;
- let buffer=await goAudio().decodeAudioData(raw);
+ let buffer=await goDecoder().decodeAudioData(raw);
  if(mark!==null&&mark>buffer.duration-.05)mark=null;
  if(loop&&(loop.end>buffer.duration||loop.start>=loop.end))loop=null;
  return {buffer,loop,mark};
@@ -1742,7 +1797,7 @@ function goLoadSound(key,{ref,pipe,hz}){
    let sound=await sampleWork('sound',{channels:data(d.buffer),rate:d.buffer.sampleRate,loop:d.loop,mark:pipe.ownRelease?d.mark:null,
     tail:tail?{channels:data(tail.buffer),from:tail.mark||0}:null,cents:goCents(ref,pipe),smooth:$('goSmooth').checked,hz});
    if(epoch!==goEpoch||goSounds.get(key)!==entry)return;
-   entry.bytes=sound.data.byteLength;goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
+   entry.bytes=sound.data.byteLength;await goEngine.port.postMessage({type:'sound',key,sound},[sound.data.buffer]);
   })();
   goSounds.set(key,entry);
   entry.promise.catch(()=>{if(goSounds.get(key)===entry)goSounds.delete(key);});
@@ -2000,7 +2055,7 @@ function goFreeMemory(){
 function goTremulants(){
  let set=(a,t,depth)=>{let now=a.context.currentTime;a.rate.setTargetAtTime((t?1000/t.period:TREMULANT_HZ)*tremulantHz/TREMULANT_HZ,now,.05);a.gain.setTargetAtTime(depth,now,.15);};
  for(let ch of Object.keys(voLfo).map(Number))set(voLfo[ch],null,!goActive&&voEnabled&&voState(ch===1?75:ch===2?60:-1)?.15:0);
- if(!goCtx)return;
+ goNativeMix();if(!goCtx)return;
  let on=goActive?(goOrgan.couplers||[]).filter(c=>c.tremulant&&c.on):[];for(let t of on)if(!goLfo.has(t.from))goLfo.set(t.from,makeTremulant(goDivision(t.from)));
  for(let [ch,a] of goLfo){let t=on.find(c=>c.from===ch);set(a,t,t?t.depth/200:0);}
 }
@@ -2013,7 +2068,7 @@ $('goSmooth').onchange=()=>{
 
 let goPending=null;
 function goReturn(){
- goSilence();goActive=false;goTremulants();goRoute();$('visualStops').hidden=false;$('goBack').hidden=true;
+ goSilence();goActive=false;goTremulants();goRoute();$('goBack').hidden=true;
  $('goStops').replaceChildren();$('goClear').hidden=true;paintStops();voReconcile();
 }
 // Preserve source order within each tonal family for ties and unknown pitches.
@@ -2148,7 +2203,7 @@ $('goUse').onclick=async()=>{
   let organ=await goDefinition(file);await goLoadImages(organ);
   if(goActive)goReturn();
   goBuilt=organ;goFile=file;goOrgan=window.fitSampled?.(organ)??organ;goActive=true;goSilence();voReset();voEnabled=true;goRoute();
-  $('visualStops').hidden=true;$('goBack').hidden=false;$('goClear').hidden=false;
+  $('goBack').hidden=false;$('goClear').hidden=false;
   goDraw();goBalance();window.initGoMapping?.(file);$('goStatus').textContent=organ.name+' · '+organ.stops.length+' stops. Select a stop to load its samples.';window.showOrganView?.('console');
  }catch(e){$('goStatus').textContent=e.message;}
 };
@@ -2164,7 +2219,7 @@ function voVoice(st,n,base){
  if(st.ch===4&&st.pedalRows>8)v=Math.max(1,Math.min(15,Math.floor((n-36)/2)+1));
  return {a,v,opt:{...base,dcs:true,legacy:false,limitMapping:st.ch===4?'pedal8':'manual'}};
 }
-function voReconcile(){if(!voEnabled||renewing)return;let bass=voState(40)?autoBassKey(voHeld):null,target=new Set(voHeld);if(bass)target.add(bass);for(let k of [...target]){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=256)continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);voReport();}
+function voReconcile(){if(!voEnabled||renewing)return;let bass=voState(40)?autoBassKey(voHeld):null,target=new Set(voHeld);if(bass)target.add(bass);for(let k of [...target]){let [ch,n]=k.split(':').map(Number);if(ch===2&&voState(59))target.add('1:'+n);if(ch===4){if(voState(38)){target.add('2:'+n);if(voState(59))target.add('1:'+n);}if(voState(39))target.add('1:'+n);}}let want=new Map(),base=null;if($('sampleEngine').value==='erm')for(let st of voStops)if(st.on)warmDcsTables(st);for(let k of target){let [ch,n]=k.split(':').map(Number);for(let st of voStops)if(st.ch===ch&&st.on&&(sampleMode()?sampleRanks.has(st.cc):st.entry))want.set(st.cc+':'+n,[st,n]);}for(let id of [...voSound.keys()])if(!want.has(id))voRelease(id);for(let [id,[st,n]] of want){if(voSound.has(id)||voSound.size>=(organNative?1024:256))continue;try{if($('sampleEngine').value==='lab'){if(!window.pipeLabReady?.())continue;voSound.set(id,window.pipeLabVoice(st,n,id));continue;}if(sampleMode()){voSound.set(id,sampleVoice(st,n));continue;}base??=options();let {a,v,opt}=voVoice(st,n,base);opt.strikeEvent=++strikeCounter;opt.performanceAttack=+$('pipeAttack').value;voSound.set(id,dcsTableNodes[st.ch]?tableVoice(st,a,n,v,opt):stereoFallbackVoice(st,a,n,v,opt));}catch(e){status('Virtual organ: '+e.message,true);$('studioStatus').textContent='Virtual organ: '+e.message;}}for(let ch of [1,2])voLfo[ch].gain.setTargetAtTime(voState(ch===1?75:60)?.15:0,ctx.currentTime,.03);goNativeMix();voReport();}
 function voSet(st,on){st.on=on;st.check.checked=on;voReconcile();}
 // Listing the whole library in every stop is slow, so the lists are filled when the assignment panel is open.
 function voSelect(st,full=$('voStops').parentElement.open){let sel=st.select;sel.replaceChildren();if(!st.entry)sel.append(new Option('Unassigned',''));for(let x of full?library:library.filter(x=>x===st.entry)){let o=document.createElement('option');o.value=x.id;o.textContent=x.path;sel.append(o);}if(st.entry&&!library.includes(st.entry)){let o=document.createElement('option');o.value='custom';o.textContent=st.entry.path;sel.append(o);sel.value='custom';}else if(st.entry)sel.value=st.entry.id;if(document.body.dataset.studioMode==='virtual')nameTile(st);}
@@ -2299,12 +2354,13 @@ function sampleVoice(st,n){let rank=sampleRanks.get(st.cc),root=[...rank.keys()]
 for(let st of voStops.filter(s=>s.file))$('sampleStop').add(new Option(st.name+' · '+({1:'Swell',2:'Great',4:'Pedal'}[st.ch]),st.cc));
 $('sampleFiles').onchange=async()=>{try{voReset();voInit();let rank=new Map();for(let f of $('sampleFiles').files){let m=f.name.match(/^(\d{1,3})\.(?:wav|flac)$/i);if(!m||+m[1]>127)throw Error('Name WAV or FLAC files by MIDI note number');rank.set(+m[1],await ctx.decodeAudioData(await f.arrayBuffer()));}if(!rank.size)return;sampleRanks.set(+$('sampleStop').value,rank);$('sampleStatus').textContent=rank.size+' samples loaded for '+$('sampleStop').selectedOptions[0].text;}catch(e){$('sampleStatus').textContent=e.message;}};
 $('sampleEngine').onchange=()=>{voReset();ermBalanceApply();$('samplePanel').hidden=!sampleMode();paintStops();};
-// On the virtual organ a stop shows the voice it plays, with the name on the physical switch below it.
+// On the virtual organ a stop shows the voice it plays. If a switch of the organ moves it, the name of that switch stands below.
 function nameTile(st){
  let b=$('tile'+st.cc);if(!b||st.custom)return;
  let voice=studioMode==='virtual'&&$('virtualSource')?.value==='erm'&&st.entry?.path&&!/^Custom \//.test(st.entry.path)?OrganStops.voiceName(st.entry.path):'';
- if((b._voice||'')===voice)return;b._voice=voice;stopFace(b,voice||st.name);
- if(voice&&voice!==st.name){let own=document.createElement('span');own.className='stopOwn';own.textContent=st.name;b.append(' ',own);b.title=voice+', played by the switch '+st.name+' ('+st.entry.path+')';}
+ let key=voice+(window.stopsCoupled?'+':'');if((b._voice||'')===key)return;b._voice=key;b.title='';stopFace(b,voice||st.name);
+ if(voice&&voice!==st.name&&!window.stopsCoupled)b.title=voice+', in the place of '+st.name+' ('+st.entry.path+')';
+ else if(voice&&voice!==st.name){let own=document.createElement('span');own.className='stopOwn';own.textContent=st.name;b.append(' ',own);b.title=voice+', played by the switch '+st.name+' ('+st.entry.path+')';}
 }
 function paintStops(){for(let st of voStops){let b=$('tile'+st.cc);if(!b)continue;nameTile(st);let on=studioMode==='virtual'?st.on:$('hpS'+st.cc).checked;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}}
 // The stops of the pedal stand on the left and those of the Swell on the right.
@@ -2647,7 +2703,7 @@ window.addEventListener('blur',()=>{for(let id of [...liveKeys.keys()])liveOff(i
 (async()=>{
  try{
   requireMidi(); // Says at once when MIDI cannot work on this page.
-  if(!navigator.permissions)return;
+  if(!navigator.permissions&&!window.organNative)return;
   // Keep using the permission that was already given.
   let sysex=false;try{sysex=localStorage.getItem('organ-midi-sysex')==='1';}catch(e){}
   if([...learnedHardwareStops.values()].some(x=>x.on?.[0]===0xf0||x.off?.[0]===0xf0))sysex=true;
@@ -3871,6 +3927,22 @@ let armed=null,pending=new Map();
 function arm(state){armed={cc:+$('vLearnStop').value,state};$('vLearnStatus').textContent='Waiting for '+state.toUpperCase()+' from the selected physical stop.';}
 $('vLearnOn').onclick=()=>arm('on');$('vLearnOff').onclick=()=>arm('off');
 $('vLearnCancel').onclick=()=>{armed=null;pending.clear();$('vLearnStatus').textContent='Learning cancelled.';};
+// The virtual stops have a life of their own, so that they can complement the organ. Coupling them to its switches is a choice.
+const coupleKey='virtual-stop-coupling-v1';
+window.stopsCoupled=false;try{window.stopsCoupled=localStorage.getItem(coupleKey)==='on';}catch(e){}
+window.coupleStops=on=>{
+ window.stopsCoupled=on;try{localStorage.setItem(coupleKey,on?'on':'off');}catch(e){}
+ armed=null;gcArmed=false;waiting.clear();switches.clear();
+ if(on){for(let s of baseStops)if($('hpS'+s.cc).checked)switches.set(s.cc,true);window.applySwitches(true);}
+ paintStops();
+};
+// Shows a switch of the organ on the Physical organ screen, whichever screen is open. True if the message was about stops.
+window.showOrganStop=bytes=>{
+ let hit=stopOfMessage(bytes);
+ if(hit){$('hpS'+hit[0]).checked=hit[1];window.stopHeardAt=performance.now();}
+ else return bytes[0]===180&&![120,123].includes(bytes[1]);
+ paintStops();return true;
+};
 // Stops switched at the organ while another screen or organ was open are applied when the virtual organ is next used.
 const switches=new Map(),waiting=new Set();
 const switchOf=stopOfMessage;
@@ -3881,7 +3953,9 @@ try{let b=JSON.parse(localStorage.getItem('general-cancel-v1'));if(Array.isArray
 const hex=b=>b.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 function gcShow(text){$('gcStatus').textContent=text??(gcMessage?'Learned: '+hex(gcMessage)+'.':'');$('gcForget').hidden=!gcMessage;}
 function gcSave(b){gcMessage=b;gcArmed=false;try{b?localStorage.setItem('general-cancel-v1',JSON.stringify(b)):localStorage.removeItem('general-cancel-v1');}catch(e){}gcShow();}
-window.learnGeneralCancel=b=>gcSave(b);
+window.learnGeneralCancel=b=>gcSave(b);window.generalCancelMessage=()=>gcMessage;
+// After a button of the organ the switches stand as the Physical organ screen shows them.
+window.restartSwitches=()=>{waiting.clear();for(let s of baseStops)switches.set(s.cc,$('hpS'+s.cc).checked);};
 window.generalCancel=()=>{for(let cc of switches.keys())switches.set(cc,false);waiting.clear();$('consoleCancel').click();};
 window.generalCancelRx=bytes=>{
  let kind=bytes[0]&240,x=switchOf(bytes);
@@ -3900,7 +3974,8 @@ window.generalCancelRx=bytes=>{
 $('gcLearn').onclick=()=>{gcArmed=true;gcShow('Press General Cancel on your organ.');};
 $('gcForget').onclick=()=>gcSave(null);gcShow();
 window.applySwitches=(all=false)=>{
- if(!voEnabled)return;
+ if(!voEnabled||!window.stopsCoupled)return;
+ window.applyButtons?.();
  for(let [cc,on] of switches)if(waiting.has(cc)||all&&on)dispatchPhysical(cc,on);
  waiting.clear();
 };
@@ -3973,6 +4048,7 @@ function render(){
 }
 async function initAudio(){
  voInit();if(node)return;if(start)return start;
+ if(organNative){node={port:{postMessage:m=>organNative.pipes(m)}};return;}
  start=(async()=>{
   node=await startSoundEngine('ae-organ-pipes','('+AeImport.processor.toString()+')();');
   node.connect(voBus);
@@ -4022,7 +4098,7 @@ function makePlan(refs,stop,n,ch){
  let pipe=[ch,stop.name||'',refs.join()].join('|'),sources=refs.map(k=>models.get(k)).filter(Boolean);if(!sources.length)throw Error('Missing '+refs.join(', '));
  let within=(v,most,none)=>Number.isFinite(+(v??NaN))?Math.max(0,Math.min(most,+v)):none;
  let tone=({ro:{bright:-2.5,chiff:.4,onset:1.6},barok:{bright:2,chiff:1.6,onset:.8}})[window.intonation.now()]||{bright:0,chiff:1,onset:1};
- return AeImport.voice(sources,n,ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100*tone.chiff,
+ return AeImport.voice(sources,n,organNative?.rate||ctx.sampleRate,{gain:within(stop.gain,16,1),chiff:AeImport.puff(within(stop.chiff,4,.4))*$('aeChiff').value/100*tone.chiff,
   brightness:+$('aeBright').value+tone.bright,variation:$('aeVary').value/100,release:$('aeRelease').value/100,onset:$('aeOnset').value/100*tone.onset,pipe,kind:stopKind(stop,refs)});
 }
 // Calculates the voice of one key of a stop and moves it to the audio processor, where it stays. Returns its number and level.
@@ -4073,7 +4149,7 @@ function measureAeolus(){
 }
 function clear(){held.clear();sounding.clear();if(node)node.port.postMessage({type:'clear'});}
 window.aeClear=clear;
-window.aeRenew=async()=>{if(!node)return;preparing++;node=null;sounding.clear();ready.clear();await initAudio();applyTremulants();prepared=null;reconcile();};
+window.aeRenew=async()=>{if(!node||organNative)return;preparing++;node=null;sounding.clear();ready.clear();await initAudio();applyTremulants();prepared=null;reconcile();};
 window.aeDivisionInfo=()=>organ?organ.divisions.map((d,i)=>({name:d.name,ch:channels[i]})):[];
 window.aeRegistration={id:()=>organ?JSON.stringify(organ.divisions.map(d=>[d.name,(d.stops||[]).map(s=>s.name)])):'',
  get:()=>[...on,...[...links].map(k=>'link:'+k),...[...controls].map(k=>'control:'+k)],
@@ -4155,9 +4231,9 @@ function restoreMap(){
 let goMap=new Map(),goKey='';
 
 // ---- voices of a sampled or Aeolus organ on the stops of the physical organ, as with Eminent voices
-const viewKey='organ-view-v1';
-let ownView=true,fitted={organ:null,ae:null};
-try{ownView=localStorage.getItem(viewKey)!=='built';}catch(e){}
+const viewKey='organ-view-v2';
+let ownView=false,fitted={organ:null,ae:null};
+try{ownView=localStorage.getItem(viewKey)==='own';}catch(e){}
 function readChoices(key){try{return new Map(JSON.parse(localStorage.getItem(key))||[]);}catch(e){return new Map();}}
 function fit(kind,name,items){
  let key='voice-choices-v1:'+kind+':'+name+':'+items.length,auto=OrganStops.voicesFor(tablets,items),choices=readChoices(key),picks=new Map();
@@ -4210,7 +4286,7 @@ const voicePanel=el('section');voicePanel.id='organVoices';voicePanel.hidden=tru
 voicePanel.innerHTML='<h3>Voices for the stops of your organ</h3><p>Every stop of your physical organ gets the voice that fits best by kind, pitch and division. If a division has none, a voice of another one is borrowed. Change any of them here. It applies at once and is kept for this organ.</p><p><span id="voicesSummary" role="status"></span> <button id="voicesAuto">Match again</button></p><div id="organVoiceRows"></div>';
 function paintVoices(){
  let f=fitted[source.value],loaded=source.value==='organ'?goActive:source.value==='ae'?!!built:false,box=voicePanel.querySelector('#organVoiceRows');
- voicePanel.hidden=!(f&&loaded&&f.items.length);box.replaceChildren();if(voicePanel.hidden)return;
+ voicePanel.hidden=!(ownView&&f&&loaded&&f.items.length);box.replaceChildren();if(voicePanel.hidden)return;
  let divisionName=x=>x.division||divName[x.ch]||'MIDI '+x.ch,groups=[...new Map(f.items.map(x=>[divisionName(x),x.ch]))].map(([name,ch])=>[ch,name]).sort(leftToRight).map(x=>x[1]),columns=voiceColumns(box);
  for(let t of stopOrder(tablets)){
   let l=el('label',t.name),m=el('select'),p=f.picks.get(t.cc),score=p?.score||0,note=el('small',!p?'none':f.choices.has(t.cc)?'yours':OrganStops.word(score));
@@ -4542,6 +4618,7 @@ details>summary{padding:8px 0}
 #consoleBar h2{margin:0;font-size:19px}#consoleBar #voStatus{margin:0 0 0 auto;font-size:12px;color:var(--muted)}
 .viewTabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
 .viewTabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:9px 14px}.viewTabs button[aria-selected=true]{border-color:var(--accent);font-weight:650}
+#organButtons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:13px}#organButtons button{min-width:32px;border-radius:19px;padding:6px 9px}#organButtons .untaught{border-style:dashed;color:var(--muted)}#organButtons .lit{background:#ffd672;color:#231a13;border-color:#a4916c}#organButtons #forgetButtons{border:0;background:none;text-decoration:underline;font-size:12px}
 #pistons{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
 #pistons button{min-width:38px;border-radius:19px;padding:7px 11px}#pistons .saved{background:#1f2a2f;color:#fff;border-color:#1f2a2f}#pistons #pistonSet[aria-pressed=true]{background:#a3201c;color:#fff;border-color:#a3201c}#pistons .lit,#pistons #consolePleno[aria-pressed=true],#pistons #consoleHand[aria-pressed=true],#pistons [id^=intonation-][aria-pressed=true]{background:#ffd672;color:#231a13;border-color:#a4916c}
 #pistonNote{color:var(--muted);margin-left:6px}
@@ -4700,9 +4777,9 @@ const aeEmpty=empty('ae','No Aeolus organ is loaded.',make('button',{className:'
 const ermEmpty=empty('erm','No Eminent voices are loaded, so the stops are silent.',toDownloads(),' ',make('button',{textContent:'Assign voice files',onclick:()=>showView('sounds')}));
 ermEmpty.style.cssText='padding:14px;margin-bottom:10px';
 const viewBar=make('div',{id:'organView'}),viewText=make('span'),viewOwn=make('button',{textContent:'Your organ',onclick:()=>window.organVoices.show(true)}),viewBuilt=make('button',{textContent:'As built',onclick:()=>window.organVoices.show(false)});
-viewBar.append('Stops',viewOwn,viewBuilt,viewText,make('button',{id:'viewVoices',textContent:'Change voices',onclick:()=>{showView('sounds');window.organVoices.panel.scrollIntoView({block:'start'});}}));
+viewBar.append('Stops',viewBuilt,viewOwn,viewText,make('button',{id:'viewVoices',textContent:'Change voices',onclick:()=>{showView('sounds');window.organVoices.panel.scrollIntoView({block:'start'});}}));
 function paintView(){
- window.organVoices.paint();let own=window.organVoices.own(),[have,all]=window.organVoices.count();viewBar.hidden=window.organVoices.panel.hidden;
+ window.organVoices.paint();let own=window.organVoices.own(),[have,all]=window.organVoices.count();viewBar.hidden=!(source.value==='organ'&&goActive||source.value==='ae'&&window.aeRegistration.id());
  viewOwn.setAttribute('aria-pressed',String(own));viewBuilt.setAttribute('aria-pressed',String(!own));$('viewVoices')&&($('viewVoices').hidden=!own);
  viewText.textContent=own?have+' of your '+all+' stops have a voice.':'Every stop of the loaded organ, on its own divisions.';
 }
@@ -4722,9 +4799,9 @@ window.explainSilence=ch=>{
  let drawn=m==='erm'?voSound.size>0||!voHeld.size:m==='ae'?window.aeRegistration.get().some(k=>!k.startsWith('control:')):goItems().some(s=>s.on&&!s.tremulant&&(s.autoBass?2:s.ch??s.from)===ch);
  if(drawn)return say('');
  if(m==='erm'&&voStops.some(s=>s.on&&s.ch===ch&&s.file&&!s.entry))return say('The stops that are on for the '+name+' have no voice. Load voices under Sounds.');
- say('No stop is on for the '+name+'. Press a stop below. If it is already on at your organ, switch it off and on once, because the organ reports a switch only when it moves.');
+ say('No stop is on for the '+name+'. Press a stop below.'+(window.stopsCoupled?' If it is already on at your organ, switch it off and on once, because the organ reports a switch only when it moves.':' The stops of your organ do not switch the virtual ones.'));
 };
-window.unknownSwitch=bytes=>{if(studioMode==='virtual')say('Your organ sent a message that belongs to no known stop: '+bytes.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')+'. If you moved a stop, teach it under Physical stop control.');
+window.unknownSwitch=bytes=>{if(studioMode==='virtual')say('Your organ sent a message that belongs to no known stop: '+bytes.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')+'. If it was a stop or a button, open the Physical organ screen, move it again and choose its name there.');
  if(studioMode==='virtual')hint.append(' ',make('button',{textContent:'This was General Cancel',onclick:()=>{window.learnGeneralCancel(bytes.slice());window.generalCancel();say('General Cancel is learned.');}}));};
 document.addEventListener('pointerdown',()=>{if(ctx?.state==='suspended'||goActive&&goCtx?.state==='suspended')audio();});
 
@@ -4794,7 +4871,9 @@ window.paintBalance();source.addEventListener('change',window.paintBalance);
 views.mix.append(balancePanel,response);
 views.mix.append(forSource(aePanel.querySelector('#aeVoicing'),'ae'),goMix,forSource($('ermBalancePanel'),'erm'),$('pipeLabPanel'),forSource($('calPanel'),'erm'));
 const layoutLabel=labelOf('stopLayout'),layoutHome=make('span');layoutLabel.before(layoutHome);
-views.control.append(make('div',{id:'layoutHome'}),learn,$('unifiedStopMapping'),make('div',{},make('p',{textContent:'Live playing uses the MIDI input chosen in MIDI settings.'}),make('button',{textContent:'MIDI settings',onclick:()=>openUtility('settings')})));
+const coupling=make('div',{id:'stopCoupling',hidden:!window.stopsCoupled},learn,$('unifiedStopMapping'));
+views.control.append(make('div',{id:'layoutHome'}),make('div',{},make('label',{},make('input',{id:'coupleStops',type:'checkbox',checked:window.stopsCoupled,onchange:e=>{window.coupleStops(e.target.checked);coupling.hidden=!e.target.checked;}}),' The stops of my organ switch the virtual stops too'),
+ make('p',{className:'small',textContent:'Off: the two are separate. The Physical organ screen shows the stops of your organ, and the Virtual organ screen those you draw there.'})),coupling,make('div',{},make('p',{textContent:'Live playing uses the MIDI input chosen in MIDI settings.'}),make('button',{textContent:'MIDI settings',onclick:()=>openUtility('settings')})));
 const spare=make('div',{hidden:true});for(let n of old)if(n.parentNode===panel)spare.append(n);
 panel.append(bar,tabs,...Object.values(views),spare);
 // The controls are on the page again, so they can be found by name.
@@ -4804,8 +4883,12 @@ for(let id of ['pipeAttack','ermRelease','voRoom','soundBuffer']){
 }
 function showRoom(){$('voRoomText').textContent=+$('voRoom').value?$('voRoom').value+'%':'none';}
 $('voRoom').oninput=()=>{showRoom();updateRoom();};showRoom();
-$('soundBuffer').addEventListener('change',()=>{setSoundBuffer(firstBuffer());renewSound().then(showDelay);});
+$('soundBuffer').addEventListener('change',()=>{if(organNative){setNativeBuffer(nativeFirst());organNative.post({type:'buffer',frames:nativeBuffer});if(!pagePlays()){showDelay();return;}}setSoundBuffer(firstBuffer());renewSound().then(showDelay);});
 function showDelay(){
+ if(organNative&&!pagePlays()){
+  let n=organNative.status;
+  delayInfo.textContent=!n?'':n.error?'No sound output: '+n.error:(n.asked>nativeFirst()?'The sound broke up, so the buffer was made longer. ':'')+'Sound on '+n.device+' '+(n.buffer*1000).toFixed(0)+' ms after the key. Bluetooth and TV sound add a delay. Dropouts so far: '+n.dropouts+'. Processor: '+Math.round(nativeLoad*100)+'% at most.';return;
+ }
  let c=goActive?goCtx:ctx,watch=goActive?goWatch:ctxWatch;if(!c)return;
  let ms=Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000);
  delayInfo.textContent=(soundBuffer>firstBuffer()?'The sound broke up, so the buffer was made longer. ':'')+(ms?'The browser reports '+ms+' ms between the app and your loudspeakers. Bluetooth and TV sound add the most. ':'')+'Dropouts with this buffer: '+(watch?.count||0)+'.';
@@ -4821,6 +4904,103 @@ function sync(){
 window.syncOrganView=sync;
 new MutationObserver(sync).observe($('goStops'),{childList:true});new MutationObserver(sync).observe($('aeDivisions'),{childList:true});
 source.addEventListener('change',()=>{arm(false);say('');sync();paintButtons();paintStops();});
+// ---- the buttons of the physical organ: presets, General Cancel, hand registration and intonation
+// An organ may report the stops that a button sets. They then follow by themselves. If it sends only a message of the button, the
+// message is taught once, and the stops of a preset are kept here because the organ does not name them.
+const organButtonNames=[...Array.from({length:8},(_,i)=>[String(i+1),'Preset '+(i+1)]),['pleno','Pleno'],['cancel','Gen. Cancel'],['hr','HR'],['ro','RO'],['barok','Barok']];
+const organButtons=(()=>{
+ const key='organ-buttons-v1',saved=store.get(key)||{},messages=saved.messages||{},kept=saved.stops||{},nameOf=new Map(organButtonNames);
+ const isPreset=k=>k==='pleno'||+k>0,isTone=k=>k==='ro'||k==='barok',real=voStops.filter(s=>!s.custom);
+ const row=make('div',{id:'organButtons'},'Buttons'),info=make('span',{className:'small'}),keep=make('button',{id:'keepPreset',hidden:true}),forget=make('button',{id:'forgetButtons',textContent:'Forget buttons'}),faces=new Map();
+ info.setAttribute('role','status');
+ let now='',hand=null,tone='',wanted=null,wantedTimer=null,queue=[],tonePressed=0;
+ const save=()=>store.set(key,{messages,stops:kept});
+ const messageOf=k=>k==='cancel'?window.generalCancelMessage():messages[k];
+ const shown=()=>real.filter(s=>$('hpS'+s.cc).checked).map(s=>s.cc);
+ const show=list=>{let on=new Set(list);for(let s of real)$('hpS'+s.cc).checked=on.has(s.cc);};
+ // The button that a message belongs to, as [name, pressed], or null. A controller that returns to zero is the button coming up.
+ function find(b){
+  if(isKeyMessage(b)||stopOfMessage(b))return null;
+  for(let [k] of organButtonNames)if(messageOf(k)?.join()===b.join())return [k,true];
+  if((b[0]&240)===176&&b[2]===0)for(let [k] of organButtonNames){let m=messageOf(k);if(m&&m[0]===b[0]&&m[1]===b[1]&&m[2])return [k,false];}
+  return null;
+ }
+ function paint(){
+  for(let [k,b] of faces){let on=isTone(k)?tone===k:k==='hr'?!now:now===k;b.classList.toggle('lit',on&&!!messageOf(k));b.classList.toggle('untaught',!messageOf(k));b.title=messageOf(k)?'Sends the same message as this button of your organ':'Not taught yet. Click here, then press it at your organ.';}
+  forget.hidden=!organButtonNames.some(([k])=>messageOf(k));
+ }
+ // The virtual organ does the same if it is coupled. Its own combination of that number comes first, else it takes the stops shown for the organ.
+ function virtual(k,byItself,wasPreset){
+  if(isTone(k)){if(window.intonation.now()!==tone)intonationButtons[(tone||window.intonation.now())==='ro'?0:1].click();return;}
+  if(byItself)return;
+  let here=recalled?.id===registration.id(),mirror=()=>{for(let s of real)window.routeVirtualPhysical(s.cc,$('hpS'+s.cc).checked);};
+  if(k==='cancel')cancelButton.click();
+  else if(k==='hr')here?handButton.click():wasPreset?mirror():cancelButton.click();
+  else if(k==='pleno'){if(!here||recalled.piston!=='pleno')plenoButton.click();}
+  else if(setting||Array.isArray((store.get(registration.id())||{})[k])||!kept[k])pistons.querySelector('[data-piston="'+k+'"]').click();
+  else{if(!here)recalled={id:registration.id(),hand:registration.get()};recalled.piston=+k;mirror();paintButtons();}
+ }
+ function press(k){
+  let at=performance.now(),before=shown();
+  // Wait a moment to see whether the organ reports the stops too.
+  setTimeout(()=>{
+   let byItself=Math.abs((window.stopHeardAt??-1e9)-at)<120,wasPreset=!!now;keep.hidden=true;info.textContent='';
+   if(isTone(k))tone=tone===k?'':k;
+   else if(isPreset(k)){
+    if(!now)hand=before;now=k;
+    if(!byItself){
+     if(kept[k])show(kept[k]);
+     else info.textContent='Your organ does not say which stops '+nameOf.get(k)+' sets. Set them here as they are at the organ, then keep them.';
+     keep.textContent='Keep these stops for '+nameOf.get(k);keep.hidden=false;
+    }
+   }else{if(!byItself)show(k==='hr'&&now?hand||[]:[]);now='';hand=null;}
+   paintStops();paint();
+   if(!window.stopsCoupled)return;
+   if(!isTone(k)&&!byItself)window.restartSwitches();
+   let run=()=>virtual(k,byItself,wasPreset);
+   if(studioMode==='virtual'&&voEnabled)run();else queue.push(run);
+  },120);
+ }
+ window.applyButtons=()=>{let list=queue;queue=[];for(let run of list)run();};
+ window.organButtonOf=find;
+ window.learnOrganButton=(k,b)=>{
+  // One message belongs to one button.
+  for(let [other] of organButtonNames)if(other!==k&&messageOf(other)?.join()===b.join()){if(other==='cancel')window.learnGeneralCancel(null);else delete messages[other];}
+  if(k==='cancel')window.learnGeneralCancel(b.slice());else{messages[k]=b.slice();save();}
+  info.textContent='';paint();press(k);return 'Learned '+nameOf.get(k)+'. The app now follows this button.';
+ };
+ window.organButtonRx=b=>{
+  if(b[0]>=248)return false;
+  if(wanted&&!isKeyMessage(b)){
+   if(stopOfMessage(b)){
+    // Only stops, and no message of the button itself: there is nothing to teach.
+    clearTimeout(wantedTimer);let k=wanted;wantedTimer=setTimeout(()=>{if(wanted===k){wanted=null;info.textContent='For '+nameOf.get(k)+' your organ reports each stop. The app already follows that, nothing to teach.';}},300);
+    return false;
+   }
+   if(isSwitchMessage(b)){let k=wanted;wanted=null;clearTimeout(wantedTimer);info.textContent=window.learnOrganButton(k,b);return true;}
+  }
+  let hit=find(b);if(!hit)return false;
+  let [k,down]=hit;
+  if(down){tonePressed=performance.now();press(k);}
+  else if(isTone(k)&&tone===k&&performance.now()-tonePressed>1500)press(k); // A switch that stays down, and not a push button.
+  if(down)$('organMessage').textContent='From the organ: '+hexBytes(b)+' · '+nameOf.get(k);
+  return true;
+ };
+ for(let [k,name] of organButtonNames){
+  let b=make('button',{textContent:+k?k:name,onclick:()=>{
+   let m=messageOf(k);wanted=null;clearTimeout(wantedTimer);
+   if(!m){wanted=k;keep.hidden=true;info.textContent='Now press '+name+' at your organ.';return;}
+   try{hpSend(m);press(k);}catch(e){info.textContent='Not sent. '+e.message;}
+  }});
+  b.dataset.button=k;b.setAttribute('aria-label',name+' of the organ');faces.set(k,b);row.append(b);
+ }
+ keep.onclick=()=>{kept[now]=shown();let ok=save();keep.hidden=true;info.textContent=ok?'Kept. '+nameOf.get(now)+' now shows these stops.':'This browser does not allow saving.';};
+ forget.onclick=()=>{if(!confirm('Forget the messages of all buttons of your organ, and the stops kept for its presets?'))return;for(let o of [messages,kept])for(let k in o)delete o[k];window.learnGeneralCancel(null);save();now=tone='';hand=null;queue=[];keep.hidden=true;info.textContent='';paint();};
+ row.append(forget,keep,info);paint();
+ // General Cancel can also be taught on the virtual organ.
+ const before=window.learnGeneralCancel;window.learnGeneralCancel=b=>{before(b);paint();};
+ return {row};
+})();
 const physicalTools=make('div',{id:'physicalTools'}),stops=$('visualStops'),stopsHome=make('span');stops.before(stopsHome);
 const baseMode=setMode;
 setMode=function(mode){
@@ -5057,7 +5237,7 @@ $('playerDestination').addEventListener('change',drawKeys);
  }
  function paintStopsNow(){
   if(studioMode!=='player'||document.hidden)return;
-  let on=stopNames(playerRoute),text=on.length?'Stops on: '+on.join(', ')+'.':playerRoute==='physical'?'No stop is known to be on. The organ reports a stop only when it moves, so switch each stop off and on once before you record.':'No stop is on. Draw stops at your organ or on the Virtual organ screen; a recording goes on while you are there.';
+  let on=stopNames(playerRoute),text=on.length?'Stops on: '+on.join(', ')+'.':playerRoute==='physical'?'No stop is known to be on. The organ reports a stop only when it moves, so switch each stop off and on once before you record.':'No stop is on. Draw stops '+(window.stopsCoupled?'at your organ or ':'')+'on the Virtual organ screen; a recording goes on while you are there.';
   if(stopsNow.textContent!==text)stopsNow.textContent=text;
  }
  setInterval(()=>{paintStopsNow();if(now)paint();},250);
@@ -5102,7 +5282,7 @@ $('vps').closest('section').after(play);
 // What the organ sends, in plain words. A switch the app does not know can be taught here.
 {
  const line=$('incomingKeyStatus'),last=make('p',{id:'organMessage',className:'small',textContent:'From the organ: connect MIDI to see what it sends.'});last.setAttribute('role','status');
- const teach=make('div',{id:'teachStop',hidden:true}),text=make('span'),pick=make('select'),done=make('button',{textContent:'Teach'}),close=make('button',{textContent:'Not a stop'});
+ const teach=make('div',{id:'teachStop',hidden:true}),text=make('span'),pick=make('select'),done=make('button',{textContent:'Teach'}),close=make('button',{textContent:'Neither'});
  teach.append(text,pick,done,close);
  const hint=make('div',{id:'inputHint',className:'teachBar',hidden:true}),hintText=make('span'),hintDo=make('button');hint.append(hintText,hintDo);teach.className='teachBar';
  // The other direction. Without a clear output nothing can reach the organ, so the output is always shown, with a test.
@@ -5161,8 +5341,9 @@ $('vps').closest('section').after(play);
  };
  document.querySelector('#studioNav').addEventListener('click',stopFinding);addEventListener('pagehide',stopFinding);
  setInterval(()=>{if(studioMode==='hardware'&&!document.hidden&&!finding)outputNow();},1000);outputNow();
- physicalTools.after(teach,hint,last,out);
+ physicalTools.after(teach,hint,last,out,organButtons.row);
  for(let st of voStops.filter(s=>!s.custom))pick.add(new Option(({1:'Swell',2:'Great',4:'Pedal'})[st.ch]+' · '+st.name,st.cc));
+ {let g=make('optgroup',{label:'Buttons'});for(let [k,name] of organButtonNames)g.append(new Option(name,'button:'+k));pick.append(g);}
  const hex=b=>b.slice(0,12).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
  let first=null,target=null,ignored=new Set();
  let heard=null,seen={any:false,sw:false},hintFor='';
@@ -5182,8 +5363,8 @@ $('vps').closest('section').after(play);
  setInterval(()=>{if(studioMode==='hardware'&&!document.hidden)heardNow();},1000);
  window.otherInputRx=(p,b)=>{
   if(b[0]>=248)return;
-  let known=stopOfMessage(b);
-  if(known){if(!voEnabled)window.noteSwitch?.(b);let live=liveOrgan();if(live==='physical'){handleHardwareRx(b);if(voEnabled)window.virtualStopRx?.(b);}else if(live==='virtual')window.virtualStopRx?.(b);seen.sw=true;}
+  let known=stopOfMessage(b)||window.organButtonOf(b);
+  if(known){followStops(b);seen.sw=true;}
   if(seen.any&&!known&&!isSwitch(b))return;
   showHint(p.id,'Your organ is sending on '+(p.name||p.id)+', but the app listens to '+(port?.name||'no input')+'.','Use '+(p.name||p.id),()=>{
    // Only the input changes. The output that already works stays as it is.
@@ -5206,9 +5387,9 @@ $('vps').closest('section').after(play);
    $('hpS'+target).checked=swap;paintStops();teach.hidden=true;last.textContent='Learned '+pick.selectedOptions[0].text+'. The switch now moves the stop on screen.';target=null;first=null;return;
   }
   if(hit||ignored.has(b.join())||learningStop)return;
-  first=b.slice();text.textContent='Your organ sent '+hex(b)+'. Which stop did you switch on?';pick.hidden=done.hidden=false;teach.hidden=false;
+  first=b.slice();text.textContent='Your organ sent '+hex(b)+'. Which stop did you switch on, or which button did you press?';pick.hidden=done.hidden=false;teach.hidden=false;
  };
- done.onclick=()=>{target=+pick.value;pick.hidden=done.hidden=true;text.textContent='Now switch '+pick.selectedOptions[0].text+' off at the organ.';};
+ done.onclick=()=>{if(pick.value.startsWith('button:')){last.textContent=window.learnOrganButton(pick.value.slice(7),first);first=null;teach.hidden=true;return;}target=+pick.value;pick.hidden=done.hidden=true;text.textContent='Now switch '+pick.selectedOptions[0].text+' off at the organ.';};
  close.onclick=()=>{if(first)ignored.add(first.join());first=null;target=null;teach.hidden=true;};
 }
 $('hwLearnPanel').parentElement.append($('hwLearnPanel'));

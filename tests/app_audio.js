@@ -10,6 +10,21 @@ const between = (from, to) => {
 
 for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1]);
 
+// A sampled organ hides the preset stops by style, on the virtual screen only. The physical screen shares them.
+assert(!/\$\('visualStops'\)\.hidden\s*=/.test(html), 'The stops of the physical organ must stay visible');
+
+// A stop switch of the organ shows on the Physical organ screen. It reaches the virtual stops only if they are coupled.
+for (const live of ['physical', 'virtual', 'utilities']) for (const coupled of [false, true]) {
+  const calls = [], note = name => () => { calls.push(name); return name !== 'cancel'; };
+  const follow = new Function('window', 'liveOrgan', 'handleHardwareRx', 'learningStop', 'voEnabled',
+    between('function followStops(', 'function playIncoming(') + ';return followStops;')(
+    {stopsCoupled: coupled, showOrganStop: note('show'), generalCancelRx: note('cancel'), virtualStopRx: note('virtual'), noteSwitch: note('note')},
+    () => live, note('hardware'), null, true);
+  follow([180, 51, 64]);
+  assert(calls.includes('show'));
+  assert.strictEqual(calls.includes('virtual'), coupled && live !== 'utilities', `${live}, coupled ${coupled}`);
+}
+
 // FFT waveform tables equal the direct sum of their harmonics.
 const RATE = 48000;
 const tables = new Function('ctx', between('function seeded(', '\nfunction impulse(')
@@ -232,8 +247,8 @@ const smoothSource = between('function goSmoothLoop', '/* WavPack (lossless)'), 
 // A full chord lowers the level of a sampled organ once, and it stays there. Dropouts are counted with and without the browser's help.
 {
   const room = {value: 1, setTargetAtTime(v) { this.value = v; }}, context = {currentTime: 0, state: 'running'};
-  const level = new Function('goRoom', 'goCtx', 'performance', between('let goRoomDb=0;', '// GO harmonic numbers')
-    + ';return {goMakeRoom,goResetRoom,soundWatch};')({gain: room}, context, {now: () => 0});
+  const level = new Function('goRoom', 'goCtx', 'performance', 'organNative', between('let goRoomDb=0;', '// GO harmonic numbers')
+    + ';return {goMakeRoom,goResetRoom,soundWatch};')({gain: room}, context, {now: () => 0}, null);
   level.goMakeRoom(.1); assert.strictEqual(room.value, 1);
   level.goMakeRoom(1.2); const low = room.value;
   assert(1.2 * low < 10 ** (-2 / 20), 'the full chord still reaches the limiter');
