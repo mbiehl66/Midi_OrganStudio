@@ -271,6 +271,7 @@ impl Audio {
 
 /// The sound comes before everything else that the computer does.
 #[cfg(target_os = "macos")]
+#[allow(deprecated)] // The clock, which the library would leave to another one.
 fn urgent(rate: u32) {
     // In the units of the clock of the Mac: a piece of work about every 128 frames, which may take most of that time.
     unsafe {

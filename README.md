@@ -127,8 +127,8 @@ JavaScript syntax, audio-table and local HTTP/ERM loading tests pass, and the ap
 The folder `app` holds a version that needs no browser. It has the same interface in a window of its own, and a program in Rust behind it:
 
 - **MIDI** goes straight to the Mac, in both directions. No permission is asked, and devices may be plugged in later.
-- **Sampled organs and Eminent voices** are played by the program itself, with a sound buffer of about 5 ms, which grows by itself after two dropouts within a minute. The page still loads and prepares them. **Response** under Volume and voicing counts the dropouts.
-- Aeolus voices, the voicing editor and the pipe lab are still played by the page, as in a browser.
+- **Sampled organs, Eminent and Aeolus voices** are played by the program itself. It calculates the sound a little ahead, so a key is heard about 8 ms later. After two dropouts within a minute this grows by itself, up to about 30 ms. The page still loads and prepares the voices. **Response** under Volume and voicing shows the delay, the dropouts and how much of the processor the sound needs.
+- The voicing editor and the pipe lab are still played by the page, as in a browser.
 
 To build it on a Mac, install [Rust](https://rustup.rs) and the Xcode command line tools, and run `app/build-mac.sh`. Python 3 is still needed, for the downloads and the FLAC converter. The app is not signed by Apple, so at the first start click **Open Anyway** in System Settings under Privacy & Security. It keeps its own settings, apart from those of the browser.
 
